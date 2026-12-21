@@ -20,7 +20,7 @@ import fakebleak                                                     # noqa: E40
 fakebleak.install()
 sys.path.insert(0, HERE)
 
-import ast, contextlib, glob, gzip, hashlib, io, json, marshal, random, re, shutil, struct  # noqa: E402
+import ast, contextlib, glob, gzip, hashlib, importlib, io, json, marshal, random, re, shutil, struct  # noqa: E402
 import tarfile, tempfile, types, zipfile, zlib                       # noqa: E402
 
 import models                                                        # noqa: E402
@@ -742,6 +742,44 @@ def test_selftest():
     check(names.index("child") < names.index("detached"), "selftest: the install child's detached start is checked")
     with contextlib.redirect_stdout(io.StringIO()):
         check(selftest.main(["--x"]) == 2, "selftest: unknown option refused")
+    # frozen: a builder names its output folder at import (refused without COLMI_RING_OUT) and a static builder
+    # blocks Bluetooth in its process; check_tools gives the folder and removes the block (the macOS build's
+    # self-test failed on both before)
+    root = tempfile.mkdtemp(prefix="m6-selftest-")
+    os.makedirs(os.path.join(root, "tools"))
+    probe = ("import sys, toolrun\nOUT = toolrun.out_root()\n"
+             "if 'dbus_next' not in sys.modules:\n    sys.modules['dbus_next'] = None\n")
+    for n in ("zz_probe_a", "zz_probe_b"):
+        with open(os.path.join(root, "tools", n + ".py"), "w", encoding="utf-8") as f:
+            f.write(probe)
+    sys.path.insert(0, os.path.join(root, "tools"))
+    old = (getattr(sys, "frozen", None), getattr(sys, "_MEIPASS", None), os.environ.pop(toolrun.OUT_ENV, None),
+           "dbus_next" in sys.modules)
+    sys.frozen, sys._MEIPASS = True, root
+    try:
+        ok, detail = selftest.check_tools({"root": root, "manifest": {"files": {"tools/zz_probe_a.py": "x"}}})
+        check(ok, f"selftest frozen: a builder that names its output folder at import passes ({detail})")
+        check(toolrun.OUT_ENV not in os.environ, "selftest frozen: the output folder setting is put back")
+        check(old[3] or "dbus_next" not in sys.modules, "selftest frozen: a builder's Bluetooth block is removed")
+        try:
+            importlib.import_module("zz_probe_b")
+            check(False, "selftest frozen: the probe needs the output folder (control)")
+        except toolrun.ToolError:
+            check(True, "")
+    finally:
+        for name, value in (("frozen", old[0]), ("_MEIPASS", old[1])):
+            if value is None:
+                delattr(sys, name)
+            else:
+                setattr(sys, name, value)
+        if old[2] is not None:
+            os.environ[toolrun.OUT_ENV] = old[2]
+        sys.path.remove(os.path.join(root, "tools"))
+        for n in ("zz_probe_a", "zz_probe_b"):
+            sys.modules.pop(n, None)
+        if not old[3]:
+            sys.modules.pop("dbus_next", None)
+        shutil.rmtree(root, ignore_errors=True)
 
 
 # ---------------------------------------------------------------- workflows, read as text

@@ -20,7 +20,7 @@ Checks, in this order:
   build        build.py --help exits 0
 Nothing here scans, connects or writes outside the system's temporary folder.
 """
-import importlib, importlib.metadata, importlib.util, json, os, sys
+import importlib, importlib.metadata, importlib.util, json, os, shutil, sys, tempfile
 
 BLEAK_VERSION = "3.1.0"
 BLOCKED = ("bleak", "winrt", "bleak_winrt", "CoreBluetooth", "objc", "Foundation", "libdispatch", "dbus_fast",
@@ -148,16 +148,35 @@ def tool_module_names(manifest, root):
 
 
 def check_tools(state):
+    """Every bundled tool module imports as a build child sees it: with an output folder set (the program gives
+    every build its own; frozen builders name their output paths at import and refuse without one). A static
+    builder blocks Bluetooth in its own process (sys.modules["bleak"] = None); that block is removed afterwards so
+    it cannot decide the bleak check."""
     names = tool_module_names(state.get("manifest"), state["root"])
     if not state.get("manifest"):
         names = [n for n in names if n in ("models", "toolrun", "ringlink", "knownbuilds", "stockrebuild",
                                            "fwbuild", "ringcheck", "ringupdate", "sysble")]
+    import toolrun
+    absent = [n for n in BLOCKED if n not in sys.modules]
+    saved = os.environ.get(toolrun.OUT_ENV)
+    out = tempfile.mkdtemp(prefix="colmi-selftest-out-")
+    os.environ[toolrun.OUT_ENV] = out
     failed = []
-    for n in names:
-        try:
-            importlib.import_module(n)
-        except Exception as ex:                             # noqa: BLE001  (report every failure)
-            failed.append(f"{n} ({type(ex).__name__})")
+    try:
+        for n in names:
+            try:
+                importlib.import_module(n)
+            except Exception as ex:                         # noqa: BLE001  (report every failure)
+                failed.append(f"{n} ({type(ex).__name__})")
+    finally:
+        if saved is None:
+            os.environ.pop(toolrun.OUT_ENV, None)
+        else:
+            os.environ[toolrun.OUT_ENV] = saved
+        for n in absent:
+            if n in sys.modules and sys.modules[n] is None:
+                del sys.modules[n]
+        shutil.rmtree(out, ignore_errors=True)
     return (not failed), (f"cannot import: {', '.join(failed)}" if failed else f"{len(names)} modules import")
 
 

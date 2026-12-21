@@ -31,7 +31,7 @@ jobs:
     permissions:
       contents: read
     strategy:
-      fail-fast: true
+      fail-fast: false                  # every system reports; the draft still needs all four
       matrix:
         include:
           - os: windows-latest
