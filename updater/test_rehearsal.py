@@ -179,7 +179,7 @@ class FastClock(runner.Clock):
 
 class Harness:
     def __init__(self, world, tmp):
-        self.world, self.paths = world, records.paths("windows", env={"LOCALAPPDATA": tmp})
+        self.world, self.paths = world, records.paths(records.this_system(), env={"LOCALAPPDATA": tmp, "HOME": tmp})
         os.environ[rehearsal_ring.WORLD_ENV] = world        # as the person sets it before starting the program
         toolrun.command = self.command
         rep = startcheck.StartReport(None, (), tuple(journal.scan(self.paths)), 0, 0,

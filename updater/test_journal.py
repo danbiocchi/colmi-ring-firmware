@@ -32,7 +32,8 @@ def check(cond, what):
 
 
 def fresh():
-    return records.paths("windows", env={"LOCALAPPDATA": tempfile.mkdtemp(prefix="m5-journal-")})
+    d = tempfile.mkdtemp(prefix="m5-journal-")
+    return records.paths(records.this_system(), env={"LOCALAPPDATA": d, "HOME": d})
 
 
 def raw(p, key, rec):

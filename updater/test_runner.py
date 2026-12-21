@@ -138,7 +138,7 @@ class H:
         if not os.path.exists(self.world) or rings is not None:
             rings = rings if rings is not None else [faketool.ring_spec(self.tmp, model, build)]
             faketool.write_world(self.world, rings, system=system, **(world_extra or {}))
-        self.paths = records.paths("windows", env={"LOCALAPPDATA": self.tmp})
+        self.paths = records.paths(records.this_system(), env={"LOCALAPPDATA": self.tmp, "HOME": self.tmp})
         if settings is not None:
             records.save_settings(self.paths, settings)
         toolrun.command = self.command
@@ -290,7 +290,7 @@ def scripted(model="r12", running="stock", target=None, text=None, mods=None, *,
     sc = happy(folder, model, running, target, text, battery=battery, check_to=check_to)
     sc.update(mods or {})
     if prior is not None:
-        paths = records.paths("windows", env={"LOCALAPPDATA": folder})
+        paths = records.paths(records.this_system(), env={"LOCALAPPDATA": folder, "HOME": folder})
         journal.write(paths, KEY, prior[0], model=model, sequence="1" * 32, old=prior[1], target=prior[2])
         if prior[0] not in journal.RUNNER_STATES or prior[3:]:
             rec = ringlink.journal_load(journal.path_for(paths, KEY))
@@ -1152,7 +1152,7 @@ def test_tamper():
 def restart_screen(model, journal_bytes, *, ring_build="stock", ring_state=None, target=None):
     """A fresh R holding this journal, a fresh Runner: (H, first view, details view)."""
     tmp = tempfile.mkdtemp(dir=TMPBASE)
-    paths = records.paths("windows", env={"LOCALAPPDATA": tmp})
+    paths = records.paths(records.this_system(), env={"LOCALAPPDATA": tmp, "HOME": tmp})
     if journal_bytes is not None:
         with open(journal.path_for(paths, KEY), "wb") as f:
             f.write(journal_bytes)
@@ -1428,7 +1428,7 @@ def test_confirm_rules():
 def test_start_paths():
     """Blocked, waiting, the next start deletes the work folder (A6), delete records keeps non-free journals."""
     tmp = tempfile.mkdtemp(dir=TMPBASE)
-    paths = records.paths("windows", env={"LOCALAPPDATA": tmp})
+    paths = records.paths(records.this_system(), env={"LOCALAPPDATA": tmp, "HOME": tmp})
     os.makedirs(os.path.join(paths.work_dir, "leftover", "out"))
     with open(os.path.join(paths.work_dir, "leftover", "stock.bin"), "wb") as f:
         f.write(b"x")
@@ -1617,7 +1617,7 @@ def _r2_part5():
     folder = tempfile.mkdtemp(dir=TMPBASE)
     sc = happy(folder, "r12", "stock", "r12h1")
     sc["preread"] = [{"code": 13}] + sc["preread"]
-    p0 = records.paths("windows", env={"LOCALAPPDATA": folder})
+    p0 = records.paths(records.this_system(), env={"LOCALAPPDATA": folder, "HOME": folder})
     with open(journal.path_for(p0, KEY), "w", encoding="utf-8") as f:
         f.write("{")
     h = H("r12", script=sc, root=folder)

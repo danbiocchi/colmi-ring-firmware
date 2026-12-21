@@ -74,10 +74,10 @@ def test_paths():
         except records.FolderError:
             check(True, "")
     tmp = tempfile.mkdtemp(prefix="m5-records-")
-    p = records.paths("windows", env={"LOCALAPPDATA": tmp})
+    p = records.paths(records.this_system(), env={"LOCALAPPDATA": tmp, "HOME": tmp})
     check(all(os.path.isdir(x) for x in (p.root, p.journal_dir, p.records_dir, p.work_dir)), "folders made")
     check(all(os.path.isabs(x) for x in (p.root, p.settings, p.instance_lock)), "absolute paths")
-    p2 = records.paths("windows", env={"LOCALAPPDATA": tmp})
+    p2 = records.paths(records.this_system(), env={"LOCALAPPDATA": tmp, "HOME": tmp})
     check(p2 == p, "paths again: same")
     return p
 
@@ -120,7 +120,8 @@ def test_settings(p):
     with open(p.settings, "w") as f:
         json.dump({"v": 1, "mark_salt": "1" * 32, "not_mine": [{"token": "x"}]}, f)
     check(records.load_settings(p).mark_salt != "1" * 32, "a malformed mark: new settings")
-    check(records.root_for("windows", {"LOCALAPPDATA": tempfile.gettempdir()}), "root_for ok")
+    check(records.root_for(records.this_system(), {"LOCALAPPDATA": tempfile.gettempdir(), "HOME": tempfile.gettempdir()}),
+          "root_for ok")
 
 
 def test_app_info():

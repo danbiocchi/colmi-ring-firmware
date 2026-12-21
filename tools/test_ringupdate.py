@@ -823,7 +823,11 @@ def t_arguments():
         res = go(entries[0][0], entries=entries)
         check(res.rc == 10 and not res.world.clients, f"G6 U16 {label}: exit 10, no connection")
     stock = "COLMI Ring 2"
-    for label, banned, want in (("another unlisted device", (A9,), 10), ("the other one never-contact", (A9, A2), 0)):
+    # On macOS the OS gives a CoreBluetooth UUID, not the address, so --not-address cannot single out one of two
+    # rings that share the stock name: the twin rule refuses there (S6), which is the safe answer.
+    other_ok = 10 if sys.platform == "darwin" else 0
+    for label, banned, want in (("another unlisted device", (A9,), 10),
+                                ("the other one never-contact", (A9, A2), other_ok)):
         twins = [(ring("r09"), stock, A1), (ring("r09"), stock, A2, True)]
         argv = base_argv("r09", name=stock, nots=banned)
         res = go(twins[0][0], k="r09", entries=twins, argv=argv)

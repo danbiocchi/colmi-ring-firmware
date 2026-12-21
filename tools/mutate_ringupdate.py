@@ -402,6 +402,10 @@ MUTATIONS = [
 ]
 
 
+# Mutants that only Windows can kill: SIGBREAK exists only there, so elsewhere the change is equivalent.
+WINDOWS_ONLY = {"I16 SIGBREAK not ignored in session mode"}
+
+
 def copy_tools(tmp, fname=None, old=None, new=None):
     folder = os.path.join(tmp, "proj", "tools")
     os.makedirs(folder)
@@ -465,6 +469,8 @@ def main():
         if n != 1 or old == new:
             print(f"SETUP ERROR  {name}: pattern found {n} times in {fname} (or no change)")
             bad += 1
+        elif name in WINDOWS_ONLY and os.name != "nt":
+            print(f"skipped      {name}: Windows only (no such signal here)")
         elif only is None or any(o in name for o in only):
             todo.append((name, fname, old, new))
     per = {f: sum(1 for m in MUTATIONS if m[1] == f) for f in SUITES}

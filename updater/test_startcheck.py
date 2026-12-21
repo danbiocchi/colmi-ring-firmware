@@ -182,7 +182,7 @@ def test_firmware_suspect():
 
 def test_cleanup_and_run():
     tmp = tempfile.mkdtemp(prefix="m5-start-")
-    p = records.paths("windows", env={"LOCALAPPDATA": tmp})
+    p = records.paths(records.this_system(), env={"LOCALAPPDATA": tmp, "HOME": tmp})
     for n in ("a", "b"):
         os.makedirs(os.path.join(p.work_dir, n, "out"))
     with open(os.path.join(p.work_dir, "loose.bin"), "wb") as f:
