@@ -94,6 +94,8 @@ knownbuilds.self_check = lambda build_py=None: None        # A4 compares the REA
                                                             # table replaces it here (test_start_paths covers A4)
 hostcheck.restart_state = lambda system_name=None: HOST["restart"]
 hostcheck.power_ok = lambda minimum, system_name=None: HOST["power"]
+# A2: the runner here plays Windows on any CI system; the real floor would read this host (test_hostcheck covers it)
+hostcheck.os_floor = lambda system_name=None: hostcheck.Floor(True, "test host", "test")
 
 
 class FastClock(runner.Clock):

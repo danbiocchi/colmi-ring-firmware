@@ -217,9 +217,14 @@ def test_scrub():
         check(out == "greeting <custom text, %d characters> set" % len(short),
               f"short secret {short!r} masked as a word, once: {out!r}")
     saved = {k: os.environ.get(k) for k in ("HOME",)}
-    os.environ["HOME"] = "D:\\Profiles\\zq-home-9"           # a home that does not hold the login name
+    if os.name == "nt":                                     # a home that does not hold the login name; any case
+        os.environ["HOME"] = "D:\\Profiles\\zq-home-9"       # on Windows, exact case elsewhere
+        homes = ("D:\\Profiles\\zq-home-9\\x.txt", "d:/profiles/zq-home-9/x.txt")
+    else:
+        os.environ["HOME"] = "/srv/Profiles/zq-home-9"
+        homes = ("/srv/Profiles/zq-home-9/x.txt",)
     try:
-        for t in ("D:\\Profiles\\zq-home-9\\x.txt", "d:/profiles/zq-home-9/x.txt"):
+        for t in homes:
             out = records.scrub(t)
             check("zq-home-9" not in out.lower() and out.startswith("~"), f"home folder masked: {out}")
     finally:
