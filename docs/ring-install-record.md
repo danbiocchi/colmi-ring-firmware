@@ -2,8 +2,9 @@
 
 **In plain words:** this is the list of every firmware install on real rings in this project, and what the read-back
 showed afterwards. A read-back reads the app image out of the ring's memory and compares it with the file, byte for
-byte. Every install below ended with the ring running exactly the image that was sent, and every "go back" step went
-through the new image's own update code, so each image was proven able to take the next update.
+byte. Every install below ended with the ring running exactly the image that was sent. Every "go back" step went
+through the new image's own update code. Every image but 1.1 was proven able to take the next update; nothing has been
+installed over 1.1 yet.
 
 Two R09 rings (hardware `RT09CR2_V3.0`) and one R12 (hardware `RT11CR_V1.0`) were used. Each install was a separate
 run of `tools/fwupdate.py` (R09) or `tools/r12update.py` (R12) with `--expect-sha`, followed by a phase A read-back
@@ -62,6 +63,6 @@ covers only the app slot. Restore stock first for a full read.
 
 ## What this does not show
 
-- No ring has run 1.1 for more than a day yet, so there is no long-term record of battery, sleep or SpO2 on 1.1.
+- 1.1 has run on one ring since 2026-12-19. There is no long-term record of battery, sleep or SpO2 on it yet.
 - r12h1 and r12g2 have no emulator tests in this repo; their checks are the builder checks and these installs.
 - Installs with a weak battery were not tried.

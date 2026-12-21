@@ -35,7 +35,7 @@ Bluetooth and read them back.
 
 | State | What | Source |
 |---|---|---|
-| Works on real rings | h1, 1.0, 1.1 on R09; r12h1, r12g2 on R12. Each install was read back byte for byte. No ring has run 1.1 for more than a day | `docs/ring-install-record.md` |
+| Works on real rings | h1, 1.0, 1.1 on R09; r12h1, r12g2 on R12. Each install was read back byte for byte. 1.1 has run on one ring since 2026-12-19; there is no long-term record of battery, sleep or SpO2 on it yet | `docs/ring-install-record.md` |
 | Experimental or unvalidated | 1.1 SpO2 values (no reference oximeter) | `docs/r09-1.1-spo2-fix.md` |
 | Experimental or unvalidated | battery figures are model outputs | `docs/20-r09-1.0-changes.md` §4 |
 | Experimental or unvalidated | the 1.1 sleep and HR items had no separate review | `docs/r09-1.1-sleep-hr-fixes.md` |
@@ -66,6 +66,11 @@ with `*.bin`, `data/`, `.venv/`).
 - Do not add firmware binaries, vendor files, read-backs, real Bluetooth addresses or personal names to the repo.
 - Do not add anything that writes to a ring outside the installers, and do not loosen an allow-list or a
   hardware-string check (`CONTRIBUTING.md`).
+- Do not install any image except these: the stock file for that ring (sha256 in section 5), or an image from a
+  `build.py` run that exited 0. That run compares h1, 1.0, 1.1 and r12h1 with their published sha256. It does not
+  compare a named 1.1 or r12g2; compare r12g2 with greeting `HELLO` with section 5 by hand.
+- Never install tier1, mod1, mod2 or an image you changed. The installers check the format and the board, not whether
+  the image is a published one. A bad image can brick the ring.
 - Do not search for the unpublished files listed at the end of section 2.
 
 Every rule, with its source: section 4.
@@ -300,6 +305,17 @@ Inputs and outputs of the tests:
 
 ### Bluetooth: real rings (do not run as an agent unless the ring's owner asks for that exact run)
 
+Follow `docs/build-and-install.md` sections 6 and 7 (R09) or section 8 (R12) in order.
+
+- Before an install, ask the owner to confirm that the ring is charged and on its charger, and that Bluetooth is off
+  on the phone. Installs with a weak battery were not tried (`docs/ring-install-record.md`).
+- Run the installer with `--dry-run` first.
+- Allow at least 15 minutes for an install and 25 for a phase A read-back. Never kill a run that is in progress.
+- If an install stops, report its message and ask the owner before you try again.
+- Ask the owner to approve the phase A read-back together with the install, and run it after every install. A match is
+  `RESULT: the ring runs exactly the analysed image` (R09) or exit 19 (R12; exit 0 for the stock file). Until it
+  matches, say that the install is not confirmed.
+
 ```sh
 python -I -B tools/r09_find.py [--name "My R09"] [--not-address AA:BB:CC:DD:EE:01]
 python -I -B tools/fwupdate.py --image <IMG> --address AA:BB:CC:DD:EE:FF --expect-sha <12+ hex> [--from-302]
@@ -336,6 +352,7 @@ No exit code proves an install. Only a phase A read-back does.
 | Only `fwupdate.py` and `ringupdate.py` (`r12update.py` is its shim) write firmware, only with `--expect-sha` (12+ hex digits; the updater passes all 64). They send only DE5B `07`, `02`, `03`, `04`, `05`, through one write function | "Safety rules for the tools" rule 3; `tools/fwupdate.py` and `tools/ringupdate.py` docstrings (`Updater._send_frame`) |
 | `ringread.py` sends only `c0`, plus `69 0e d0 d1` in phase E; peripheral and system-register space always refused. `ringcheck.py` (and its shim `r12read.py`) sends only `c0` and the `03` battery request (`ringlink.Link`) | `tools/ringread.py`, `tools/ringcheck.py` docstrings |
 | Images are for `RT09CR2_V3.0` (R09) and `RT11CR_V1.0` (R12) only. Never install on another board, including R09 `RT09_V3.1` | README "Firmware for every Colmi ring" caution; `rings/README.md` "How to help" §3 |
+| Install only the stock file or an image from a `build.py` run that exited 0. Never tier1, mod1, mod2 or a changed image: the installers do not check for a published sha256 | section 1 "Hard stops for agents"; `build.py` `PUBLISHED`; `tools/fwupdate.py` `preflight` |
 | R09 installer accepts DIS firmware `RT09CR2_3.00.03_260929`, `RT09CR2_3.00.03_RL1.xx`, or `RT09CR2_3.00.02_260916` only with `--from-302`; MTU 185-255; refuses a ring not idle at `07` | `tools/fwupdate.py` docstring |
 | R12 installer accepts only hardware `RT11CR_V1.0` and firmware `RT11CR_1.00.08_250514`, refuses images containing `RT09`, stops if an unlisted ring-like device is advertising | `docs/build-and-install.md` "What the installers check before they write"; `tools/ringupdate.py` docstring |
 | Hooks into appended code are `#hook` directives. Only `build_h1.py` (and the R12 builders) turn them into BLs. Never hand-write a BL to appended code in a patch file | `docs/17-hardening.md` §2; `tools/branchcheck.py` docstring |

@@ -4,6 +4,9 @@ A program for Windows, macOS and Linux that updates the firmware of a COLMI R09 
 the original COLMI firmware. You do not need Python, a stock file or any commands. You download one file from this
 repo's [Releases page](../../../releases), start it and follow three screens.
 
+**In testing: there is no release yet, and the program has not installed anything on a real ring.** This guide describes
+the first release. Until it is out, use the [Quick start](../README.md#quick-start).
+
 Not made by or affiliated with COLMI. Not a medical device.
 
 Read [Should you install this?](../README.md#should-you-install-this) in the README first. The short version: there is

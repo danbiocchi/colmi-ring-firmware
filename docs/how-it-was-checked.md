@@ -57,8 +57,8 @@ and r12g2 were installed, read back and proven able to take the next update the 
 
 **How long the images have run.** The first test R09 got h1 on 2026-12-15, 1.0 on 2026-12-18 and 1.1 (with a custom
 name) on 2026-12-19, and runs 1.1. The second test R09 got 1.0 on 2026-12-19. The test R12 got r12h1 and r12g2 on
-2026-12-15 and runs r12g2. No ring has run 1.1 for more than a day yet, so there is no long-term record of battery,
-sleep or SpO2 on 1.1.
+2026-12-15 and runs r12g2. 1.1 has run on one ring since 2026-12-19, and there is no long-term record of battery,
+sleep or SpO2 on it yet.
 
 ## Brick risk, image by image
 

@@ -42,9 +42,9 @@ is not connected. This repo documents both and builds patched firmware from your
 security and data-honesty fixes for the **R09**, and security fixes for the **R12**. The goal is every Colmi ring.
 
 Everything was found by reading the firmware's code without running it. The R09 images were then tested in a CPU
-emulator (a program that runs the firmware's code on a PC); the R12 images are not run in it. Each image was
-installed on a real ring and read back byte for byte. PC tools for the ring (the `crt` command) are in
-[danbiocchi/colmi-ring-tools](https://github.com/danbiocchi/colmi-ring-tools).
+emulator (a program that runs the firmware's code on a PC); the R12 images are not run in it. Each image (1.1 as a
+named build, r12g2 with another greeting text) was installed on a real ring and read back byte for byte. PC tools for
+the ring (the `crt` command) are in [danbiocchi/colmi-ring-tools](https://github.com/danbiocchi/colmi-ring-tools).
 
 ## The short version
 
@@ -54,9 +54,9 @@ installed on a real ring and read back byte for byte. PC tools for the ring (the
 | **Invented data (stock R09)** | A failed measurement is stored as a random number in a believable range. Sleep stages are drawn at random |
 | **SpO2, blood oxygen (stock R09)** | The SpO2 formula has a sign error, so no stock SpO2 value came from the sensor signal |
 | **No access control (R09 and R12)** | While your phone is not connected, anyone nearby can read and write the ring's memory, wipe it or install any firmware |
-| **What firmware 1.1 does (R09)** | Stores only real measurements or "no value". SpO2 comes from the signal. Closes most of the security holes |
+| **What firmware 1.1 does (R09)** | A failed measurement is "no value", never a random number. SpO2 comes from the signal. Blood pressure and blood sugar are still formulas, not measurements. Closes most of the security holes |
 | **What firmware r12h1 does (R12)** | The same security fixes, ported to the R12. No invented-data audit and no honest-data image yet |
-| **What it does not fix** | Updates are still unsigned. Anyone nearby can still reboot or factory-reset the ring. SpO2 is not validated |
+| **What it does not fix** | Updates are still unsigned. Anyone nearby can still reboot, power off or factory-reset the ring. SpO2 is not validated |
 | **The risk** | No wired recovery. A bad update can leave the ring unable to take another one |
 
 ## Choose your path
@@ -133,8 +133,9 @@ While your phone is not connected, anyone within Bluetooth range (about 10 m) ca
 **The R12 is the same.** It runs nearly the same code, and every security finding applies to it
 ([doc 19](docs/19-r12-audit.md)); for the overflow, the effect on the R12 is inferred, not tested.
 
-**Until a fix is installed:** keep your phone connected. The R09 accepts one connection at a time, so while your
-phone holds it, nobody else can connect. Whether the R12 does the same is unknown.
+**Keep your phone connected, also after you install a fix.** Updates stay unsigned on every image here, so anyone
+nearby can still install firmware while your phone is not connected. The R09 accepts one connection at a time, so
+while your phone holds it, nobody else can connect. Whether the R12 does the same is unknown.
 
 ### What the overflow can reach
 
@@ -241,8 +242,9 @@ Python; the [Quick start](#quick-start) does.
 
 Six bricked Colmi rings are reported publicly, and none is reported recovered ([doc 18](docs/18-prior-work.md) §3).
 The two with a known cause had stale hash fields, or new code that failed at boot. This project checks for both, which
-lowers the risk but does not remove it ([details](docs/how-it-was-checked.md#brick-risk-image-by-image)). No ring
-has run 1.1 for more than a day yet ([install record](docs/ring-install-record.md)).
+lowers the risk but does not remove it ([details](docs/how-it-was-checked.md#brick-risk-image-by-image)). 1.1 has run
+on one ring since 2026-12-19. There is no long-term record of battery, sleep or SpO2 on it yet
+([install record](docs/ring-install-record.md)).
 
 ### Supported hardware and firmware
 
@@ -282,12 +284,15 @@ automatic measurement on ([doc 20](docs/20-r09-1.0-changes.md) §4).
 
 ## Easy updater
 
-Colmi Ring Updater is a window program for people who do not want the command line. Get it for Windows, macOS or
-Linux from the [Releases page](../../releases), start it and follow three screens: find your ring, choose the
+**In testing: there is no release yet, and the program has not installed anything on a real ring.** Until the first
+release is out, use the [Quick start](#quick-start).
+
+Colmi Ring Updater is a window program for people who do not want the command line. Once released, it will be on the
+[Releases page](../../releases) for Windows, macOS and Linux. You start it and follow three screens: find your ring, choose the
 firmware, confirm. It reads the firmware on your ring, proves it comes from COLMI's published file, builds the new
 one on your computer, installs it and reads it back. You need no stock file, and nothing leaves your computer.
 
-Real-ring installs were done from Windows 11 only. Mac and Linux installs are untested on a real ring. The
+Real-ring installs, all with the command-line tools, were done from Windows 11 only. Mac and Linux installs are untested on a real ring. The
 [brick risk](#should-you-install-this) applies. The full guide: [docs/updater.md](docs/updater.md). Not affiliated with
 COLMI. Not a medical device.
 
@@ -309,8 +314,9 @@ Bluetooth address will not work as written.
 
 ### 2. Get your own stock file
 
-This repo does not include the vendor's firmware file or download it. The builders accept only the exact file in the
-[table above](#supported-hardware-and-firmware).
+The stock file is the vendor's own firmware update file for your ring. This repo does not include it or download it.
+The builders accept only the exact file in the [table above](#supported-hardware-and-firmware) and refuse a near-copy.
+If you do not have that file, stop here: you cannot build an image without it.
 
 ### 3. Set up Python
 
@@ -328,9 +334,11 @@ python build.py r12 --stock PATH/RT11CR_1.00.08_250514.bin [--greeting [TEXT]]
 ```
 
 `build.py r09` builds h1, 1.0 and 1.1 (and a named 1.1 with `--name`) into `out/`, checks every step, and compares
-h1, 1.0 and 1.1 with their published sha256. `build.py r12` does the same for r12h1 (and r12g2 with `--greeting`). If
-an image differs, `build.py` stops with an error: do not install it before you know why. A named 1.1 or a greeting
-has no published sha256.
+h1, 1.0 and 1.1 with their published sha256. `build.py r12` builds r12h1 and compares it the same way. If an image
+differs, `build.py` ends with an error: do not install it before you know why.
+
+`--greeting` also builds r12g2, which `build.py` does not compare. With the default text `HELLO`, compare its sha256
+by hand with the [guide](docs/build-and-install.md#4-build). A named 1.1 or another greeting has no published sha256.
 
 ### 5. Install
 
@@ -343,8 +351,12 @@ python -I -B tools/fwupdate.py --image IMG --dry-run    # check the image withou
 python -I -B tools/fwupdate.py --image IMG --address AA:BB:CC:DD:EE:FF --expect-sha <first 16 hex of IMG's sha256>
 ```
 
-`--expect-sha` takes the start of the sha256 that `build.py` printed. The update takes a few minutes. Any error
-stops it; the old firmware keeps running until the new image is complete and checked by the ring.
+`--expect-sha` takes the start of the value on the image's `sha256` line in the `build.py` output, not the `in flash`
+line. The update takes a few minutes. Any error stops it; the old firmware keeps running until the new image is
+complete and checked by the ring.
+
+If it stops because your R09 reports the older factory firmware `RT09CR2_3.00.02_260916`, run it again with
+`--from-302` (done once, with 1.0, on the second test R09).
 
 ### 6. Verify
 
@@ -377,8 +389,9 @@ straight from 1.0, 1.1 or r12g2 has not been tried ([guide](docs/build-and-insta
    instruction and branch, and builds twice to prove the result is identical.
 3. **Prove.** The patched code runs in an emulator sandbox. It cannot show boot, real flash, Bluetooth timing or
    accuracy.
-4. **Verify.** Each image was installed on a real ring and read back byte for byte. Each one but 1.1 was also shown
-   able to take the next update ([install record](docs/ring-install-record.md)).
+4. **Verify.** Each image (1.1 as a named build, r12g2 with another greeting text) was installed on a real ring and
+   read back byte for byte. Each one but 1.1 was also shown able to take the next update
+   ([install record](docs/ring-install-record.md)).
 
 The test numbers and the full method: [how-it-was-checked.md](docs/how-it-was-checked.md). Claims in the docs are
 labelled confirmed, likely or inferred.
