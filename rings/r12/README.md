@@ -12,7 +12,7 @@
 Worth knowing:
 
 - The firmware drives a send-only serial link that carries display content, and one wake input, on the two pads the R09 docs suspect are the debug pads. That a display receives the link, and that the input is a button or touch pad, is inferred (doc 19 §3, §9.3).
-- The R12 has the most public bricks: one by luki34567780, three reported in ATC #34, one by Snoarlax during an SWD attempt through the epoxy (doc 18 §3).
+- Two R12s are publicly reported bricked: one by luki34567780, one by Snoarlax during an SWD attempt through the epoxy. InnerFireZ reported three more bricked rings in the R12 thread (ATC #34) without naming the model; their later write-up is about RT11C rings (doc 18 §3).
 - luki34567780 calls the board "Colmi r11cr (officially called the Colmi R12)", which fits the RT11CR hardware string.
 
 ## Board `RT11CR_V1.0`
@@ -49,7 +49,6 @@ To build, install and verify: [Quick start](../../README.md#quick-start). Read [
 
 - **luki34567780** (claimed): Patched OTA images with code hooks; one test ring bricked, which the author's notes put down to stale SHA-256 fields (doc 19 §7 judges the stale hash not the cause by itself, inferred). [Source](https://github.com/luki34567780/colmi_r11cr_reverse_engineering)
 - **DevanMetz** (claimed): Adds the standard BLE Heart Rate Service for Zwift, with a stock-recovery image; "tested on hardware", no logs. [Source](https://github.com/DevanMetz/colmi-r12-zwift)
-- **InnerFireZ** (failed): Three rings bricked while writing firmware. [Source](https://github.com/atc1441/ATC_RF03_Ring/issues/34)
 
 ## Sources
 

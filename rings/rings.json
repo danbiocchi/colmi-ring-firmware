@@ -1633,7 +1633,7 @@
       ],
       "notes": [
         "The firmware drives a send-only serial link that carries display content, and one wake input, on the two pads the R09 docs suspect are the debug pads. That a display receives the link, and that the input is a button or touch pad, is inferred (doc 19 §3, §9.3).",
-        "The R12 has the most public bricks: one by luki34567780, three reported in ATC #34, one by Snoarlax during an SWD attempt through the epoxy (doc 18 §3).",
+        "Two R12s are publicly reported bricked: one by luki34567780, one by Snoarlax during an SWD attempt through the epoxy. InnerFireZ reported three more bricked rings in the R12 thread (ATC #34) without naming the model; their later write-up is about RT11C rings (doc 18 §3).",
         "luki34567780 calls the board \"Colmi r11cr (officially called the Colmi R12)\", which fits the RT11CR hardware string."
       ],
       "boards": [
@@ -1664,12 +1664,6 @@
               "what": "Adds the standard BLE Heart Rate Service for Zwift, with a stock-recovery image; \"tested on hardware\", no logs",
               "strength": "claimed",
               "link": "https://github.com/DevanMetz/colmi-r12-zwift"
-            },
-            {
-              "who": "InnerFireZ",
-              "what": "Three rings bricked while writing firmware",
-              "strength": "failed",
-              "link": "https://github.com/atc1441/ATC_RF03_Ring/issues/34"
             }
           ],
           "checklist": [
@@ -2196,10 +2190,12 @@
     },
     {
       "name": "R11C (and the Yawell R11)",
-      "why": "A Bluetooth name variant of the Yawell R11 in Gadgetbridge, with a display, plus generic marketplace listings. Not a Colmi store model. Probably R12-class hardware (inference); not the Colmi R11.",
+      "why": "A Bluetooth name variant of the Yawell R11 in Gadgetbridge, with a display, plus generic marketplace listings. Not a Colmi store model. Probably R12-class hardware (inference); not the Colmi R11. InnerFireZ reports modified firmware running on an R11C (stock firmware RT11C_1.00.12_250610, chip marked 8762ESF) and published a map of its UART pads (claimed, doc 18 §3). Their write-up does not give the full hardware string.",
       "sources": [
         "https://codeberg.org/Freeyourgadget/Gadgetbridge/src/branch/master/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/devices/yawell/ring/YawellR11Coordinator.java",
-        "https://gadgetbridge.org/gadgets/rings/yawell/"
+        "https://gadgetbridge.org/gadgets/rings/yawell/",
+        "https://innerfirez.github.io/posts/automating-reverse-engineering-pwnring/",
+        "https://github.com/InnerFireZ/pwnring"
       ]
     },
     {

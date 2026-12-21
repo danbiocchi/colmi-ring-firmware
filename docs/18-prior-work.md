@@ -27,7 +27,7 @@ Terms used here:
 
 - **Modified firmware on Colmi rings is not new.** People have run modified images on BlueX RF03 R02 rings since
   July 2024. On Realtek rings they have done it since May 2026. The order: first the R02 (RT02R and RT02CR), then
-  R02 rings with RY02 boards, the R12, the R10 and the Ring 2. See section 3.
+  R02 rings with RY02 boards, the R12, the R10, the Ring 2 and the R11C. See section 3.
 - **On the R09 (RT09CR2 branch), nobody has publicly shown it.** Two independent searches ran, and a skeptic
   opened every link. They found only questions, a plan that was never followed up, and one unsupported "CFW
   confirmed" table. One project, circa-health, says plainly that no custom firmware exists for the R09. See
@@ -179,8 +179,9 @@ This table lists who has run what, from the December 2026 research. In the "Stre
 | 2026-11-13 | R02 RY02_V3.0 (Realtek) | gdwrd | Patched RY02_3.00.33_circaA runs after pre-clearing `not_ready`: 942 samples in 40 s, none lost | shown | [circa-health NEXTSTEPS.md](https://github.com/gdwrd/circa-health/blob/main/NEXTSTEPS.md) |
 | 2026-11-15 | R10 RY03CR (Realtek RTL8762E family) | languel | 40 ms timer build booted and reported its own version tag; rate not yet measured | claimed | [forgering ring-firmware.md](https://github.com/languel/forgering/blob/main/docs/ring-firmware.md) |
 | 2026-11-27 | Ring 2 RT12CR2 (Realtek RTL8762 family) | covdetbaba | Stage H flashed over the air; 12.5 to 100 Hz with no samples missed | shown | [modal-ring-android FIRMWARE.md](https://github.com/covdetbaba/modal-ring-android/blob/main/docs/FIRMWARE.md) |
-| 2026-11-27 | R12 RT11CR | InnerFireZ | Three rings bricked while writing firmware | failed | [ATC_RF03_Ring #34](https://github.com/atc1441/ATC_RF03_Ring/issues/34) |
+| 2026-11-27 | not stated (posted in the R12 thread) | InnerFireZ | Three rings bricked while writing firmware. Their later RT11C build is the 2026-12-06 row | failed | [ATC_RF03_Ring #34](https://github.com/atc1441/ATC_RF03_Ring/issues/34) |
 | 2026-12-04 | R09 RT09CR2 (Realtek RTL8762E) | this project | Test images, then the u1 security image, with a verified restore to vendor and a reinstall; every install read back and compared | shown | [doc 17](17-hardening.md) |
+| 2026-12-06 | R11C RT11C (Realtek, chip marked 8762ESF) | InnerFireZ | PwnRing: the stock firmware plus a small C layer that turns the ring into a Bluetooth keyboard, installed over Bluetooth from their own Android app. Source, photos and GIFs are public; the logs are described but not published | claimed | [write-up](https://innerfirez.github.io/posts/automating-reverse-engineering-pwnring/), [InnerFireZ/pwnring](https://github.com/InnerFireZ/pwnring) |
 
 **The image checks differ by branch.** The skeptic refuted the idea of one shared recipe:
 
@@ -200,11 +201,18 @@ recovered.
 |---|---|---|---|
 | luki34567780 | one R12 test ring | Own rebuilt image, sent over OTA, with stale SHA-256 fields. The handover calls the ring permanently bricked and says UART recovery is not feasible. It does not explain why the bootloader did not fall back | the brick and the stale hashes are stated (in `handover.md` at commit 83c5c29, deleted 2026-11-03); "own image" and "over BLE" are inferred |
 | lachlanmcalpine | one unit labelled `RT12COL_V1.0` | First, the author's own RT02CR image ran on it. Then an experimental build of their own sent a report **at boot, before any BLE connection**, and that corrupted the GATT server past OTA recovery. The unit was bought as a sacrificial unit. The author calls RT12COL a cosmetic label on the same RTL8762E silicon as the R02, so it is **probably not an R12** | stated |
-| InnerFireZ | three R12s | One sentence: three rings bricked, with "no success after 2 days of writing firmware with help of AI". No tool, method or failure is given | that their own firmware caused it is the natural reading, not stated |
+| InnerFireZ | three rings, model not stated (posted in the R12 thread) | One sentence: three rings bricked, with "no success after 2 days of writing firmware with help of AI". No tool, method or failure is given. Their later write-up is about RT11C rings. It says the project used up three rings and reports no brick, so whether these are the same rings is open | that their own firmware caused it is the natural reading, not stated |
 | Snoarlax | one R12 | An attempt to attach SWD through the epoxy. No firmware was written: their helper only downloads the vendor image | stated; physical damage, not a write over SWD, is the likely reading |
 
 So five of the six bricks followed firmware the owners wrote or modified themselves and installed after purchase
-(four R12s, if InnerFireZ's rings count, plus the RT12COL unit). One followed a hardware attempt.
+(one R12, InnerFireZ's three rings and the RT12COL unit). One followed a hardware attempt.
+
+**Wired access on the RT11C.** InnerFireZ's
+[write-up](https://innerfirez.github.io/posts/automating-reverse-engineering-pwnring/#finding-the-uart-pins)
+maps five pads on that board (GND, 3V3, RX, TX and LOG) and reads the boot log from LOG at 2 Mbaud. It also describes
+a boot-strap line that starts the chip in programming mode when it is held low at power-up. It does not say which pad
+that line connects to, and it reports no ring rewritten or recovered over the wire. The RT11C is not the R09 or R12
+board, so this does not locate the pads on those two ([doc 15 §6](15-system-images.md)).
 
 **No report was found of an official vendor update bricking a Colmi ring.** Sources searched:
 - all 37 atc1441 issues;
