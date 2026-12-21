@@ -5,6 +5,7 @@ labels: confirmed, likely or inferred. Docs 09 and 14 are not in this repo; the 
 
 | Doc | Read this if you want |
 |---|---|
+| [updater](updater.md) | the window program for people who do not want the command line: what it does, each screen and each message |
 | [build and install](build-and-install.md) | every step, option and check for building, installing and verifying, the safety rules for the tools and the repo layout |
 | [how it was checked](how-it-was-checked.md) | the method, the test numbers and the brick risk per image |
 | [16](16-security.md) | what a nearby device can do to a stock ring |

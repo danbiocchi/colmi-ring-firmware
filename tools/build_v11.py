@@ -1,9 +1,10 @@
 """build_v11.py -- R09 firmware 1.1 = the 1.0 full image + every patch file in patches/v11/ + version tag RL1.10.
 
-    python -I -B build_v11.py
+    python -I -B build_v11.py [--in V10] [--out OUT] [--log LOG]
 
-Input:  out/test-images/RT09CR2_3.00.03_260929-v1.0.bin (sha256 12e265b2...; refused otherwise).
-Output: out/test-images/RT09CR2_3.00.03_260929-v1.1.bin, log out/v11/build.txt. Nothing is written if a check fails.
+Input:  --in, default out/test-images/RT09CR2_3.00.03_260929-v1.0.bin (sha256 12e265b2...; refused otherwise).
+Output: --out, default out/test-images/RT09CR2_3.00.03_260929-v1.1.bin; log --log, default out/v11/build.txt (out/ is
+the output root, toolrun.out_root()). Nothing is written if a check fails, and never under a data/ folder.
 Static only: nothing is executed. The version tag "RL1.00" becomes "RL1.10" in its three slots (same length, as
 patches/v1/v1-t1-09-version-tag.patch), so DIS reads RT09CR2_3.00.03_RL1.10.
 
@@ -13,7 +14,7 @@ appended stub identical; no changed byte on the boot or update path (pathcheck's
 version tag data bytes; app end < 0x84a000; every changed code line decodes in full (capstone); branchcheck D+V
 against 1.0; two builds identical.
 """
-import glob, hashlib, os, sys
+import argparse, glob, hashlib, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import fwbuild
@@ -21,11 +22,12 @@ import branchcheck
 import pathcheck
 from fwbuild import Image, WRAP, PAY
 from disasm import make_cs
+import toolrun
 
-V10 = os.path.join(os.path.dirname(HERE), "out", "test-images", "RT09CR2_3.00.03_260929-v1.0.bin")
+V10 = os.path.join(toolrun.out_root(), "test-images", "RT09CR2_3.00.03_260929-v1.0.bin")
 SHA_V10 = "12e265b220c1a8adb86c6eccbd74d73ec51f92fe4d4c96e978aeb903a5c58ba1"
-OUT = os.path.join(os.path.dirname(HERE), "out", "test-images", "RT09CR2_3.00.03_260929-v1.1.bin")
-LOG = os.path.join(os.path.dirname(HERE), "out", "v11", "build.txt")
+OUT = os.path.join(toolrun.out_root(), "test-images", "RT09CR2_3.00.03_260929-v1.1.bin")
+LOG = os.path.join(toolrun.out_root(), "v11", "build.txt")
 PATCH_DIR = os.path.join(HERE, "patches", "v11")
 EXCLUDED = {}                       # file name -> reason (none: both fix agents reported PASS)
 BASE = 0x826000
@@ -79,11 +81,25 @@ def build(v10, pts):
     return img, img.build(), plog
 
 
-def main():
-    v10 = open(V10, "rb").read()
+def refuse_data(path):
+    """Never write under a data/ folder (vendor files and dumps stay read-only). # E2"""
+    for form in (os.path.abspath(path), os.path.realpath(path)):
+        if "data" in {p.lower() for p in form.replace("\\", "/").split("/")}:
+            raise SystemExit(f"refusing to write under a data/ folder: {path}")
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--in", dest="inp", default=V10, help="the 1.0 full image (default out/test-images/...-v1.0.bin)")
+    ap.add_argument("--out", default=OUT, help="output image (default out/test-images/...-v1.1.bin)")
+    ap.add_argument("--log", default=LOG, help="build log (default out/v11/build.txt)")
+    args = ap.parse_args(argv)
+    refuse_data(args.out)
+    refuse_data(args.log)
+    v10 = open(args.inp, "rb").read()
     ok(sha(v10) == SHA_V10, f"input is the 1.0 full image ({SHA_V10[:12]})")
     if fails:
-        return finish(None)
+        return finish(None, args)
     files, pts = patch_list()
     log(f"patch files ({len(files)}): " + ", ".join(os.path.basename(f) for f in files))
     for f, why in EXCLUDED.items():
@@ -155,19 +171,20 @@ def main():
     ok(not bc, f"branchcheck D+V against 1.0 {[(hex(a), k, hex(t)) for a, k, t, _ in bc][:6]}")
     for a in TAG_SLOTS:
         ok(out[fo(a):fo(a) + 8] == TAG_NEW + b"\0\0", f"slot {a:#x} reads '{TAG_NEW.decode()}' + 2 NUL")
-    return finish(out)
+    return finish(out, args)
 
 
-def finish(out):
+def finish(out, args):
     if out is not None and not fails:
-        with open(OUT, "wb") as f:
+        os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
+        with open(args.out, "wb") as f:
             f.write(out)
-        log(f"\nwrote {os.path.relpath(OUT, HERE)}")
+        log(f"\nwrote {os.path.basename(args.out)}")
         log(f"file sha256 {sha(out)}")
         log(f"in flash    {in_flash_sha(out)}")
     log("RESULT: " + ("PASS" if not fails else f"FAIL ({len(fails)}), nothing written"))
-    os.makedirs(os.path.dirname(LOG), exist_ok=True)
-    with open(LOG, "w", encoding="utf-8") as f:
+    os.makedirs(os.path.dirname(os.path.abspath(args.log)), exist_ok=True)
+    with open(args.log, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
     return 0 if not fails else 1
 

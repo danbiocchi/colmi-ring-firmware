@@ -15,6 +15,7 @@ that file is named. If this file and a source file disagree, the source file win
 | 7. Glossary | decode a project term |
 | 8. Known limits and open questions | see what is not fixed or not known |
 | 9. Changing things safely | choose the tests for the area you changed |
+| 10. Updater (Colmi Ring Updater) | find the window program's files, gates, children, tests and CI |
 
 Other files cite these sections by number (`CONTRIBUTING.md` cites section 9): keep the numbers stable.
 
@@ -46,10 +47,13 @@ Bluetooth and read them back.
 
 1. Firmware code runs only inside `tools/emu.py`.
 2. Builders only read the stock file and write `out/`.
-3. Only `tools/fwupdate.py` and `tools/r12update.py` write firmware, and only after image, sha256 prefix, hardware
-   string, firmware string, MTU and update-state checks.
-4. Read-back tools send only the `c0` memory read (plus a timed SpO2 start in `ringread.py` phase E).
+3. Only `tools/fwupdate.py` and `tools/ringupdate.py` write firmware (`r12update.py` and the updater run
+   `ringupdate.py`), and only after image, sha256, hardware string, firmware string, MTU and update-state checks.
+4. Read-back tools send only the `c0` memory read and the `03` battery request (plus a timed SpO2 start in
+   `ringread.py` phase E).
 5. There is no wired recovery for the R09: an image that faults at boot bricks it.
+
+The Colmi Ring Updater (`updater/`, guide `docs/updater.md`) is a window program over the same engine: section 10.
 
 No firmware binaries are in the repo. Stock files are the user's own; everything built goes to `out/` (git-ignored,
 with `*.bin`, `data/`, `.venv/`).
@@ -79,8 +83,11 @@ Every rule, with its source: section 4.
 | `.github/ISSUE_TEMPLATE/new-ring.yml` | issue form for a new board: model, masked Bluetooth name, hardware and firmware strings, app, vendor file name and sha256 |
 | `LICENSE` | MIT license text (code). Docs, README, CHANGELOG and the figures are CC BY 4.0; that split is stated in README "License", not in this file |
 | `build.py` | front door: `r09` runs h1 -> 1.0 -> 1.1 (-> named); `r12` runs r12h1 (-> r12g2). Checks stock sha256, compares outputs with `PUBLISHED` |
-| `requirements.txt` | `capstone==5.0.9`, `unicorn==2.1.4`, `bleak==3.1.0` |
-| `.gitignore` | `out/`, `*.bin`, `.venv/`, `__pycache__/`, `data/` |
+| `requirements.txt` | `capstone==5.0.9`, `unicorn==2.1.4`, `bleak==3.1.0` (command-line tools) |
+| `requirements/` | hash-pinned lists per system for CI and the updater: `test-*`, `build-*`, `updater-*` x `windows`, `macos`, `linux` |
+| `.github/workflows/` | `test.yml`, `release-updater.yml`, `rehearsal-build.yml`; section 10 |
+| `updater/` | Colmi Ring Updater; section 10 |
+| `.gitignore` | `out/`, `*.bin`, `.venv/`, `__pycache__/`, `data/`, `updater/build/`, `/build/`, `/dist/`, `*.log`, `*.jsonl`, `*.inflash`, `*.tmp` |
 | `.gitattributes` | `tools/ref/p2_dispatch_trace.txt -text` (bytes pinned by sha256) |
 
 ### tools/: builders
@@ -127,9 +134,11 @@ Every rule, with its source: section 4.
 | Path | What it is | Offline modes (no Bluetooth) | Real-ring mode |
 |---|---|---|---|
 | `tools/fwupdate.py` | R09 installer | `--dry-run`, `--emu STOCK` | `--address` with `--expect-sha`: connects and writes firmware |
-| `tools/r12update.py` | R12 installer | `--dry-run`, `--emu STOCK_R12` | `--address`, `--expect-name`, `--expect-sha`, `--confirm`: passive scan, connects and writes firmware |
+| `tools/ringupdate.py` | the one writer for both models (`--model r09` or `r12`): command line and the updater's install child; section 10 | `--dry-run`, `--emu` | `--address`, `--expect-name`, `--expect-sha`, `--confirm` and at least one `--not-address`: active scan, connects and writes firmware |
+| `tools/r12update.py` | R12 installer: shim over `ringupdate.py --model r12`, same arguments and exit codes | `--dry-run`, `--emu STOCK_R12` | as `ringupdate.py` |
 | `tools/ringread.py` | R09 read-back, phases A, B, C1, C2, C3, D, E | `--dry-run`, `--emu FW` | `--address`: connects and sends `c0` reads (phase E also `69 0e d0 d1`; phase C2 may reboot the ring) |
-| `tools/r12read.py` | R12 read-back (`c0` only), phases A, B, C, D | `--dry-run` | `--address`, `--expect-name`, `--confirm`: passive scan, connects and sends `c0` reads |
+| `tools/ringcheck.py` | read-only checks of an R09 or R12 (`c0` and `03` only): phases I and A for the updater, A-D on the command line | `--dry-run` | `--address`, `--expect-name`, `--confirm` and at least one `--not-address`: active scan, connects and sends `c0` reads and the `03` battery request |
+| `tools/r12read.py` | R12 read-back, phases A, B, C, D: shim over `ringcheck.py`, same arguments and exit codes | `--dry-run` | as `ringcheck.py` |
 | `tools/r09_find.py` | R09 scan by advertised name | `--self-test` | default run: active scan, never connects |
 
 ### tools/: tests
@@ -295,8 +304,8 @@ Inputs and outputs of the tests:
 python -I -B tools/r09_find.py [--name "My R09"] [--not-address AA:BB:CC:DD:EE:01]
 python -I -B tools/fwupdate.py --image <IMG> --address AA:BB:CC:DD:EE:FF --expect-sha <12+ hex> [--from-302]
 python -I -B tools/ringread.py --phase A --address AA:BB:CC:DD:EE:FF --fw <IMG> --any-version
-python -I -B tools/r12update.py --image <IMG> --address AA:BB:CC:DD:EE:FF --expect-name "COLMI R12_EEFF" --expect-sha <12+ hex> --confirm "<note>" [--not-address ...] [--restart-stale]
-python -I -B tools/r12read.py --phase A --fw <IMG> --allow-non-stock-file --address AA:BB:CC:DD:EE:FF --expect-name "COLMI R12_EEFF" --confirm "<note>"
+python -I -B tools/r12update.py --image <IMG> --address AA:BB:CC:DD:EE:FF --expect-name "COLMI R12_EEFF" --expect-sha <12+ hex> --confirm "<note>" --not-address AA:BB:CC:DD:EE:01 [--restart-stale]
+python -I -B tools/r12read.py --phase A --fw <IMG> --allow-non-stock-file --address AA:BB:CC:DD:EE:FF --expect-name "COLMI R12_EEFF" --not-address AA:BB:CC:DD:EE:01 --confirm "<note>"
 ```
 
 ### Exit codes
@@ -305,12 +314,12 @@ No exit code proves an install. Only a phase A read-back does.
 
 | Tool | Codes | Source |
 |---|---|---|
-| `build.py` | 0 ok, 1 a step failed or a published image differs | `build.py` `main`, `run` |
+| `build.py` | 0 ok, 1 a step failed or a published image differs (with `--events`: an Appendix A E1-E4 refusal), 2 bad arguments | `build.py` `main`, `run` |
 | `fwupdate.py` | 0 dry run done, or `05` sent with no stop (real run or `--emu`; NOT proof of install); 1 refused (`REFUSED: ...`) or stopped (`STOPPED: ...`); 2 bad args | `tools/fwupdate.py` `main`, `parse` |
 | `ringread.py` | 0 is NOT a match: a run that reads exits 0 whatever it found, including `RESULT: DIFFERENT from the analysed image ...` and `STOPPED: ...`. Read the `RESULT:` line (phase A), or `matches_vendor_file` in the run's `manifest.json`. 1 refused with a message (phase A without `--fw`, phase C3 without `--rom-end`, an output folder under a `firmware` directory, or a ring whose firmware string lacks `3.00.03_260929` when `--any-version` is not given); 2 bad args | `tools/ringread.py` `main`, `run`, `parse` |
 | `r09_find.py` | 0 one candidate, 2 none, 3 more than one, 5 scan failed | tool docstring |
-| `r12read.py` | 0 phase A equals stock, 19 equals a non-stock file, 17 differs, 2 bad args, 10 refused before contact, 11 stopped after connecting, 12 scan failed, 13 connect failed, 14 identity gate refused, 15 record not written, 16 watchdog, 18 file refused, 20 interrupted | tool docstring |
-| `r12update.py` | 0 dry run done or `05` sent and ring disconnected (NOT proof of install), 2 bad args, 10-18 as r12read (17 = MTU refused, 18 = image refused), 20 interrupted, 21 ring mid-update, 22 `05` refused, 23 no disconnect within 10 s | tool docstring |
+| `r12read.py`, `ringcheck.py` | 0 phase A equals stock, 19 equals a non-stock file, 17 differs, 2 bad args, 10 refused before contact, 11 stopped after connecting, 12 scan failed, 13 connect failed, 14 identity gate refused, 15 record not written, 16 watchdog, 18 file refused, 20 interrupted, 24 image read but header or digest wrong | tool docstring |
+| `r12update.py`, `ringupdate.py` | 0 dry run done or `05` sent and ring disconnected (NOT proof of install), 2 bad args, 10-18 as r12read (17 = MTU refused, 18 = image refused), 20 interrupted, 21 ring mid-update, 22 `05` refused, 23 no disconnect within 10 s | tool docstring |
 | `rings/make_pages.py --check` | 0 pages up to date, 1 a page is out of date with `rings.json` | tool docstring |
 | `pathcheck.py` | 0 no patch byte on the boot or update path apart from `KNOWN`, 1 any other direct hit | tool docstring |
 | `branchcheck.py`, `r12branchcheck.py` | 0 no check D or check V problem in any image (last line `RESULT: PASS`), 1 a problem or an image that cannot be parsed (`RESULT: FAIL`) | tool docstring; `main` |
@@ -324,18 +333,18 @@ No exit code proves an install. Only a phase A read-back does.
 | The R09 emulator wrapper admits only the stock file, h1 (`4d8cf779...`) and the builds in `readme_builds()`. A new build is refused until deliberately added there | `tools/v1emu_ring.py` `readme_builds`, `checked_image` |
 | R12 fakes execute only the stock R12 bytes (`3223c2a3...`); images sent to them are data, instruction fetches outside vendor code are refused | `tools/fakering_r12_emu.py`, `tools/fakering_r12_ota.py` docstrings |
 | Builders read the stock file and write only to `out/`. Never write into `data/` or a firmware folder | "Safety rules for the tools" rule 2; `tools/fwbuild.py` (refuses `data/firmware`); `tools/thumbasm.py`; every `build_*.py` docstring |
-| Only `fwupdate.py` and `r12update.py` write firmware, only with `--expect-sha` (12+ hex digits). They send only DE5B `07`, `02`, `03`, `04`, `05`, through one write function | "Safety rules for the tools" rule 3; `tools/fwupdate.py` docstring (`Updater._send_frame`) |
-| `ringread.py` sends only `c0`, plus `69 0e d0 d1` in phase E; peripheral and system-register space always refused. `r12read.py` sends only `c0` (`Link.send_c0`) | `tools/ringread.py`, `tools/r12read.py` docstrings |
+| Only `fwupdate.py` and `ringupdate.py` (`r12update.py` is its shim) write firmware, only with `--expect-sha` (12+ hex digits; the updater passes all 64). They send only DE5B `07`, `02`, `03`, `04`, `05`, through one write function | "Safety rules for the tools" rule 3; `tools/fwupdate.py` and `tools/ringupdate.py` docstrings (`Updater._send_frame`) |
+| `ringread.py` sends only `c0`, plus `69 0e d0 d1` in phase E; peripheral and system-register space always refused. `ringcheck.py` (and its shim `r12read.py`) sends only `c0` and the `03` battery request (`ringlink.Link`) | `tools/ringread.py`, `tools/ringcheck.py` docstrings |
 | Images are for `RT09CR2_V3.0` (R09) and `RT11CR_V1.0` (R12) only. Never install on another board, including R09 `RT09_V3.1` | README "Firmware for every Colmi ring" caution; `rings/README.md` "How to help" §3 |
 | R09 installer accepts DIS firmware `RT09CR2_3.00.03_260929`, `RT09CR2_3.00.03_RL1.xx`, or `RT09CR2_3.00.02_260916` only with `--from-302`; MTU 185-255; refuses a ring not idle at `07` | `tools/fwupdate.py` docstring |
-| R12 installer accepts only hardware `RT11CR_V1.0` and firmware `RT11CR_1.00.08_250514`, refuses images containing `RT09`, stops if an unlisted R09-like device is advertising | `docs/build-and-install.md` "What the installers check before they write"; `tools/r12update.py` docstring |
+| R12 installer accepts only hardware `RT11CR_V1.0` and firmware `RT11CR_1.00.08_250514`, refuses images containing `RT09`, stops if an unlisted ring-like device is advertising | `docs/build-and-install.md` "What the installers check before they write"; `tools/ringupdate.py` docstring |
 | Hooks into appended code are `#hook` directives. Only `build_h1.py` (and the R12 builders) turn them into BLs. Never hand-write a BL to appended code in a patch file | `docs/17-hardening.md` §2; `tools/branchcheck.py` docstring |
 | No patch byte on the boot or update path unless `pathcheck.py` has a reviewed `KNOWN` entry for it | `tools/pathcheck.py` docstring; `docs/17-hardening.md` §5.2 |
 | The app image must end below 0x84a000 (FTL start); the ROM refuses a longer app | `docs/15-system-images.md` §1.1; `tools/build_v11.py` checks |
 | Every patch line states the old bytes; a builder stops if any differs. Two builds must be byte-identical | `docs/how-it-was-checked.md` §2; builder docstrings |
 | Published images are reproducible. Changing a patch that feeds h1, 1.0, 1.1 or r12h1 changes its sha256 and `build.py` will report it: that needs a new version, CHANGELOG entry and new published value | `build.py` `PUBLISHED`; `CHANGELOG.md` |
 | `tools/ref/p2_dispatch_trace.txt` bytes are pinned (`TRACE_SHA`); never reformat or change its line endings | `.gitattributes`; `tools/build_r12fix.py` |
-| Read-backs and R12 update records go to `out/ring-dumps/` and are private (addresses, health data, pairing keys). Never copy them into docs | `docs/build-and-install.md` "Keep the read-backs private"; `tools/r12read.py` docstring |
+| Read-backs and R12 update records go to `out/ring-dumps/` and are private (addresses, health data, pairing keys). The updater's records go to its per-user folder (section 10). Never copy them into docs | `docs/build-and-install.md` "Keep the read-backs private"; `tools/ringcheck.py` docstring; `updater/ringupdater/records.py` |
 | No real Bluetooth addresses, personal names, emails or user paths in docs or figures; use `AA:BB:CC:DD:EE:FF` style fakes | `docs/img/src/STYLE.md` rule 10 |
 | Claims in docs carry a label: confirmed, likely or inferred (doc 20 and rev2-sites also use [V], [R], [I]). Keep labels when editing | `docs/README.md`; `docs/20-r09-1.0-changes.md` "Labels" |
 | 1.x design rule: refuse nothing new, switch nothing off; every invented value becomes "no value" (0 in history, status 03 live); every session ends by itself | `docs/20-r09-1.0-changes.md` §1 |
@@ -541,6 +550,9 @@ The wrapper firmware string of 1.x files stays `RT09CR2_3.00.03_260929` (`fwupda
 - Per-doc lists: the "Open questions" (or "Open points") sections of docs 01, 02, 04, 06, 08, 11, 12, 15, 16, 19.
 - No long-term record of battery, sleep or SpO2 on 1.1; weak-battery installs untried
   (`docs/ring-install-record.md`).
+- Updater: installs from macOS and Linux are untested on a real ring; an update from 1.1 (T5) and from r12g2 (T2)
+  are release checks; Start again after a cut-off R09 update is not offered (`models.R09.restart_proven` is False)
+  (`docs/updater.md` "Honest limits").
 
 ## 9. Changing things safely
 
@@ -558,7 +570,143 @@ touched. A change to a published image's inputs must produce a new version, not 
 | `tools/branchcheck.py`, `pathcheck.py`, `r12branchcheck.py` | `test_branchcheck.py`, `test_hardening.py`, both builds |
 | R12: `tools/patches/r12-r6/`, `r12_*.s`, `build_r12*.py` | `build.py r12 --greeting` (r12h1 hash must match), `r12branchcheck.py IMG --vendor STOCK_R12`, `r12update.py --image IMG --emu STOCK_R12` |
 | `tools/fwupdate.py`, `r12update.py`, `ringread.py`, `r12read.py` | their `--dry-run` and `--emu` modes; `test_hardening.py` (runs fwupdate preflight and ringread on fakes). Keep the single write function and its allow-list |
+| the engine (`ringupdate.py`, `ringcheck.py`, `ringlink.py`, `sysble.py`, `models.py`, `knownbuilds.py`, `stockrebuild.py`, `toolrun.py`, `keepawake.py`) or `updater/` | the suites and mutation scripts in section 10; `build.py r09` and `r12` if a builder changed |
 | `rings/rings.json` | `rings/make_pages.py`, then `--check` |
 | `docs/img/src/` | `make_all.py`, then view each SVG on light and dark backgrounds (`STYLE.md` rule 14) |
 | `docs/` text | keep labels (confirmed, likely, inferred), section numbers that other docs cite, and no private data |
 | `README.md` headings | these are link targets from `rings/rings.json`, `rings/make_pages.py`, `docs/build-and-install.md`, `docs/how-it-was-checked.md` and `CONTRIBUTING.md`: "Should you install this?", "Supported hardware and firmware", "Quick start", "4. Build", "How it was done and how it was checked", "Safety rules for the tools", "License". The companion repo's README links to "Battery life". Keep their text, or change every link. The figure scripts in `docs/img/src/` cite README headings by name in their comments |
+
+## 10. Updater (Colmi Ring Updater)
+
+A Tk window program for people without the command line (Windows, macOS, Linux; real-ring installs only from
+Windows 11, `runner.TESTED_SYSTEMS`). It reads the ring's app image, proves it rebuilds to the published stock file,
+builds the target with `build.py`, installs it with `ringupdate.py` and reads it back. People's guide:
+`docs/updater.md`; release notes template: `updater/RELEASE_NOTES.md`. Appendix A codes (A, S, C, D, E, H, I, V) and
+the milestones M1-M8 cited in the code come from an unpublished plan; the code is the reference for each one.
+
+### Engine files in tools/
+
+| Path | What it is |
+|---|---|
+| `tools/models.py` | the two rings as data: identity strings, names, layout, limits, waits, stock sha256, owner switch `restart_proven` (R12 True, R09 False) |
+| `tools/knownbuilds.py` | every known build by sha256 (exact or name/greeting family), what a ring may run, receive or be given; owner switches `V11_PROVEN_RECEIVER`, `R12G2_PROVEN_RECEIVER` (both True); `self_check()` (A4) against `build.py` `PUBLISHED` |
+| `tools/stockrebuild.py` | rebuilds the stock file from a ring's in-flash image by undoing known layers; sha256 must equal the stock value (D9) |
+| `tools/ringlink.py` | the one Link to a ring (connect, identity, layout, 6E40 `03`/`c0` only, DE5B pieces), child protocol, journal file and lock, records, scrubber, watchdog |
+| `tools/sysble.py` | per-system scan, ring candidates, one-ring selection (S1-S6), Not-mine tokens, MTU read; never prints a full address |
+| `tools/ringupdate.py` | the only writer the updater runs (both models); command line and session mode |
+| `tools/ringcheck.py` | read-only: phase I (details), phase A (pre-read and after-install check); command line A-D (as `r12read.py`) |
+| `tools/toolrun.py` | starts allow-listed repo tools (`TOOLS`) as children, same from source and frozen; detached install child; AppImage without FUSE gets its own temp folder or nothing starts |
+| `tools/keepawake.py` | best-effort keep-awake held by `ringupdate.py` from before the scan to its exit (H1, I16) |
+| `tools/check_update_path.py OLD NEW [--model r09] [--list] [--wide]` | static: is the update path of two images byte-identical (capstone decode only). Proof behind 1.1 as a receiver |
+| `tools/check_stockrebuild_real.py PATH...` | `stockrebuild` on real read-backs or build files; without paths prints "skipped", exit 0 |
+| `tools/fakebleak.py` | TEST ONLY: fake bleak, a World of fake devices, and the guard that blocks every real Bluetooth module (exit 3 on use) |
+| `tools/fakering_py.py` | TEST ONLY: pure-Python ring (DIS, `03`, `c0`, DE5B state machine) with fault injection; synthetic images |
+| `tools/fakerun.py` | TEST ONLY: runs `ringcheck.py` or `ringupdate.py` as a child against a JSON world of `PyRing`s |
+
+### updater/
+
+| Path | What it is |
+|---|---|
+| `updater/ringupdater/__main__.py` | the one entry: window; `--tool NAME ARGS` (child); `--self-test`; `--version`; anything else exits 2 |
+| `updater/ringupdater/window.py` | Tk/ttk view over the runner: Screens 1-3, confirm dialog, result, About; second line for S7, I16, A3/A4, decisions 1-2 |
+| `updater/ringupdater/runner.py` | the sequence on one worker thread: start checks, Find, choices, confirm host checks, steps 1-5, results; builds the six child vectors |
+| `updater/ringupdater/startcheck.py` | start checks A1-A6; bundle file rules shared with `make_manifest.py`; `verify_bundle` |
+| `updater/ringupdater/hostcheck.py` | one copy (A1), system floor (A2), keep-awake (H1), restart waiting (H2), power (H3), Bluetooth hint; fails closed |
+| `updater/ringupdater/journal.py` | reads and classifies every `journal/<KEY>.json` at start (A5); the runner's own states |
+| `updater/ringupdater/records.py` | per-user folder, settings (salted Not-mine tokens, names it built), run records, Copy details, scrubber |
+| `updater/ringupdater/texts.py` | every user-facing string by id; ASCII only; only `result.done` says Done (V7) |
+| `updater/ringupdater/__init__.py` | package marker |
+| `updater/selftest.py` | frozen self-test: manifest, flavor, bundle, window, tools, bleak, capstone, tk, version, child, detached, build |
+| `updater/make_manifest.py` | writes the A3 bundle manifest (`--flavor release` or `rehearsal`) before PyInstaller; exit 0 / 1 rule failed / 2 args |
+| `updater/check_assets.py` | refuses a release file holding firmware bytes, a known firmware sha256 or a test-only name; walks zip, tar, PyInstaller archives; exit 1 finding, 2 unopenable |
+| `updater/ColmiRingUpdater.spec` | PyInstaller spec; tools bundled as data files exactly as the manifest lists; never bundles unicorn, fakes, tests or firmware |
+| `updater/RELEASE_NOTES.md` | release notes template (`{version}`, `{commit}`, `{repo}`; rows marked TO BE FILLED IN BEFORE PUBLISHING) |
+| `updater/rehearsal/rehearsal_main.py`, `rehearsal_ring.py` | REHEARSAL ONLY: entry and emulated rings of ColmiRingUpdater-REHEARSAL; never in a release copy |
+| `updater/fakerunner.py`, `faketool.py` | TEST ONLY: scripted runner for the window; synthetic build table and child launchers for the runner tests |
+| `updater/window_shots.py [--out DIR]` | TEST ONLY: one PNG per screen and result (Windows; elsewhere exits 0) |
+
+The per-user folder: Windows `%LOCALAPPDATA%\ColmiRingUpdater`, macOS `~/Library/Application Support/ColmiRingUpdater`,
+Linux `$XDG_STATE_HOME/colmi-ring-updater` or `~/.local/state/colmi-ring-updater`. It holds `instance.lock`,
+`settings.json`, `journal/`, `records/`, `work/<sequence>/`. No full address, custom text, path or bytes in a record.
+
+### Children (runner.child_args; nothing else can be built)
+
+| Kind | Command | Exit codes |
+|---|---|---|
+| identify | `ringcheck.py --phase I --session-stdin` | as `ringcheck.py` (section 3) |
+| preread, check | `ringcheck.py --phase A --model M --session-stdin` | as `ringcheck.py` |
+| build | `build.py M --stock <work>/stock.bin [--name=TEXT or --greeting=TEXT] --out <work>/out(2) --events` | 0 ok, 1 refused, 2 args |
+| dryrun, install | `ringupdate.py --model M --session-stdin` (install starts detached) | as `ringupdate.py` (section 3) |
+
+The session is the first stdin line; events are JSON lines on stdout (`ringlink.EVENT_TYPES`). The runner decides by
+flag events and the journal first, exit code second; any doubt means "05 maybe sent", so Check first. The full
+exit-code map per step is in `runner.py`; what each result tells a person is in `docs/updater.md` "The result panel".
+
+### Gates (Appendix A) and where each lives
+
+| Codes | What | Where |
+|---|---|---|
+| A1-A6 | start: one copy, system floor, bundle equals manifest, known-build table, journals, leftover work | `startcheck.py`, `hostcheck.py`, `journal.py`, `knownbuilds.self_check` |
+| S1-S6 | scan and one-ring selection, Not-mine, name and address agree, twins | `sysble.py`, `ringlink.session_find` |
+| S7 | the confirm: one approval for the whole sequence, every tick set | `runner.py`, `window.py` |
+| C1-C9 | records, connect never pair, DIS hardware then firmware, GATT layout, 6E40 `03`/`c0` only, header, battery, MTU | `ringlink.py`, `ringcheck.py` |
+| D1-D10 | pre-read identity, `c0` inside the app slot, read discipline, header and digest, build identity, update path proven (D8), stock rebuild (D9), battery | `ringcheck.py`, `knownbuilds.py`, `stockrebuild.py`, `runner.py` |
+| E1-E4 | stock bytes hashed, each builder its own child, published sha256 per step, text builds compared and reverted | `build.py`, `runner.py` |
+| E5-E8 | image checks (U1-U12), image identity, dry run through the real write site, target sha256 and length | `ringupdate.py` |
+| H1-H4 | keep-awake, restart waiting (RebootRequired or unreadable refuses, other pending warns), power, pre-read under 20 min old | `hostcheck.py`, `keepawake.py`, `runner.py`, `ringupdate.py` |
+| I1-I16 | record and journal, connect, identity, layout, MTU 185-255, subscribe, verified image, write-site allow-list, pieces, idle at `07`, link, every byte written, journal on disk before `02` and `05`, the `05` outcome, nothing stops a send | `ringupdate.py`, `ringlink.py` |
+| V1-V7 | wait for the restart, check scan, fresh services, DIS, read-back input, new/old/unexpected verdict, only "new" says Done | `runner.py`, `ringcheck.py`, `journal.py` |
+
+`ringupdate.py` also keeps the older U1-U32 codes of `r12update.py`.
+
+### Invariants
+
+| Rule | Source |
+|---|---|
+| `ringupdate.py` is the only writer the updater starts. `toolrun.TOOLS` lists the builders, `pathcheck.py`, `patchview.py`, `ringcheck.py` and `ringupdate.py`; `fwupdate.py` is not in it | `tools/toolrun.py` |
+| The write site sends only DE5B `02`, `03`, `04`, `05`, `07`, in order, after identity, layout and subscription (I9); 6E40 sends only `03` and `c0` inside the app slot (C6, D2) | `ringupdate.Updater._send_frame`; `ringlink.py` |
+| No Stop and no close during steps 3 and 4; the install child is detached, never reads stdin again and outlives the window (I16) | `window.py`; `toolrun.py`; `ringupdate.py` |
+| Install only onto a build whose `proven_receiver` is True in `knownbuilds.KNOWN` (D8). 1.1 and named 1.1 are receivers by owner switch after the static proof (`check_update_path.py`; real-ring test T5 is a release item), r12g2 by the install record (T2 is a release item). Owner switches live in `knownbuilds.py` and `models.py` only | `tools/knownbuilds.py`; `tools/models.py` |
+| The journal says `02_pending` / `05_pending` on disk (flush, fsync) before `02` and `05` are sent (I14); a `05_pending` or unexpected journal forces Check first (A5) | `ringupdate.py`; `ringlink.py`; `journal.py` |
+| Stock is never downloaded or taken from the user: it is rebuilt from the ring and must match the published sha256 (D9) | `stockrebuild.py` |
+| No network use; no full address in any screen, record or log (scrubber) | `records.py`; `ringlink.scrub` |
+| No production switch turns on a fake or a rehearsal; tests reach fakes only through `fakebleak.install()`, `fakerun.py` or `faketool.py` | `__main__.py`; `fakebleak.py` |
+
+### Tests and mutation scripts
+
+Run from the repo root with `python -I -B`; exit 0 = pass. Optional arguments are your own stock files (read only);
+without them those parts print SKIP and exit 0.
+
+| Command | Covers | Private files |
+|---|---|---|
+| `tools/test_models.py` | `models.py` against the tools | none (git history for the pre-shim checks, else SKIP) |
+| `tools/test_ringlink.py`, `test_sysble.py`, `test_stockrebuild.py`, `test_toolrun.py`, `test_keepawake.py` | engine modules | none |
+| `tools/test_ringupdate.py [--quick] [--r12-stock P] [--r12-images DIR] [--r09-stock P]` | the writer on fakes; with stocks also the vendors' own update code in the emulator | optional |
+| `tools/test_ringcheck.py [--quick] [--r12-stock P]` | the reader | optional |
+| `tools/test_check_update_path.py [STOCK]` | update-path proof (built images in `out/test-images/` add part r) | optional |
+| `tools/test_r09_restart_emu.py --stock P [--images DIR]` | R09 restart of a cut-off update in the emulator | stock R09 |
+| `tools/test_build_roundtrip.py [STOCK...]` | E4 round trip with the real builders | optional |
+| `tools/check_stockrebuild_real.py PATH...` | stock rebuild on real read-backs | read-backs |
+| `updater/test_hostcheck.py`, `test_journal.py`, `test_records.py`, `test_startcheck.py`, `test_texts.py`, `test_packaging.py` | updater modules, bundle rules, CI lists | none |
+| `updater/test_runner.py [--quick]` | the runner with real children on fakes | none |
+| `updater/test_window.py` | the window over the scripted runner (Linux: `xvfb-run -a`) | none |
+| `updater/test_rehearsal.py [--r09-stock P] [--r12-stock P]` | rehearsal gates; with both stocks, end to end through the real runner on emulated rings | optional |
+| `tools/mutate_ringupdate.py [--check] [--jobs N] [--only TEXT]` | one gate weakened per copy of `tools/`; every mutant must be killed | none |
+| `updater/mutate_runner.py [--list] [--jobs N] [NAME...]` | the same for the runner and window gates | none |
+
+### CI workflows
+
+| File | Trigger | What |
+|---|---|---|
+| `test.yml` | push, pull request, manual, called by release | Windows, macOS, Linux: hash-pinned install, bundle manifest, every `tools/test_*.py` and `updater/test_*.py` except `LOCAL_ONLY` (8 tests that need the stock file), `window_shots`; separate Linux mutation job (`--jobs 4`, 150 min) |
+| `release-updater.yml` | tag `updater-v*` | tests, a frozen build per system (Windows exe/zip, macOS dmg, Linux AppImage and tar.gz), self-test of each frozen copy, `check_assets`, SHA256SUMS, build attestation, a DRAFT release only; publishing is by hand |
+| `rehearsal-build.yml` | manual only, read-only permissions | Windows rehearsal build; `check_assets` must refuse it; artifact kept 3 days, never a release asset |
+
+### Rehearsal flavour
+
+Built with `COLMI_UPDATER_FLAVOR=rehearsal` (spec and `make_manifest.py --flavor rehearsal`), named
+ColmiRingUpdater-REHEARSAL, entry `updater/rehearsal/rehearsal_main.py`. The fakebleak guard loads first in every
+process; `COLMI_RING_REHEARSAL_WORLD` must name an absolute world file (`rehearsal_ring.py make-world`) or nothing
+starts; the program folder moves into the world's state folder; `--self-test` is refused. Emulated rings run only
+images README rule 1 allows. `verify_bundle` accepts the manifest's `rehearsal_files` (glob and sha256 checked) only
+in this flavour; a release manifest or copy that carries them is refused.

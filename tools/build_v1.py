@@ -9,6 +9,7 @@ under data/.
     python -I build_v1.py ..\\..\\data\\firmware\\RT09CR2_3.00.03_260929.bin --tier1
     -> out/test-images/RT09CR2_3.00.03_260929-v1.0-tier1.bin  (every Tier 1 item)
 Each written build also updates out/v1/build.json (its entry), out/v1/patchview-v1.txt and out/v1/rand-report.txt.
+out/ is the output root (toolrun.out_root(): out/ in the repo, or the folder build.py --out gives).
 Revision 2 is the only profile (`--rev 2` is accepted and is the default). The revision-1 profile is withdrawn: its
 withdrawn files (T1-3, T1-4, T1-5, T1-7 and the revision-1 stub text) live in patches/v1/withdrawn/, which this
 builder never reads except to prove that none of their lines is in the image.
@@ -70,7 +71,7 @@ Hard checks (any failure: nothing is written):
            same bytes; the rand report's checks (every BL rand left in the image is in a bypassed or dead range).
 --check-only does everything in memory and writes nothing.
 """
-import sys, os, io, re, json, struct, hashlib, argparse, tempfile, shutil, subprocess, contextlib, datetime
+import sys, os, io, re, json, struct, hashlib, argparse, tempfile, shutil, contextlib, datetime
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import fwbuild                      # noqa: E402
@@ -78,20 +79,22 @@ import thumbasm                     # noqa: E402
 import branchcheck                  # noqa: E402
 import pathcheck                    # noqa: E402
 import build_h1                     # noqa: E402
+import toolrun                      # noqa: E402
 from fwbuild import Image, WRAP, PAY  # noqa: E402
 
 REVISION = 2
 VENDOR_SHA = build_h1.VENDOR_SHA
 H1_SHA = "4d8cf7790aabb14ddcd4db1a4b994e119f190becdb436d47d0ff1da03154aada"
-H1_DEFAULT = os.path.join(os.path.dirname(HERE), "out", "test-images", "RT09CR2_3.00.03_260929-h1-security.bin")
+IMAGES = os.path.join(toolrun.out_root(), "test-images")
+H1_DEFAULT = os.path.join(IMAGES, "RT09CR2_3.00.03_260929-h1-security.bin")
 V1_DIR = os.path.join(HERE, "patches", "v1")
 V1R2_DIR = os.path.join(HERE, "patches", "v1r2")
 WITHDRAWN_DIR = os.path.join(V1_DIR, "withdrawn")
 DRAFTS = os.path.join(HERE, "patches", "drafts")
 STUB_SRC = os.path.join(HERE, "v1_cmd69_gate.s")
-OUT_V1 = os.path.join(os.path.dirname(HERE), "out", "v1")
-OUTS = {"full": os.path.join(os.path.dirname(HERE), "out", "test-images", "RT09CR2_3.00.03_260929-v1.0.bin"),
-        "tier1": os.path.join(os.path.dirname(HERE), "out", "test-images", "RT09CR2_3.00.03_260929-v1.0-tier1.bin")}
+OUT_V1 = os.path.join(toolrun.out_root(), "v1")
+OUTS = {"full": os.path.join(IMAGES, "RT09CR2_3.00.03_260929-v1.0.bin"),
+        "tier1": os.path.join(IMAGES, "RT09CR2_3.00.03_260929-v1.0-tier1.bin")}
 SUPERSEDED = {"eb71762f2e01df7c80964a396241e49159dec650b635c3d5d0156f91fed2a5f5": "revision 1 --full",
               "c951caad07739f1334feb2200fbfb170fbd905daecae8d049ed990b2a33eaa56": "revision 1 --tier1",
               "198e7ad947f705877dc9de3f5fc4bf4b0d51254a63503cbff37d0e2092345967": "revision 2 first build --full",
@@ -793,9 +796,7 @@ def update_ranges(h1):
 
 
 def run_pathcheck(h1_path, files):
-    p = subprocess.run([sys.executable, "-I", os.path.join(HERE, "pathcheck.py"), h1_path] + files,
-                       capture_output=True, text=True, timeout=600)
-    return p.returncode, p.stdout + p.stderr
+    return toolrun.run_tool_wait("pathcheck.py", [os.path.abspath(h1_path)] + files, timeout=600)   # child cwd: repo
 
 
 def callers(img, t):
@@ -1205,9 +1206,8 @@ def patchview_text(h1_path, res_by_variant):
     tmp = _tmpdir()
     try:
         files = _write_patch_inputs(tmp, {"items": [i for i, *_ in ITEMS], "stub": full["stub"]})
-        p = subprocess.run([sys.executable, "-I", os.path.join(HERE, "patchview.py"), h1_path] + files,
-                           capture_output=True, text=True, timeout=300)
-        text = (p.stdout + p.stderr).replace(tmp, "<temp copy>").replace(HERE + os.sep, "")
+        _, text = toolrun.run_tool_wait("patchview.py", [os.path.abspath(h1_path)] + files, timeout=300)
+        text = text.replace(tmp, "<temp copy>").replace(HERE + os.sep, "")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     lines = [f"patchview-v1.txt -- written by build_v1.py (revision 2) on {datetime.date.today()}. Static listing "
@@ -1385,10 +1385,10 @@ def rand_report(res_by_variant, h1):
 
 # ------------------------------------------------------------------------------------------------ main
 def _refuse_data(path):
-    data = os.path.normcase(os.path.abspath(os.path.join(HERE, "..", "data")))
-    p = os.path.normcase(os.path.abspath(path))
-    if p == data or p.startswith(data + os.sep):
-        raise SystemExit("refusing to write under data/ (vendor files and dumps stay read-only)")
+    """Never write under a data/ folder (vendor files and dumps stay read-only). # E2"""
+    for form in (os.path.abspath(path), os.path.realpath(path)):
+        if "data" in {p.lower() for p in form.replace("\\", "/").split("/")}:
+            raise SystemExit("refusing to write under a data/ folder (vendor files and dumps stay read-only)")
 
 
 def update_build_json(entry):
@@ -1471,7 +1471,7 @@ def main(argv=None):
         return 1
     key = vn + ("-no-keepalive" if a.no_keepalive else "") + "".join(f"-drop-{d}" for d in a.drop)
     entry = {"variant_key": key, "variant": vn, "revision": REVISION,
-             "file": os.path.relpath(out_path, HERE).replace("\\", "/"),
+             "file": toolrun.shown(out_path).replace("\\", "/"),
              "sha256": sha(disk), "size": len(disk), "body_len": len(disk) - WRAP,
              "body_len_hex": hex(len(disk) - WRAP), "in_flash_sha256": in_flash_sha(disk),
              "app_end": hex(BASE + len(disk) - WRAP), "stub": {"source": "v1_cmd69_gate.s (revision 2)",
@@ -1487,10 +1487,10 @@ def main(argv=None):
         f.write(rtext)
     with open(os.path.join(OUT_V1, "patchview-v1.txt"), "w", encoding="utf-8") as f:
         f.write(patchview_text(a.h1, both))
-    print(f"wrote    {os.path.relpath(out_path, HERE)}  size {len(disk)}  body {len(disk) - WRAP:#x}")
+    print(f"wrote    {toolrun.shown(out_path)}  size {len(disk)}  body {len(disk) - WRAP:#x}")
     print(f"sha256   {sha(disk)}")
     print(f"in-flash {in_flash_sha(disk)}  (ringread phase A)")
-    print(f"also     {os.path.relpath(jp, HERE)}, out/v1/rand-report.txt, out/v1/patchview-v1.txt")
+    print(f"also     {toolrun.shown(jp)}, rand-report.txt and patchview-v1.txt next to it")
     return 0
 
 

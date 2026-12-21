@@ -768,7 +768,7 @@ def t_ringread(h1path, h1):
     tmp = tempfile.mkdtemp(prefix="h1-ringread-")
     try:
         t0 = time.time()
-        p = subprocess.run([sys.executable, "-I", os.path.join(HERE, "ringread.py"), "--phase", "A", "--emu", h1path,
+        p = subprocess.run([sys.executable, "-I", "-B", os.path.join(HERE, "ringread.py"), "--phase", "A", "--emu", h1path,
                             "--fw", h1path, "--label", "h1-test", "--out", tmp], cwd=HERE, capture_output=True,
                            text=True, timeout=1800)
         mans = [os.path.join(d, f) for d, _, fs in os.walk(tmp) for f in fs if f == "manifest.json"]

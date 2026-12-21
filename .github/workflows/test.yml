@@ -1,0 +1,135 @@
+# Tests on Windows, macOS and Linux. No Bluetooth anywhere: every test uses the fake transport. CI has no vendor
+# firmware file: the tests that cannot run without one are left out by name below (LOCAL_ONLY), every other test
+# runs, and a test that takes an optional private file skips that part with a SKIP line. Also called by
+# release-updater.yml before any build.
+name: test
+
+on:
+  push:
+    branches: [main, updater]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.14.3"
+
+jobs:
+  test:
+    name: test (${{ matrix.system }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            system: windows
+          - os: macos-latest
+            system: macos
+          - os: ubuntu-22.04
+            system: linux
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install pinned packages (hashes required)
+        run: python -m pip install --require-hashes --no-deps -r "requirements/test-${{ matrix.system }}.txt"
+
+      - name: Virtual screen for Tk (Linux)
+        if: matrix.system == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb
+
+      - name: Bundle manifest
+        run: >
+          python -I -B updater/make_manifest.py --version 0.0.0 --commit "$GITHUB_SHA"
+          --repo "$GITHUB_REPOSITORY" --flavor release --out updater/build/updater_manifest.json
+
+      - name: Tests
+        run: |
+          # LOCAL_ONLY: run by hand on a computer that holds the vendor stock files (README, "How it was done and
+          # how it was checked").
+          #   tools/test_branchcheck.py, test_hardening.py, test_rxbound.py, test_build_v1.py: the stock R09 file
+          #     is their argument (static checks and builds of it)
+          #   tools/test_emu.py: the stock R09 file and draft images under out/test-images
+          #   tools/test_v11_sleep.py, test_v11_spo2.py, test_v1_emu.py: emulate the 1.0, 1.1 and h1 images that
+          #     build_v1.py / build_v11.py make from the stock file into out/test-images (test_v1_emu: about 20 min)
+          # test_packaging.py checks this list: these eight only, each an existing file.
+          LOCAL_ONLY=" tools/test_branchcheck.py tools/test_build_v1.py tools/test_emu.py tools/test_hardening.py tools/test_rxbound.py tools/test_v11_sleep.py tools/test_v11_spo2.py tools/test_v1_emu.py "
+          failed=""
+          for t in tools/test_*.py updater/test_*.py; do
+            case "$LOCAL_ONLY" in
+              *" $t "*) echo "left out (needs the vendor stock file): $t"; continue ;;
+            esac
+            echo "::group::$t"
+            if [ "${{ matrix.system }}" = "linux" ] && [ "$t" = "updater/test_window.py" ]; then
+              xvfb-run -a python -I -B "$t" || failed="$failed $t"
+            else
+              python -I -B "$t" || failed="$failed $t"
+            fi
+            echo "::endgroup::"
+          done
+          if [ -n "$failed" ]; then
+            echo "::error::failed:$failed"
+            exit 1
+          fi
+
+      - name: Window screenshots
+        if: matrix.system == 'windows'
+        run: python -I -B updater/window_shots.py --out updater/build/shots
+
+      - name: Upload window screenshots
+        if: matrix.system == 'windows'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: window-shots
+          path: updater/build/shots/*.png
+          if-no-files-found: error
+          retention-days: 14
+
+  mutation:
+    # Every gate weakened once in a copy; each mutant must make a test fail. Own job: about 40 minutes on 4 cores.
+    name: mutation tests (linux)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install pinned packages (hashes required)
+        run: python -m pip install --require-hashes --no-deps -r "requirements/test-linux.txt"
+
+      - name: Bundle manifest
+        run: >
+          python -I -B updater/make_manifest.py --version 0.0.0 --commit "$GITHUB_SHA"
+          --repo "$GITHUB_REPOSITORY" --flavor release --out updater/build/updater_manifest.json
+
+      - name: Mutation tests
+        run: |
+          python -I -B tools/mutate_ringupdate.py --jobs 4
+          python -I -B updater/mutate_runner.py --jobs 4

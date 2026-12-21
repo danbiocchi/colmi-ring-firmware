@@ -29,6 +29,7 @@ Have code or findings for a board? Open a pull request.<br>
   <a href="#what-the-patched-firmware-does"><b>What 1.1 fixes</b></a> ·
   <a href="#firmware-for-every-colmi-ring"><b>Every Colmi ring</b></a> ·
   <a href="#should-you-install-this"><b>Should you install?</b></a> ·
+  <a href="#easy-updater"><b>Easy updater</b></a> ·
   <a href="#quick-start"><b>Quick start</b></a> ·
   <a href="#how-it-was-done-and-how-it-was-checked"><b>How it was checked</b></a> ·
   <a href="#docs"><b>Docs</b></a> ·
@@ -62,7 +63,7 @@ installed on a real ring and read back byte for byte. PC tools for the ring (the
 
 | I want to know what my ring does | I want to install it | I want the engineering | I own another Colmi ring |
 |---|---|---|---|
-| Read [What was found](#what-was-found). | Read [Should you install this?](#should-you-install-this), then the [Quick start](#quick-start). | Start at [How it was checked](#how-it-was-done-and-how-it-was-checked), then pick from the [docs](#docs). | Read [Firmware for every Colmi ring](#firmware-for-every-colmi-ring): your ring's two strings are the first step. |
+| Read [What was found](#what-was-found). | Read [Should you install this?](#should-you-install-this), then the [Easy updater](#easy-updater) or the [Quick start](#quick-start). | Start at [How it was checked](#how-it-was-done-and-how-it-was-checked), then pick from the [docs](#docs). | Read [Firmware for every Colmi ring](#firmware-for-every-colmi-ring): your ring's two strings are the first step. |
 
 ## What was found
 
@@ -229,7 +230,8 @@ are in [How to help](rings/README.md#how-to-help) and [CONTRIBUTING.md](CONTRIBU
 
 ## Should you install this?
 
-Only if you own one of the two supported rings, can run Python commands, and accept the risk below.
+Only if you own one of the two supported rings and accept the risk below. The [Easy updater](#easy-updater) needs no
+Python; the [Quick start](#quick-start) does.
 
 > [!CAUTION]
 > **🧱 Brick risk.** There is no wired recovery for the R09. Its boot ROM (the chip's built-in start-up code) cannot
@@ -277,6 +279,17 @@ automatic measurement on ([doc 20](docs/20-r09-1.0-changes.md) §4).
 
 > [!IMPORTANT]
 > **This is not a medical device. Do not use it for medical decisions. This project is not affiliated with COLMI.**
+
+## Easy updater
+
+Colmi Ring Updater is a window program for people who do not want the command line. Get it for Windows, macOS or
+Linux from the [Releases page](../../releases), start it and follow three screens: find your ring, choose the
+firmware, confirm. It reads the firmware on your ring, proves it comes from COLMI's published file, builds the new
+one on your computer, installs it and reads it back. You need no stock file, and nothing leaves your computer.
+
+Real-ring installs were done from Windows 11 only. Mac and Linux installs are untested on a real ring. The
+[brick risk](#should-you-install-this) applies. The full guide: [docs/updater.md](docs/updater.md). Not affiliated with
+COLMI. Not a medical device.
 
 ## Quick start
 
@@ -374,8 +387,9 @@ labelled confirmed, likely or inferred.
 
 1. Firmware code runs only inside the emulator sandbox (`tools/emu.py`), never on your PC directly.
 2. The builders read the stock file and write only to `out/`.
-3. Only the two installers write firmware to a ring, and only with `--expect-sha`. They can send only the five update
-   commands. The read-back tools send only a read command (and, in one R09 phase, a timed SpO2 start).
+3. Only the two installers write firmware to a ring, and only with `--expect-sha`; the updater runs one of them. They
+   can send only the five update commands. The read-back tools send only a read command and a battery request (and,
+   in one R09 phase, a timed SpO2 start).
 
 The exact rules: [build and install guide](docs/build-and-install.md#safety-rules-for-the-tools).
 
@@ -383,6 +397,7 @@ The exact rules: [build and install guide](docs/build-and-install.md#safety-rule
 
 Start with these. The full index is [docs/README.md](docs/README.md).
 
+- [Updater guide](docs/updater.md): the window program, step by step, and what each message means.
 - [Build and install guide](docs/build-and-install.md): every step, option and check, and the repo layout.
 - [How it was checked](docs/how-it-was-checked.md): the method, the test numbers and the brick risk.
 - [Doc 16](docs/16-security.md): what a nearby device can do to a stock ring.

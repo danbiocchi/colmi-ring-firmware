@@ -45,6 +45,7 @@ sys.path.insert(0, HERE)
 import fwbuild
 import thumbasm
 import branchcheck
+import toolrun
 from fwbuild import Image, WRAP, PAY
 
 VENDOR_SHA = "eb1641f23b2987a2f0ef8c4aaa1eafaac1098f3186cc9972bdc14a40f83d573d"
@@ -636,7 +637,7 @@ def main(argv=None):
         return 1
     print("fwbuild  " + " ".join(os.path.basename(x) if os.sep in x or "/" in x else x for x in argv_used)
           + f"   (the -for-{a.variant} patches with the generated #hook BLs and the blobs were temp files)")
-    print(f"wrote    {os.path.relpath(out_path, HERE)}  size {len(disk)}")
+    print(f"wrote    {toolrun.shown(out_path)}  size {len(disk)}")
     print(f"sha256   {sha(disk)}")
     return 0
 

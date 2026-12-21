@@ -58,12 +58,13 @@ import build_r12fix as BF               # noqa: E402
 import fwbuild                          # noqa: E402
 import thumbasm                         # noqa: E402
 import r12branchcheck                   # noqa: E402
+import toolrun                          # noqa: E402
 from fwbuild import Image, WRAP         # noqa: E402
 
 PROJECT = BF.PROJECT
 H1_SHA, H1_INFLASH, H1_END, H1_TABLE, H1_TABLE_BYTES = G.H1_SHA, G.H1_INFLASH, G.H1_END, G.H1_TABLE, G.H1_TABLE_BYTES
 SRC = os.path.join(HERE, "r12_greet2.s")
-OUT_DIR = os.path.join(os.path.dirname(HERE), "out", "r12", "greet2", "images")
+OUT_DIR = os.path.join(toolrun.out_root(), "r12", "greet2", "images")
 OUT = os.path.join(OUT_DIR, "RT11CR_1.00.08_250514-r12g2-longpress.bin")
 APP_LIMIT, BODY_LIMIT = BF.APP_LIMIT, BF.BODY_LIMIT
 EDIT_A = G.EDIT_A
@@ -795,10 +796,10 @@ def main(argv=None):
                 f"cleared)\n")
     print("fwbuild  " + " ".join(os.path.basename(x) if os.sep in x or "/" in x else x for x in argv_used)
           + "   (patch file, blob and fwbuild's output were temp files; the checked output was then moved into place)")
-    print(f"wrote    {os.path.relpath(out_path, PROJECT)}  size {len(moved)}")
+    print(f"wrote    {toolrun.shown(out_path)}  size {len(moved)}")
     print(f"sha256   {sha(moved)}")
     print(f"in-flash {res['in_flash_sha256']}")
-    print(f"wrote    SHA256SUMS and IN-FLASH-SHA256.txt in {os.path.relpath(d, PROJECT)}")
+    print(f"wrote    SHA256SUMS and IN-FLASH-SHA256.txt in {toolrun.shown(d)}")
     return 0
 
 
