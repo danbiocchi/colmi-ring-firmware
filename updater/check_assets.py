@@ -6,7 +6,10 @@ Every PATH is a file or a folder. Folders are walked. Every file is scanned as r
 a .tar / .tar.gz / .tgz, a PyInstaller archive (a one-file exe, an executable with an appended package, a PYZ) or
 a nested zip inside one of those, every entry is decompressed and scanned too, down to MAX_DEPTH levels.
 A .dmg or .AppImage holds a compressed disk image this script cannot open: it is refused (exit 2) unless the call
-also names, with --unpacked, the folder it was packed from or mounted at (the folder is then scanned).
+also names, with --unpacked, the folder it was packed from or mounted at (the folder is then scanned). The
+container's own bytes still get the byte-pattern and sha256 rules, but are never opened as an archive: an
+AppImage's squashfs keeps incompressible blocks raw, so the program's PyInstaller marker shows up at offsets that
+only make sense inside the unpacked file.
 
 Findings (exit 1), checked on every file and every entry:
   - the wrapper magic E5 C3 BD 81 anywhere;
@@ -163,6 +166,8 @@ class Scan:
         if os.path.basename(name.replace("\\", "/")) == MANIFEST_NAME:
             self.manifest(where, data)
         self.content(where, data)
+        if depth == 0 and name.lower().endswith(CONTAINERS):
+            return                                          # judged by its --unpacked folder (see the top)
         if depth >= MAX_DEPTH:
             if _kind(name, data):
                 self.problem(where, f"archives nested deeper than {MAX_DEPTH} levels")

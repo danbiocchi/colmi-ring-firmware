@@ -501,6 +501,18 @@ def test_check_assets(tmp):
     check(code == 2, "assets: a dmg without its unpacked folder is refused")
     code, s = scan([put("app.AppImage", clean)])
     check(code == 2, "assets: an AppImage without its unpacked folder is refused")
+    # an AppImage's squashfs keeps the program's PyInstaller marker raw at offsets that do not parse here (the
+    # first Linux CI build): with its unpacked folder it is judged by that folder, its own bytes still scanned
+    appimage = put("raw.AppImage", b"\x7fELF runtime " + clean + check_assets.PYI_COOKIE_MAGIC + b"squash" * 40)
+    ai_dir = os.path.join(tmp, "squashfs-root")
+    os.makedirs(ai_dir)
+    with open(os.path.join(ai_dir, "ColmiRingUpdater"), "wb") as f:
+        f.write(good_exe)
+    code, s = scan([appimage], [ai_dir])
+    check(code == 0, "assets: an AppImage with a raw PyInstaller marker and its clean folder passes",
+          (code, s.findings, s.problems))
+    code, s = scan([put("img.AppImage", b"\x7fELF runtime " + clean + img)], [ai_dir])
+    check(code == 1, "assets: firmware bytes in the AppImage itself are still found", (code, s.findings))
     unpacked = os.path.join(tmp, "mounted")
     os.makedirs(os.path.join(unpacked, "Colmi Ring Updater.app", "Contents", "MacOS"))
     with open(os.path.join(unpacked, "Colmi Ring Updater.app", "Contents", "MacOS", "ColmiRingUpdater"), "wb") as f:
