@@ -1,0 +1,16 @@
+# R09 1.0 revision 2, item R2-17 (docs/20-r09-1.0-changes.md §2.0 / §2.1; site table
+# tools/ref/rev2-sites.md §1). Base image h1 (sha256 4d8cf779...); old bytes are h1's.
+# BUILD ONLY WITH build_v1.py.
+# 6a handler 0x82b13c: always closes and stops (also at tick >= 60), never re-types the session, replies with
+# value 0 (r7 = 0 for the whole handler, 0x82b148), 6a 0c takes the default reply (0x82b274-0x82b2a7, with its
+# BP call, is no longer reached). 0x82b20c is a DATA WORD in the literal pool (0x1701 -> 0x1721: the 0d/0e
+# close now includes 0x20); its readers are 0x82b1d8 and 0x82b1de; the second adds 0x4f (was 0x6f) so
+# 0x82f52e still gets 6000.
+0x82b158  16 d2 -> 00 bf   # bhs 0x82b188 -> nop (tick >= 60 no longer skips close / stop / type 0)
+0x82b192  e0 71 -> 00 bf   # strb r0,[r4,#7] -> nop (no re-typing)
+0x82b172  01 20 -> 21 20   # movs r0,#1 -> movs r0,#0x21 (close map default)
+0x82b1ac  01 20 -> 21 20   # movs r0,#1 -> movs r0,#0x21 (reply-path close map default)
+0x82b20c  01 17 00 00 -> 21 17 00 00   # DATA WORD 0x1701 -> 0x1721
+0x82b1e2  6f 31 -> 4f 31   # adds r1,#0x6f -> adds r1,#0x4f (0x1721 + 0x4f = 6000)
+0x82b1b8  88 70 -> 8f 70   # strb r0,[r1,#2] -> strb r7,[r1,#2] (reply value 0)
+0x82b1aa  63 d0 -> 00 bf   # beq 0x82b274 -> nop (6a 0c takes the default reply)

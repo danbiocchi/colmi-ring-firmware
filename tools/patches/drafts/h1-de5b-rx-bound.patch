@@ -1,0 +1,41 @@
+# ON HARDWARE as image u1 (build_h1.py --variant u1, sha256 d91c09d0...) since 2026-12-05: install doc 09 5.8,
+# restore and reinstall 5.9. As part of h1 still a draft, not flashed. UPDATE-PATH CHANGE (doc 09 rule 4.5 says never touch the OTA path): it gets its own
+# image step first (build_h1.py --variant u1 = vendor + this file + h1_rx_bound.s only; install with the vendor OTA
+# code, then RESTORE THE VENDOR IMAGE WITH u1's OWN OTA CODE), and it needs a reviewed pathcheck KNOWN entry for
+# de5b_rx_fragment 0x82e252 and de5b_ota_cmd03 0x82e4ca. Only after that does it belong in h1.
+# Source and full rationale: h1_rx_bound.s (assembled at 0x847e0c, the first --append address, in u1 and in h1).
+#
+# Closes the DE5B reassembly overflow (doc 03 2.2, doc 09 6.7 row 4, review_h1_bypass.py R3/R3b/R4). The vendor
+# copies every fragment byte into the 0x504-byte rx_buf 0x20a684 with no bound, and keeps collecting after a first
+# fragment that declares more than 0x504 bytes. That reaches the OTA block 0x20ab88.. (ota_status_cb 0x20aba0 =
+# control flow; ota_file_size / ota_bytes_written = OTA 03 erases and writes ANY flash sector by 32-bit wrap), and
+# the RAM after it. It is far more than "one fragment" (correcting out/h1_c0_design.md 6.4).
+# This bounds one memory-corruption route; it is NOT access control: OTA stays unsigned, so anyone in radio range can
+# still install any image. Keep the phone connected to the ring (one LE link at a time, doc 07 3.2: no one else can
+# connect meanwhile; not tested on hardware).
+#
+# BUILD ONLY WITH build_h1.py (--variant u1, or the default h1). The two hooks that call the appended code are NOT
+# active lines of this file: they are the "#hook" directives below, which fwbuild.py, test_patches.py, pathcheck.py
+# and patchview.py read as comments. build_h1.py turns each one into a BL to the symbol it names in the blob it just
+# assembled and appended (and refuses a "#hook" whose blob is missing). So fwbuild.py can never build a hook without
+# its blob: `fwbuild.py build $F --patch` on this file alone gives only the three active lines below, an image that
+# branchcheck.py accepts and that can still be updated (test_branchcheck.py runs that install + restore in
+# fakering_ota). It is NOT the bound: the fragment copy is still the vendor's unbounded memcpy. Never turn a "#hook"
+# line into an active patch line (test_patches.py and branchcheck.py would refuse it: branch past the image end).
+# pathcheck.py cannot see the hooks either: their update-path bytes (0x82e2de-0x82e2e1, 0x82e51e-0x82e521) are
+# pinned by test_hardening.py (part f, pathcheck graph) and need a review on top of this file's KNOWN entry.
+#requires-append h1_rx_bound.s at 0x847e0c
+#
+# 1. State 1 append: store at most min(declared, 0x504) - got bytes, and add only the stored count to got.
+#hook 0x82e2de  11 f4 b3 f2 -> bl rx_append        # de5b_rx_fragment: bl 0x3f848 (memcpy) -> bl rx_append (0x847e0c)
+# 2. Declared length > 0x504: after the vendor's status reply, reset the state (vendor reset 0x82e2f4 = memclr of the
+#    0x50c-byte state at 0x20a67c, the same code that runs after every complete frame) instead of staying in state 1.
+#    0x82e2ba `pop` was shared with the two "ignore this write" exits of state 0; they move to the identical
+#    `pop {r4, r5, r6, pc}` at 0x82e2d2, so a junk write still changes nothing (brefs.py: no other branch to 0x82e2ba).
+0x82e2ba  70 bd -> 1b e0               # error path after bl 0x82e068(2, 2): pop {r4,r5,r6,pc} -> b 0x82e2f4 (reset)
+0x82e276  20 d3 -> 2c d3               # state 0, n < 6:          blo 0x82e2ba -> blo 0x82e2d2 (same pop)
+0x82e27c  1d d1 -> 29 d1               # state 0, data[0] != bc:  bne 0x82e2ba -> bne 0x82e2d2 (same pop)
+# 3. OTA 03: refuse a chunk unless ota_bytes_written + bytes <= 0x24000 (a constant: the temp bank 0x84e000..0x871fff,
+#    never the forgeable ota_file_size), any chunk once written >= 0x24000, and a first chunk shorter than the
+#    0x50-byte wrapper (32-bit underflow).
+#hook 0x82e51e  78 4e 6e 49 -> bl ota03_check      # de5b_ota_cmd03: ldr r6,=0x84e000; ldr r1,=0x20aba4 -> bl ota03_check (0x847e36)

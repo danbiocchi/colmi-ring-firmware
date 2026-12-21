@@ -1,0 +1,6 @@
+# R09 1.0 revision 2, item R2-9 (docs/20-r09-1.0-changes.md §2.0 / §2.1; site table
+# tools/ref/rev2-sites.md §1). Base image h1 (sha256 4d8cf779...); old bytes are h1's.
+# BUILD ONLY WITH build_v1.py.
+# blood_sugar_calc 0x834d64 (prologue push {r4,r5,r6,lr}): the value is already stored at 0x834db0; the
+# +rand()%10 after it is removed by returning before the BL.
+0x834db2  f1 f7 0b fd -> 70 bd 00 bf   # bl rand -> pop {r4,r5,r6,pc}; nop

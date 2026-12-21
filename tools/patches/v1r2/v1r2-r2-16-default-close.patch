@@ -1,0 +1,7 @@
+# R09 1.0 revision 2, item R2-16 (docs/20-r09-1.0-changes.md §2.0 / §2.1; site table
+# tools/ref/rev2-sites.md §1). Base image h1 (sha256 4d8cf779...); old bytes are h1's.
+# BUILD ONLY WITH build_v1.py.
+# 69 close map default 0x21 (was 0x01): the not-worn / charging close for types without a case (01, 02,
+# 04-07, 0d, 0e, unknown) and the start's close of a running session also close user 0x20 (fixes the 0e leak).
+0x82a13a  01 20 -> 21 20   # movs r0,#1 -> movs r0,#0x21 (tick not-worn/charging close)
+0x82b304  01 20 -> 21 20   # movs r0,#1 -> movs r0,#0x21 (69 start: close the running session)

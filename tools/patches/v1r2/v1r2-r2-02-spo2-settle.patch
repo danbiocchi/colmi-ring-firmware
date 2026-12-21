@@ -1,0 +1,37 @@
+# R09 1.0 revision 2, item R2-2 (docs/20-r09-1.0-changes.md §2.0 / §2.1; site table
+# tools/ref/rev2-sites.md §1). Base image h1 (sha256 4d8cf779...); old bytes are h1's.
+# BUILD ONLY WITH build_v1.py.
+# spo2_auto_tick 0x834378: value read from tick 31; during ticks 3-30 (worn) the SpO2 byte 0x20c0b0 and the
+# wrapper's replay word ctx+0x18 (0x208568) are cleared every tick, so the stored value is one written after
+# tick 30 (no 99 % smoother start, no replay of an earlier output). r4 = 0x20c0b0 (0x83437a).
+# 0x83439a-0x83439f become dead; 0x8343c4-0x8343d1 were reached only from 0x8343c0 (T1-8: b 0x8343aa) and are
+# now reached only from 0x834398; they fall into h1's pop {r4,pc} at 0x8343d2.
+0x834388  0e 28 -> 1e 28   # cmp r0,#0xe -> cmp r0,#0x1e (wear-check window ticks 3-30)
+0x834392  05 d1 -> 0a d0   # bne -> beq 0x8343aa (not worn: close 0x80, stop, store nothing)
+0x834394  20 1d f5 f7 4b fd -> 00 20 20 70 14 e0   # movs r0,#0; strb r0,[r4] (0x20c0b0 = 0); b 0x8343c4
+0x8343c4  07 21 09 f0 ea fd 5d 31 c8 b2 ff f7 9b ff -> 3b 21 09 02 48 31 61 1a 08 60 00 bf 00 bf   # r1 = r4 - 0x3b48 = 0x208568 (ctx+0x18); str r0,[r1] (word = 0); nop; nop
+# Review finding honesty F2, option (a) ( out/v1/fix-log-rev2b.md): a SpO2 library value is used
+# only after at least N = 14 smoother updates since the last smoother reset (gain 0x1c5/2048 leaves 0.7788 of the
+# gap per update; 0.7788^14 = 0.030, so the pull from the 99 % start is <= 0.88 points for any true value 70-99).
+# Counter: byte 0x20df0d, the padding byte after the library's flag byte 0x20df0c (h1 accesses only 0x20df0c, by
+# strb/ldrb). Reset: the smoother reset 0x83ab4c (all four callers: both module-start paths, the context init and
+# the mid-run reset 0x835808) now clears 0x20df0c and 0x20df0d with one strh; same in the uncalled twin 0x83ac10.
+# Count and gate: the wrapper 0x835b9a takes a library output (0..100; every such output is one smoother update)
+# as "this session's value" (mov r6, r0) only when the count, including this update, is >= 14. Before that the
+# wrapper returns ctx+0x18, which every reset sets to 0, so 0x20c0b0 (hourly store, 69 03, raw frame byte) gets
+# nothing. The three replaced instructions `ldr r1,[sp]; cmp r1,#0; bne` never branched ([sp] = 0 from 0x835ba2).
+# The routine sits in the R2-3 C15 dead range (0x83afa4-0x83afd9, bypassed by 0x83afa2 `b 0x83afde`); it loads
+# h1's library pool word 0x83b100 = 0x20df0c. No tick, timer or session bound changes.
+0x83ab72  05 70 -> 05 80   # strb r5,[r0] -> strh r5,[r0]: smoother reset clears flag 0x20df0c and the counter 0x20df0d
+0x83ac26  05 70 -> 05 80   # same in 0x83ac10 (no caller; kept in step)
+0x835be2  00 99 00 29 00 d1 -> 05 f0 df f9 00 d3   # ldr r1,[sp]; cmp r1,#0; bne -> bl 0x83afa4 (count); blo 0x835bea (fewer than 14: skip mov r6,r0)
+0x83afa4  03 21 07 98 02 f0 f9 ff ff 20 c6 30 01 22 92 02 -> 56 49 4a 78 0e 2a 02 d2 01 32 4a 70 0e 2a 70 47   # ldr r1,=0x20df0c; ldrb r2,[r1,#1]; cmp r2,#14; bhs ret; adds r2,#1; strb r2,[r1,#1]; cmp r2,#14; ret: bx lr (flags: HS = use the value)
+# Third fix round (2026-12-18, recheck-rev2b S1; out/v1/fix-log-rev2b.md §7): the mid-run reset (block status != 2,
+# 0x835808-0x83581a, hub task, class D) also clears the SpO2 byte 0x20c0b0, so a live 69 03 that settled before a
+# loss of contact no longer sends the pre-reset value until 14 new updates arrive: it gets "no value" (0; status 03 at
+# tick 60, R2-10) like every other path before the count. The reset's BL goes to an 8-byte routine in the rest of the
+# R2-3 C15 dead range: ldr r1,=0x20c0b0; movs r2,#0; strb r2,[r1]; b 0x83ab4c (tail branch: the smoother reset returns
+# to 0x835810 through the caller's lr, so no stack is added). Its literal word is its own line (0x83afcc).
+0x83580c  05 f0 9e f9 -> 05 f0 d2 fb   # bl 0x83ab4c -> bl 0x83afb4 (clear 0x20c0b0, then the smoother reset)
+0x83afb4  42 43 89 00 59 4b 59 58 -> 05 49 00 22 0a 70 c7 e5   # ldr r1,[pc,#0x14] (=0x20c0b0); movs r2,#0; strb r2,[r1]; b 0x83ab4c
+0x83afcc  18 60 53 49 -> b0 c0 20 00   # literal 0x0020c0b0 (the SpO2 byte), read only by 0x83afb4

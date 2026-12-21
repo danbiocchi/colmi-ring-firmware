@@ -1,0 +1,65 @@
+# R09 1.1, backlog B-002: bound the sleep segment count (doc 20 §2.3 "Sleep segment count bound", review brick F4,
+# T2-2 "Brick risk"). Class B (sleep engine, minute scheduler). Base: the 1.0 full image (sha256 12e265b2...);
+# old bytes are 1.0's. Tests: test_v11_sleep.py (emulator), note out/v11/sleep-hr-fixes.md.
+#
+# Record 0x20ce08..0x20ce6b: count u8 +0x13 (0x20ce1b), types[40] +0x14 (0x20ce1c), minutes[40] +0x3c (0x20ce44);
+# 0x20ce6c = the word "minutes left in the current asleep segment" (set by T2-2's stub at 0x844acc).
+# 1.0 never bounds the count: at count 40 the type store hits minutes[0] and the minute store hits 0x20ce6c; higher
+# counts write up to 0x20cf43. Append sites (all of them; the other writers of +0x13 only reset it to 0
+# (0x844d96, 0x844dc6, 0x844ed6), recount it to <= 40 (0x844392) or decrement it (0x844eec, 0x844f0a); the vendor's
+# own random generator at 0x844334 already checks `cmp r0,#0x28`):
+#   A  sleep_fill_minutes 0x844c80, new asleep stage at 0x844cb8 (generator call, then types[c]=2, minutes[c]=0, c++)
+#   B  sleep_record_add 0x844d0c, gap loop, <= 255 min piece: 0x844d72-0x844d83
+#   C  same loop, 255 min piece of a longer gap:            0x844dda-0x844df5 (incl. the shared c++ at 0x844dee)
+#   D  same function, contiguous awake minutes (type 5):     0x844e54-0x844e69
+#
+# Rule: a segment is appended only while count < 40, so the count never exceeds 40 and no store goes past
+# minutes[39] (0x20ce6b). When the record is full, the minutes that would have opened a new segment are added to the
+# last segment, minutes[39], saturating at 255; its type is left as it is. So the night's minute total stays right
+# until that one byte is full (the record ends with one long last segment instead of overrunning RAM). With
+# count < 40 every site does exactly what 1.0 does (same stores, same order of RAM results; test: byte-identical RAM).
+#
+# Code: three helpers in the dead body of sleep_stage_generate_random, 0x844ad8-0x844b1d (70 bytes). Since T2-2 the
+# function's first 12 bytes (0x844acc) are a stub ending in `bx lr` at 0x844ad6, so the old body 0x844ad8-0x844be7
+# is never entered: test_v11_sleep.py S2 scans the whole 1.0 image (B/Bcc, BL, LDR-literal, ADR, every aligned
+# literal word) and finds no reference into it from outside the old function. The literal word 0x844be8
+# (= 0x20ce08), read by T2-2's stub, is kept and also read by these helpers. Nothing after 0x847f20 is used.
+#
+#   seg_sat  0x844ad8  minutes[39] = min(255, minutes[39] + r1) (unsigned, carry checked). Uses r1, r3; keeps the
+#                      rest (r2 pushed). Leaf except for its own push/pop.
+#   seg_put  0x844aee  r0 = type, r1 = minutes. count < 40: types[c] = r0, minutes[c] = r1 (low byte, as 1.0),
+#                      c++. Else seg_sat. Keeps r0, r2, r4-r7 (push {r0,r2,r4,lr}); uses r1, r3 and the flags.
+#                      Every caller below sets its next flags itself (cmp r2,#0 at 0x844df6; 0x844e6a has no
+#                      flag reader before 0x844e1c's cmp).
+#   fill_new 0x844b0c  replaces the generator call at 0x844cb8. count < 40: tail-branch to the generator 0x844acc,
+#                      which returns to 0x844cbc exactly as before (lr unchanged), so 1.0's own stores follow.
+#                      Else: seg_sat(r4 = all minutes still to place), then `pop {r3-r7,pc}`, which is
+#                      sleep_fill_minutes' own epilogue (0x844cd8; its frame is untouched because a BL pushes
+#                      nothing). The remaining-minutes word 0x20ce6c stays 0 on that path.
+# Stack: helpers push at most 16 bytes on top of the caller's frame; no ROM or library call, so alignment does not
+# matter. No branch from outside lands inside the replaced bytes except at the instruction starts kept as entries
+# (0x844dda from 0x844d70, 0x844e54 from 0x844e08); test S3 checks this. The literal words those removed `ldr r1,=`
+# read (0x844e8c pool) are still read by the rest of the function.
+#
+# --- helpers (old bytes: dead body of sleep_stage_generate_random)
+0x844ad8  18 d0 20 46 51 38 0a 5c 51 30 80 7a 40 1c c0 b2 03 2a 17 d0 04 2a 15 d0 05 2a 13 d0 20 46 00 7a 02 29 04 d9 22 46 52 3a 89 5c 03 29 0d d0 08 28 17 d8 1b e0 36 48 02 25 1c 21 64 30 fa f7 00 df 01 20 00 e0 02 25 -> 04 b5 43 4b 63 33 1a 78 89 18 01 d2 ff 29 00 d9 ff 21 19 70 04 bd 15 b5 3d 4c e3 7c 28 2b 06 d2 e2 18 10 75 3c 32 11 70 01 33 e3 74 15 bd ff f7 e7 ff 15 bd 36 48 c1 7c 28 29 00 d2 da e7 21 46 ff f7 de ff f8 bd
+#   0x844ad8 seg_sat: push {r2,lr}; ldr r3,[0x844be8]; adds r3,#0x63; ldrb r2,[r3]; adds r1,r1,r2; bcs sat;
+#            cmp r1,#0xff; bls st; sat: movs r1,#0xff; st: strb r1,[r3]; pop {r2,pc}
+#   0x844aee seg_put: push {r0,r2,r4,lr}; ldr r4,[0x844be8]; ldrb r3,[r4,#0x13]; cmp r3,#40; bhs full;
+#            adds r2,r4,r3; strb r0,[r2,#0x14]; adds r2,#0x3c; strb r1,[r2]; adds r3,#1; strb r3,[r4,#0x13];
+#            pop {r0,r2,r4,pc}; full: bl seg_sat; pop {r0,r2,r4,pc}
+#   0x844b0c fill_new: ldr r0,[0x844be8]; ldrb r1,[r0,#0x13]; cmp r1,#40; bhs ffull; b 0x844acc;
+#            ffull: mov r1,r4; bl seg_sat; pop {r3,r4,r5,r6,r7,pc}
+#
+# --- A: sleep_fill_minutes, new stage: bl 0x844acc -> bl fill_new
+0x844cb8  ff f7 08 ff -> ff f7 28 ff
+# --- B: gap piece <= 255 min (r0 = type 0 or 5, r2 = minutes). Was: types[c]=r0, minutes[c]=r2, r2=0, b 0x844dee
+#     (c++). Now: movs r1,r2; bl seg_put; movs r2,#0; b 0x844df6 (cmp r2,#0: loop ends); 4 nops (unreachable).
+0x844d72  46 49 01 9b cf 7c fa 54 ca 7c 00 99 50 54 00 22 34 e0 -> 11 00 ff f7 bb fe 00 22 3c e0 00 bf 00 bf 00 bf 00 bf
+# --- C: gap piece of 255 min (r2 > 255). Was: minutes[c]=255, r2-=255, types[c]=r0, c++. Now: movs r1,#0xff;
+#     subs r2,#0xff; bl seg_put; b 0x844df6 (cmp r2,#0; bne 0x844d6e as before); 9 nops (unreachable; 0x844dee was
+#     entered only from 0x844d82, replaced above).
+0x844dda  2c 49 ff 23 cf 7c 01 99 ff 3a 7b 54 29 49 cb 7c 00 99 58 54 27 49 cb 7c 5b 1c cb 74 -> ff 21 ff 3a ff f7 86 fe 08 e0 00 bf 00 bf 00 bf 00 bf 00 bf 00 bf 00 bf 00 bf 00 bf
+# --- D: contiguous awake minutes. Was: types[c]=5, minutes[c]=r4 (low byte), c++. Now: movs r0,#5; mov r1,r4;
+#     bl seg_put; b 0x844e6a (remaining word = 0, then b 0x844e10 as before; 0x844e10 reloads r0); 6 nops.
+0x844e54  0d 48 00 99 c3 7c 05 22 5a 54 c2 7c 01 99 54 54 c1 7c 49 1c c1 74 -> 05 20 21 46 ff f7 49 fe 05 e0 00 bf 00 bf 00 bf 00 bf 00 bf 00 bf

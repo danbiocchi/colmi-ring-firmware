@@ -1,0 +1,9 @@
+# DRAFT, untested on hardware. Roadmap R4 / doc 16 section 5 item 1: DE5B raw-flash commands 60-63 take the
+# dispatcher's default exit 0x82f1b4 (movs r1,#0; b 0x82f30c: de5b_send_status(r7 = cmd, 0)), the same path every
+# unknown DE5B command takes. The phone then gets the 7-byte status frame bc <cmd> 01 00 bf 40 00.
+# Each site is the only way into its handler: one compare branch into each trampoline (brefs.py), one BL per handler
+# (xrefs.py). OTA cases 01 02 03 04 05 07 and every other command are untouched. Notes: out/h1_de5b_design.md.
+0x82f1a6  0b e1 -> 05 e0            # 60 erase sectors   b 0x82f3c0 (bl 0x82eaaa) -> b 0x82f1b4 default
+0x82f26c  ab e0 -> a2 e7            # 61 write flash     b 0x82f3c6 (bl 0x82ea44) -> b 0x82f1b4 default
+0x82f2a4  92 e0 -> 86 e7            # 62 read flash      b 0x82f3cc (bl 0x82e9dc) -> b 0x82f1b4 default
+0x82f2a6  94 e0 -> 85 e7            # 63 layout table    b 0x82f3d2 (bl 0x82e9c0) -> b 0x82f1b4 default

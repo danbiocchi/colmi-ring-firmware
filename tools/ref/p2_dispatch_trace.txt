@@ -1,0 +1,35 @@
+cmd 01: 20 instructions, ends at bl 0x82e0e0 at 0x82eeb4; path 82edb8 82edba 82edbc 82edbe 82edc0 82edc2 82edc4 82edc6 82edc8 82edca 82edcc 82edce 82edd0 82edd2 82edd4 82edd6 82edd8 82edda 82eeb2 82eeb4
+cmd 02: 22 instructions, ends at bl 0x82e0f2 at 0x82eebc; path 82edb8 82edba 82edbc 82edbe 82edc0 82edc2 82edc4 82edc6 82edc8 82edca 82edcc 82edce 82edd0 82edd2 82edd4 82edd6 82edd8 82edda 82eddc 82edde 82eeba 82eebc
+cmd 03: 24 instructions, ends at bl 0x82e18a at 0x82eeca; path 82edb8 82edba 82edbc 82edbe 82edc0 82edc2 82edc4 82edc6 82edc8 82edca 82edcc 82edce 82edd0 82edd2 82edd4 82edd6 82edd8 82edda 82eddc 82edde 82ede0 82ede2 82eec8 82eeca
+cmd 04: 27 instructions, ends at bl 0x82e2c2 at 0x82eed2; path 82edb8 82edba 82edbc 82edbe 82edc0 82edc2 82edc4 82edc6 82edc8 82edca 82edcc 82edce 82edd0 82edd2 82edd4 82edd6 82edd8 82edda 82eddc 82edde 82ede0 82ede2 82ede4 82ede6 82ede8 82eed0 82eed2
+cmd 05: 18 instructions, ends at bl 0x82e2fe at 0x82eeda; path 82edb8 82edba 82edbc 82edbe 82edc0 82edc2 82edc4 82edc6 82edc8 82edca 82edcc 82edce 82edd0 82edd2 82edd4 82eea8 82eed8 82eeda
+cmd 07: 20 instructions, ends at bl 0x82e358 at 0x82eee2; path 82edb8 82edba 82edbc 82edbe 82edc0 82edc2 82edc4 82edc6 82edc8 82edca 82edcc 82edce 82edd0 82edd2 82edd4 82edd6 82edea 82edec 82eee0 82eee2
+
+update commands 01-05/07 together pass 92 dispatcher bytes: 0x82edb8..0x82eee5 (not all contiguous)
+
+proposed DE5B gate sites (2 bytes each):
+  60 compare        0x82ee3c: old 68d0; on the route of 60: yes; executed by an update command (01-05/07): no; other commands passing it: 183 (48 49 4a 4b 4c 4d 4e 4f 50 51 52 53 ...)
+  60 trampoline     0x82ef10: old 24e0; on the route of 60: yes; executed by an update command (01-05/07): no; other commands passing it: 0
+  61 compare        0x82ee50: old 7ed0; on the route of 61: yes; executed by an update command (01-05/07): no; other commands passing it: 158 (62 63 64 65 66 67 68 69 6a 6b 6c 6d ...)
+  61 trampoline     0x82ef50: old 07e0; on the route of 61: yes; executed by an update command (01-05/07): no; other commands passing it: 0
+  62 compare        0x82ee54: old 7dd0; on the route of 62: yes; executed by an update command (01-05/07): no; other commands passing it: 157 (63 64 65 66 67 68 69 6a 6b 6c 6d 6e ...)
+  62 trampoline     0x82ef52: old 09e0; on the route of 62: yes; executed by an update command (01-05/07): no; other commands passing it: 0
+  63 compare        0x82ee58: old 7cd0; on the route of 63: yes; executed by an update command (01-05/07): no; other commands passing it: 156 (64 65 66 67 68 69 6a 6b 6c 6d 6e 6f ...)
+  63 trampoline     0x82ef54: old 0be0; on the route of 63: yes; executed by an update command (01-05/07): no; other commands passing it: 0
+  30 compare        0x82edc8: old 6dd0; on the route of 30: yes; executed by an update command (01-05/07): YES; other commands passing it: 254 (01 02 03 04 05 06 07 08 09 0a 0b 0c ...)
+  30 trampoline     0x82eea6: old 6ee0; on the route of 30: yes; executed by an update command (01-05/07): no; other commands passing it: 0
+  31 compare        0x82ee1c: old 75d0; on the route of 31: yes; executed by an update command (01-05/07): no; other commands passing it: 9 (32 33 34 35 36 37 38 39 3a)
+  31 trampoline     0x82ef0a: old 33e0; on the route of 31: yes; executed by an update command (01-05/07): no; other commands passing it: 0
+  32 compare        0x82ee20: old 74d0; on the route of 32: yes; executed by an update command (01-05/07): no; other commands passing it: 8 (33 34 35 36 37 38 39 3a)
+  32 trampoline     0x82ef0c: old 35e0; on the route of 32: yes; executed by an update command (01-05/07): no; other commands passing it: 0
+  33 compare        0x82ee24: old 73d0; on the route of 33: yes; executed by an update command (01-05/07): no; other commands passing it: 7 (34 35 36 37 38 39 3a)
+  33 trampoline     0x82ef0e: old 37e0; on the route of 33: yes; executed by an update command (01-05/07): no; other commands passing it: 0
+  34 compare/branch 0x82ee2a: old afe0; on the route of 34: yes; executed by an update command (01-05/07): no; other commands passing it: 0
+  5b compare/branch 0x82ee4c: old 21e0; on the route of 5b: yes; executed by an update command (01-05/07): no; other commands passing it: 0
+
+neighbours of the 30 trampoline (a wrong address here hits another command's route):
+  0x82eea4 b #0x82ef92: used by command(s) 00
+  0x82eea6 b #0x82ef86: used by command(s) 30
+  0x82eea8 b #0x82eed8: used by command(s) 05
+
+walks that stopped at an unmodelled flag state: 6

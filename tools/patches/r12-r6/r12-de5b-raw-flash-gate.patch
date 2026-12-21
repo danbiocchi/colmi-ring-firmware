@@ -1,0 +1,10 @@
+# R12 hardening (r12h1). FOR THE R12 FILE ONLY: RT11CR_1.00.08_250514.bin (sha256
+# 3223c2a3...). Port of patches/drafts/r4-de5b-raw-flash-gate.patch. Plan: out/r12/r6/PLAN.md 3.2 (lines 12-15), 3.3.
+# Set B: the gate retargets the one-instruction TRAMPOLINE each compare branch jumps to,
+# not the compare branch, so no dispatcher instruction that the update commands 01-05/07 execute changes
+# (p2_dispatch_trace). Each trampoline has one way in (its own beq) and follows an unconditional b (p7).
+# DE5B default 0x82ee5a: `movs r1,#0; b 0x82eeac` -> status frame bc <cmd> (r0 = command).
+0x82ef10  24 e0 -> a3 e7            # 60 erase sectors  trampoline -> b 0x82ee5a default (way in: beq 0x82ee3c)
+0x82ef50  07 e0 -> 83 e7            # 61 write flash    trampoline -> b 0x82ee5a default (way in: beq 0x82ee50)
+0x82ef52  09 e0 -> 82 e7            # 62 read flash     trampoline -> b 0x82ee5a default (way in: beq 0x82ee54)
+0x82ef54  0b e0 -> 81 e7            # 63 layout table   trampoline -> b 0x82ee5a default (way in: beq 0x82ee58)

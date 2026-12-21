@@ -1,0 +1,6 @@
+# R09 1.0 revision 2, item R2-13 (docs/20-r09-1.0-changes.md §2.0 / §2.1; site table
+# tools/ref/rev2-sites.md §1). Base image h1 (sha256 4d8cf779...); old bytes are h1's.
+# BUILD ONLY WITH build_v1.py.
+# measure69_result_tick, 69 0c at ticks 51-60: HRV and stress fields flow (no rand fills).
+0x82a28c  09 d3 -> 09 e0   # blo -> b 0x82a2a2 (HRV field)
+0x82a2ac  1a d3 -> 1a e0   # blo -> b 0x82a2e4 (stress field)

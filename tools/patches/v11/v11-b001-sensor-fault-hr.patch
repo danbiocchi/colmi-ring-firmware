@@ -1,0 +1,21 @@
+# R09 1.1, backlog B-001: sensor-fault stale HR (doc 20 §2.3 "Sensor-fault stale HR"; T1-1 "Residual" in §2.1).
+# Class D (hr_module_start runs in the hub task at a sensor open). Base: the 1.0 full image (sha256 12e265b2...);
+# old bytes are 1.0's. Tests: test_v11_sleep.py H1 (emulator).
+#
+# hr_module_start 0x835a76, cold path: when the sensor chip-ID probe 0x835a20 returns 0, 0x835ae4 sets not-worn
+# (0x20c027 = 1) and state 3 (0x20c028) and returns, leaving hr_bpm 0x20c026, hr_rr 0x20c02a, hr_last_bpm 0x20c030
+# and 0x20c031 as the last run left them. Since T1-1's review fix hr_get_bpm returns 0 when the state is not 2, but
+# hr_last_bpm itself keeps the old HR. Fix: this path now clears the same four fields the T1-1 cold path clears,
+# then sets not-worn and state 3 as before. r0 = 3 at return, as in 1.0.
+#
+# The 6 bytes at 0x835ae4 (strb r6,[r5,#3]; movs r0,#3; strb r0,[r5,#4]) become `bl hr_chipfail; pop {r3-r7,pc}`;
+# the old pop at 0x835aea stays (now unreachable). Only entry: `beq 0x835ae4` at 0x835ad0 (brefs: nothing branches
+# to 0x835ae6/8/a). r5 = 0x20c024 (0x835a84) and r6 = 1 (0x835a8e) hold there; 0x835a20 is a normal callee.
+#
+# hr_chipfail lives at 0x844b30-0x844b3f, in the dead body of sleep_stage_generate_random (dead since T2-2; see
+# v11-b002-sleep-bound.patch for the reference scan, test S2). It does not overlap b002's helpers
+# (0x844ad8-0x844b1d). Leaf, no stack, aligned stores to the HR module's own RAM: cannot fault.
+#   movs r0,#0; strb r0,[r5,#2] (hr_bpm); strh r0,[r5,#6] (hr_rr); strh r0,[r5,#0xc] (hr_last_bpm, 0x20c031);
+#   strb r6,[r5,#3] (not worn = 1); movs r0,#3; strb r0,[r5,#4] (state 3); bx lr
+0x844b30  00 29 02 d1 03 25 20 7a 14 e0 60 7a 04 25 40 1c -> 00 20 a8 70 e8 80 a8 81 ee 70 03 20 28 71 70 47
+0x835ae4  ee 70 03 20 28 71 -> 0f f0 24 f8 f8 bd   # bl 0x844b30 ; pop {r3,r4,r5,r6,r7,pc}

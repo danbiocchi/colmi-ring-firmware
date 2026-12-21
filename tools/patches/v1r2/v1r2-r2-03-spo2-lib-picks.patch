@@ -1,0 +1,12 @@
+# R09 1.0 revision 2, item R2-3 (docs/20-r09-1.0-changes.md §2.0 / §2.1; site table
+# tools/ref/rev2-sites.md §1). Base image h1 (sha256 4d8cf779...); old bytes are h1's.
+# BUILD ONLY WITH build_v1.py.
+# SpO2 library (0x83aca0 and its tail): seven table picks that ignore the signal are skipped (C10-C16 of
+# rev2-sites §1/§3). Each flip only changes r0 or the smoothing target; the state stores stay.
+0x83b066  07 db -> 07 e0   # C10: blt -> b 0x83b078 (smoother >= 99 no longer replaced by [97,98,99])
+0x83b080  07 d1 -> 07 e0   # C11: bne -> b 0x83b092 (= 95 no longer replaced by [96,97,96,97,97,97])
+0x83af4a  07 d8 -> 07 e0   # C12: bhi -> b 0x83af5c (mode-1 80.0-89.99 no longer replaced by [90,91,92])
+0x83af18  0b d1 -> 0b e0   # C13: bne -> b 0x83af32 (no 'no result after 16 blocks' pick [99,98,97,96])
+0x83af70  0a d0 -> 0a e0   # C14: beq -> b 0x83af88 (result <= 0 returned as is)
+0x83afa2  1c d1 -> 1c e0   # C15: bne -> b 0x83afde (target 93-95 uses the computed value)
+0x83b02a  07 da -> 07 e0   # C16: bge -> b 0x83b03c (first 5 low updates use the computed target)

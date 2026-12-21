@@ -1,0 +1,71 @@
+# R12 hardening (r12h1). FOR THE R12 FILE ONLY: RT11CR_1.00.08_250514.bin (sha256
+# 3223c2a3...). Port of patches/drafts/h1-security-gate.patch. Plan: PLAN 3.1-3.6 (not published). Choices:
+# r12u1 and r12h1 (set-B DE5B gates, 9c kept, no r12u2, no 7a line, no 93 mark); no identity-field
+# cap; the c0 table is W1 0x826000-0x84a000 only, then the (0, 0) terminator.
+# It does NOT close write access to the ring: updates stay unsigned; 08 00 / 08 01 / ff 66 66 still work (H1b later).
+#
+# HOW r12h1 IS BUILT. This file has NO active patch line: it holds the c0 hook as a "#hook" directive and the manifest.
+# Every other change lives in its own draft and is applied from there:
+#     r12-debug-gate.patch WITHOUT its 0x82b906 (c0) line + r12-de5b-raw-flash-gate.patch + r12-de5b-tp-gate.patch
+#   + r12-de5b-5b-gate.patch + r12-destructive-remove.patch + r12-de5b-rx-bound.patch + this file (the c0 hook)
+#   + appended code: r12_rx_bound.s at 0x848784 (FIRST blob), then r12_c0_guard.s at 0x8487f0 (second blob)
+#     (python -I -B tools/build_r12fix.py STOCK/RT11CR_1.00.08_250514.bin --variant h1)
+# BUILD ONLY WITH build_r12fix.py. The three hooks that call appended code (0x82b908 here, 0x82dfb2 and 0x82e1de in
+# r12-de5b-rx-bound.patch) are "#hook" directives, which fwbuild.py reads as comments. Never make them active lines.
+# The "#requires-append" lines name the blobs, in order, that the "#hook" targets need.
+#requires-append r12_rx_bound.s at 0x848784
+#requires-append r12_c0_guard.s at 0x8487f0
+#
+# The c0 hook: c0 now goes through the allow-list guard (W1 app slot 0x826000-0x849fff only); everything else gets
+# {c0, ee}. Allowed reads call the vendor sender with the checked values.
+#hook 0x82b908  fe f7 b2 ff -> bl c0_guard         # c0 case stub: bl 0x82a870 (c0 handler) -> bl c0_guard (0x8487f0)
+#
+# ---- manifest of the full r12h1 in-image change set: 36 applied lines (build_r12fix.py compares them) ----
+# from r12-debug-gate.patch (6E40 debug / leak opcodes -> stage-1 default 0x82b712):
+#= 0x82b8fe  20 46 -> 08 e7              # bf  memory write anywhere  -> default
+#= 0x82b95c  20 46 -> d9 e6              # cd  memory read anywhere   -> default
+#= 0x82b964  20 46 -> d5 e6              # ce  I2C/GPIO test          -> default
+#= 0x82b7d8  20 46 -> 9b e7              # 0c  register/stack junk    -> default
+#= 0x82b7e0  08 f0 7f fe -> 97 e7 00 bf  # 0d  uninitialised stack    -> default
+#= 0x82b724  a0 78 -> f5 e7              # fe  fake sleep             -> default
+#= 0x82c40c  06 f0 65 fa -> 00 bf 00 bf  # c7  sensor register access: handler call skipped
+#= 0x82bd82  08 d0 -> 00 bf              # 18 01 stack overflow: plain reply path
+# NOT applied (dropped from r12-debug-gate.patch; c0 stays available through the guard instead):
+#- 0x82b906  20 46 -> 04 e7              # c0  memory read -> default (would make the hook dead code)
+# the c0 hook ("#hook" above; build_r12fix.py generates these bytes from the assembled guard):
+#= 0x82b908  fe f7 b2 ff -> 1c f0 72 ff  # c0  bl 0x82a870 -> bl c0_guard 0x8487f0
+# from r12-de5b-raw-flash-gate.patch (set B: trampolines -> DE5B default 0x82ee5a):
+#= 0x82ef10  24 e0 -> a3 e7              # DE5B 60 erase sectors -> default
+#= 0x82ef50  07 e0 -> 83 e7              # DE5B 61 write flash   -> default
+#= 0x82ef52  09 e0 -> 82 e7              # DE5B 62 read flash    -> default
+#= 0x82ef54  0b e0 -> 81 e7              # DE5B 63 layout table  -> default
+# from r12-de5b-tp-gate.patch (set B):
+#= 0x82eea6  6e e0 -> d8 e7              # DE5B 30 TP query  -> default
+#= 0x82ef0a  33 e0 -> a6 e7              # DE5B 31 TP start  -> default
+#= 0x82ef0c  35 e0 -> a5 e7              # DE5B 32 TP data   -> default
+#= 0x82ef0e  37 e0 -> a4 e7              # DE5B 33 TP finish -> default
+#= 0x82ee2a  af e0 -> 16 e0              # DE5B 34 TP size   -> default
+# from r12-de5b-5b-gate.patch:
+#= 0x82ee4c  21 e0 -> 05 e0              # DE5B 5b day records -> default
+# from r12-destructive-remove.patch (H1a):
+#= 0x82b8de  20 46 -> 18 e7              # 9c  power off -> default
+#= 0x82c388  40 1c ff f7 60 fd -> 81 20 fe f7 80 fb  # 81 MAC rewrite + reset -> reply_unsupported(0x81)
+#= 0x82c3d6  04 d0 -> 00 bf              # c6 6c factory reset -> other-byte path
+#= 0x827f9e  1e d0 -> 00 bf              # a1 01 -> unknown sub
+#= 0x827fb2  7e d0 -> 00 bf              # a1 06 -> unknown sub
+#= 0x827fb6  70 d0 -> 00 bf              # a1 07 -> unknown sub
+#= 0x82bd86  2c d0 -> 00 bf              # 18 02 -> plain reply, not saved
+#= 0x82bd8a  2a d0 -> 00 bf              # 18 12 -> plain reply, not saved
+#= 0x82bd8e  28 d0 -> 00 bf              # 18 22 -> plain reply, not saved
+#= 0x82bd92  26 d0 -> 00 bf              # 18 32 -> plain reply, not saved
+#= 0x82eabc  79 d0 -> 00 bf              # DE5B 5a 02 -> other-sub path
+#= 0x82eac4  74 d0 -> 00 bf              # DE5B 5a 04 -> other-sub path
+# from r12-de5b-rx-bound.patch (UPDATE PATH; own image step r12u1 first; the two BLs are its "#hook" directives):
+#= 0x82dfb2  11 f4 49 f4 -> 1a f0 e7 fb  # receive state 1: bl memcpy -> bl rx_append 0x848784
+#= 0x82df8e  70 bd -> 1b e0              # declared len > 0x504: reset the receive state (b 0x82dfc8)
+#= 0x82df4a  20 d3 -> 2c d3              # state 0, n < 6: same pop at 0x82dfa6
+#= 0x82df50  1d d1 -> 29 d1              # state 0, not bc: same pop at 0x82dfa6
+#= 0x82e1de  79 4e 6f 49 -> 1a f0 e6 fa  # OTA 03: bl ota03_check 0x8487ae (written + bytes <= 0x24000)
+#
+# NOT in r12h1: no identity-field cap (Q3), no W2 / ROM / RAM c0 window (Q5), no `7a 02 01`
+# line, no `93` version mark, no r12u2 (Q2). Later and separate: H1b, H2 (signed updates).

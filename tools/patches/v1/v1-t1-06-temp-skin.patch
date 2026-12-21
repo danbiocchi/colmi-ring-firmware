@@ -1,0 +1,31 @@
+# R09 1.0, item T1-6 (doc 20 §2.1): temperature is the skin value, no fills. Base image h1; old bytes are h1's.
+# (a) hr_process 0x83557c, temperature branch: skip the "body" remap and the 34.5 floor; the raw value goes to
+#     temp_set_value (which keeps 20.1-44.9 C as T-200 and stores 0 otherwise).
+#     Review fix (2026-12-18, honesty F4) as reworked on 2026-12-18 (recheck N1, out/v1/fix-log-rev2b.md): the
+#     temperature word ctx+0x34 (0x208584) is set to 0 immediately before the block's own read 0x835362, so the
+#     value stored by temp_set_value (and pushed as 73 27 by the automatic run) is this block's read or nothing,
+#     never an earlier run's word when the read writes nothing (dev+0xd = 0 or gain 0). The word is no longer
+#     cleared at the store, so the c5 loop at 0x835618 (which runs before the read in the next hr_process call)
+#     again carries this run's last read, as on h1. The BL at 0x83579c goes to a 6-byte routine in the remap's
+#     dead bytes (0x8357b0, after the `b 0x8357da` at 0x8357a8): movs r1,#0; str r1,[r0,#0x34]; b 0x835362
+#     (r0 = ctx from h1's 0x83579a `ldr r0,=0x208550`; temp_read_ntc returns to 0x8357a0 through the caller's lr).
+0x8357a8  ff 21 -> 17 e0   # movs r1,#0xff -> b 0x8357da (skip the remap and the 34.5 floor)
+0x83579c  ff f7 e1 fd -> 00 f0 08 f8   # bl 0x835362 -> bl 0x8357b0 (clear the word, then the read)
+0x8357b0  ff 38 19 38 c1 17 -> 00 21 41 63 d5 e5   # movs r1,#0; str r1,[r0,#0x34]; b 0x835362 (tail branch into temp_read_ntc)
+# (b) meas_temp_tick 0x834ec8: no value by tick 50 -> stop, store nothing.
+#     COPY of patches/drafts/r1-temp-no-substitute.patch (line byte-identical; build_v1.py checks that).
+0x834f0e  f1 f7 5d fc -> ec e7 00 bf  # bl rand -> b 0x834eea ; nop
+# (c) measure69_result_tick 0x82a0d6: 69 0b sends the stored byte as is (no 36.x fill below 35.0 C, 0 included).
+0x82a2d2  07 d2 -> 07 e0   # bhs 0x82a2e4 -> b 0x82a2e4
+# (a) third fix round (2026-12-18, recheck-rev2b S2; out/v1/fix-log-rev2b.md §7): the temperature word ctx+0x34 is
+#     also set to 0 when user 0x1000 (temperature) joins the HR module in hr_module_start (hub task, class D; every
+#     start path, cold, SpO2 switch and join, ends at 0x835ac2 `mask |= user`), so the first c5 frame of a
+#     temperature run carries 0 (no value) instead of the previous run's last read. The c5 loop 0x83560e reads the
+#     word only while bit 12 of the mask is set, so frames outside a temperature run are unaffected. The BL at
+#     0x835ac2 goes to a 16-byte leaf in the R2-3 C15 dead range that does the two replaced instructions after the
+#     clear: lsls r0,r4,#19; bpl 1f; ldr r0,=0x208550; movs r1,#0; str r1,[r0,#0x34]; 1: ldrh r0,[r5]; orrs r0,r4;
+#     bx lr (r4 = user, r5 = 0x20c024; uses r0, r1 only; the caller stores r0 at 0x835ac6 and pops at 0x835ac8).
+#     Its literal word is its own line (0x83afd0).
+0x835ac2  28 88 20 43 -> 05 f0 7b fa   # ldrh r0,[r5]; orrs r0,r4 -> bl 0x83afbc (user 0x1000: ctx+0x34 = 0; r0 = mask | user)
+0x83afbc  49 02 4c 4b 1c 68 09 1b 41 43 88 18 c0 12 00 19 -> e0 04 02 d5 03 48 00 21 41 63 28 88 20 43 70 47   # lsls r0,r4,#19; bpl 0x83afc6; ldr r0,[pc,#0xc] (=0x208550); movs r1,#0; str r1,[r0,#0x34]; ldrh r0,[r5]; orrs r0,r4; bx lr
+0x83afd0  0a 68 00 2a -> 50 85 20 00   # literal 0x00208550 (ctx), read only by 0x83afc0

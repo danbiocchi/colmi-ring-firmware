@@ -1,0 +1,4 @@
+# R12 hardening (r12h1). FOR THE R12 FILE ONLY: RT11CR_1.00.08_250514.bin (sha256
+# 3223c2a3...). Port of patches/drafts/r4-de5b-5b-gate.patch. Plan: out/r12/r6/PLAN.md 3.2 (line 21), 3.3.
+# 5b is reached only after `cmp; bne 0x82ee5a` (0x82ee4a); the `b` after it goes to the default instead.
+0x82ee4c  21 e0 -> 05 e0            # 5b day records: b (after bne 0x82ee4a) -> b 0x82ee5a default

@@ -1,0 +1,14 @@
+# R09 1.1, HRV and stress fix (day-1 check 2026-12-19: 5 HRV and 2 stress values a day on 1.0). Base image 1.0 full
+# (sha256 12e265b2...); old bytes are 1.0's. Class D (automatic measurement timer ticks).
+# Cause (out/v11/spo2-fix.md): the HRV library 0x8401ec gives its first HRV/stress only after 46 beats at a valid HR
+# (emulator: 33 s at 110 bpm, 55 s at 65 bpm, 66 s at 55 bpm, after HR lock, which takes about 16 s). The automatic
+# stress tick reads once at tick 51 and the HRV tick waits to tick 60, so at rest the library has no value yet. The
+# vendor filled those runs with rand 30-49; 1.0 stores nothing (R2-4, R2-5), hence few values, all from active hours.
+# Fix: both ticks keep waiting for the library's first value up to tick 100 (16 s lock + the library's own 80 s
+# limit), then stop with nothing stored as before. Values stored are the library's own (R2-4: 1-100, R2-5: 1-254).
+# Cost: the sensor stays on up to about 40 s (HRV, hourly) and 49 s (stress, every 30 min) longer when no value comes.
+# Stress tick 0x834aca: 0x834b26 is the target of 0x834b06 (value 0 at tick >= 51); r1 = tick (0x834ad4).
+# 0x834b2c-0x834b35 stay dead (R2-4); refs-checked: nothing else enters 0x834b26-0x834b35.
+0x834b26  e3 e7 00 bf 14 21 -> 64 29 ea d3 e1 e7   # cmp r1,#100; blo 0x834b00 (return, keep waiting); b 0x834af0 (stop, close 0x200, nothing stored)
+# HRV tick 0x834c54: value 0 at tick >= 51 waits while tick < 100 (was 60).
+0x834cae  3c 29 -> 64 29   # cmp r1,#60 -> cmp r1,#100

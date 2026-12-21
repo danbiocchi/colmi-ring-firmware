@@ -1,0 +1,7 @@
+# WITHDRAWN in doc 20 revision 2 (the design changed to: nothing switched off, no refusals).
+# Kept for the record only. build_v1.py never reads this folder and checks that no withdrawn line is applied.
+# R09 1.0, item T1-7 (doc 20 §2.1): a failed 69 result (value 0 at ticks 51-60) is sent as status 03, value 0,
+# instead of rand()%4+95. Base image h1; old bytes are h1's. measure69_result_tick 0x82a0d6.
+# 0x82a2ec is also the target of 0x82a1d0 (HR out of range; byte 3 already 0 there). 0x82a2f4-0x82a30b become
+# unreachable (no branch lands in 0x82a2ee-0x82a30b).
+0x82a2ec  f8 79 0a 28 1c d0 0b 28 -> 69 46 03 20 88 70 0b e0  # mov r1,sp; movs r0,#3; strb r0,[r1,#2]; b 0x82a30c

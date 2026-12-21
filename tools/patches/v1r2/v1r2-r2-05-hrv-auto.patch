@@ -1,0 +1,10 @@
+# R09 1.0 revision 2, item R2-5 (docs/20-r09-1.0-changes.md §2.0 / §2.1; site table
+# tools/ref/rev2-sites.md §1). Base image h1 (sha256 4d8cf779...); old bytes are h1's.
+# BUILD ONLY WITH build_v1.py.
+# hrv_auto_tick 0x834c54: 1..254 stored as measured; 255 or 0 at tick 60 -> b 0x834c76 (timer stop, close user
+# 0x100, nothing stored). Was: outside 30..50 or 0 at tick 60 -> rand()%20+30. NOT a copy of draft
+# r1-hrv-no-substitute (that draft uses 200; 254 here because the readers treat only 0 and 0xFF as empty).
+0x834c90  1e 2a -> 01 2a   # cmp r2,#30 -> cmp r2,#1
+0x834c94  32 2a -> fe 2a   # cmp r2,#50 -> cmp r2,#254
+0x834c98  f1 f7 98 fd -> ed e7 00 bf   # bl rand -> b 0x834c76 ; nop (255: stop, nothing stored)
+0x834cb2  f1 f7 8b fd -> e0 e7 00 bf   # bl rand -> b 0x834c76 ; nop (0 at tick 60: stop)

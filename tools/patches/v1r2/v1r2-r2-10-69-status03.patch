@@ -1,0 +1,10 @@
+# R09 1.0 revision 2, item R2-10 (docs/20-r09-1.0-changes.md §2.0 / §2.1; site table
+# tools/ref/rev2-sites.md §1). Base image h1 (sha256 4d8cf779...); old bytes are h1's.
+# BUILD ONLY WITH build_v1.py.
+# measure69_result_tick 0x82a0d6: a live 69 value of 0 sends status 03 (value 0) at tick 60 instead of
+# rand()%4+95; ticks 51-59 send the progress frame. 0a and 0c are exempt (own late phase, R2-14/R2-15);
+# 0b is no longer exempt. Replaces revision 1's T1-7. 0x82a18a: ticks 51-60 build a frame whether or not the
+# HR state is 2, so no lock also ends with status 03 at tick 60 (critique S1).
+0x82a2f2  0b 28 -> 0c 28   # cmp r0,#0xb -> cmp r0,#0xc
+0x82a2f6  fc f7 69 fa c1 17 89 0f 09 18 89 08 89 00 40 1a 69 46 5f 30 c8 70 -> b8 89 3c 28 17 d3 69 46 03 20 88 70 13 e0 00 bf 00 bf 00 bf 00 bf   # ldrh r0,[r7,#0xc]; cmp r0,#0x3c; blo 0x82a32c; mov r1,sp; movs r0,#3; strb r0,[r1,#2]; b 0x82a32c; nop x4
+0x82a18a  de d1 -> 00 bf   # bne -> nop (no lock: still build the frame)

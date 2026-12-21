@@ -1,0 +1,7 @@
+# WITHDRAWN in doc 20 revision 2 (the design changed to: nothing switched off, no refusals).
+# Kept for the record only. build_v1.py never reads this folder and checks that no withdrawn line is applied.
+# R09 1.0, item T1-4 (doc 20 §2.1): automatic HRV and stress off. Base image h1; old bytes are h1's.
+# hrv_auto_start 0x834ccc (scheduler BL 0x827236, minute 0) and stress_auto_start 0x834b36 (BL 0x827246, minutes 0
+# and 30) return at once.
+0x834ccc  10 b5 -> 70 47   # hrv_auto_start: push {r4,lr} -> bx lr
+0x834b36  10 b5 -> 70 47   # stress_auto_start: push {r4,lr} -> bx lr

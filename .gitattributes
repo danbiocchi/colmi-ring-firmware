@@ -1,0 +1,2 @@
+# the R12 dispatcher trace is pinned by sha256 (build_r12fix.py TRACE_SHA): keep its bytes exactly
+tools/ref/p2_dispatch_trace.txt -text

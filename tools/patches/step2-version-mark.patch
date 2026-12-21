@@ -1,0 +1,7 @@
+# Step 2 of the test ladder: a visible one-character mark, no code change.
+# The last character of the build date "260929" becomes "M" in the three copies used by 6E40 93
+# (0x827cf6), the DIS Firmware Revision (0x82d7d2) and DE5B 5a defaults (0x82edd0), so the app/nRF Connect
+# shows "3.00.03_26092M" once the image runs. Header, ctrl_flag, id and length unchanged.
+0x827f5d  39 -> 4d
+0x82d98d  39 -> 4d
+0x82f3a5  39 -> 4d

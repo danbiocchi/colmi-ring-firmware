@@ -1,0 +1,8 @@
+# R09 1.0 revision 2, item R2-19 (docs/20-r09-1.0-changes.md §2.0 / §2.1; site table
+# tools/ref/rev2-sites.md §1). Base image h1 (sha256 4d8cf779...); old bytes are h1's.
+# BUILD ONLY WITH build_v1.py.
+# HRV library: the fixed RR offset table[n%50] + 10*(n%6) - 30 is removed (RR = base(HR), 60000/HR in 40 ms
+# steps), and the stress formula returns 0 for input 0 (h1: 100) so 'no variability' is 'no value' (critique
+# M1). 0x84415c has one caller, 0x840400; r0 is rewritten on both paths (0x844172, 0x84417c).
+0x84036e  1e 3a 08 18 16 18 -> 00 bf 00 bf 06 46   # subs r2,#0x1e; adds r0,r1,r0; adds r6,r2,r0 -> nop; nop; mov r6,r0
+0x84415c  02 46 c0 17 40 0f 80 18 10 b5 c0 08 c0 00 14 1a -> 10 b5 02 46 00 28 14 d0 07 24 04 40 00 bf 00 bf   # push {r4,lr}; mov r2,r0; cmp r0,#0; beq 0x84418e; movs r4,#7; ands r4,r0; nop; nop

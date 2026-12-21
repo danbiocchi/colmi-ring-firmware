@@ -1,0 +1,11 @@
+# DRAFT, untested on hardware. Roadmap R4: DE5B touch-panel transfer 30-34 (a feature of another product; this ring
+# has no touch panel, tp_capability_get 0x833a28 returns 0) takes the dispatcher's default exit 0x82f1b4
+# (de5b_send_status(cmd, 0)). 30 already answered status 0, so its reply is byte-identical; 31-34 now answer
+# status 0 instead of 2/3. Removes 31's unbounded name copy (payload[9] bytes into a 0x22-byte field at 0x20b7c6),
+# the only path into lzo1x_decompress 0x830292 (bl at 0x82e8da) and the TP flash writer in 32. It is also the
+# first step of doc 09 section 4.1 for reclaiming the TP/LZO code. Notes: out/h1_de5b_design.md.
+0x82f206  f0 e0 -> d5 e7            # 30 TP query        b 0x82f3ea (bl 0x82e7f0) -> b 0x82f1b4 default
+0x82f248  c6 e0 -> b4 e7            # 31 TP start        b 0x82f3d8 (bl 0x82e92c) -> b 0x82f1b4 default
+0x82f24a  c8 e0 -> b3 e7            # 32 TP data         b 0x82f3de (bl 0x82e88c) -> b 0x82f1b4 default
+0x82f24c  ca e0 -> b2 e7            # 33 TP finish       b 0x82f3e4 (bl 0x82e82e) -> b 0x82f1b4 default
+0x82f17c  38 e1 -> 1a e0            # 34 TP size         b 0x82f3f0 (bl 0x82e7b8) -> b 0x82f1b4 default

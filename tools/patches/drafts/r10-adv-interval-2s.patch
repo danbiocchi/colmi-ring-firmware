@@ -1,0 +1,3 @@
+# DRAFT, untested. Roadmap R10 (battery): advertising interval 1000 ms -> 2000 ms in app_le_gap_init 0x82d514
+# (movs r1,#0x19; lsls r1,#6 = 0x640 units of 0.625 ms -> 0x32<<6 = 0xC80). Phones reconnect a little slower.
+0x82d52a  19 21 -> 32 21

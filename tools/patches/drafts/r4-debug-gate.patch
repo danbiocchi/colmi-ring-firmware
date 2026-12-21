@@ -1,0 +1,14 @@
+# DRAFT, untested. Roadmap R4: factory debug / leak / crash opcodes answer "unsupported" ({op|0x80, ee},
+# the default case 0x82b9f0 = cmd6e40_reply_unsupported) instead of running. r0 holds the opcode at each
+# case stub (the switch tree compares r0 and copies it to r3), which is what the default path expects.
+0x82bbd6  20 46 -> 0b e7            # bf  memory write   -> default
+0x82bbde  20 46 -> 07 e7            # c0  memory read    -> default
+0x82bc36  20 46 -> db e6            # cd  memory read    -> default
+0x82bc3e  20 46 -> d7 e6            # ce  I2C/GPIO test  -> default
+0x82baca  20 46 -> 91 e7            # 0c  junk leak      -> default
+0x82badc  08 f0 a1 ff -> 88 e7 00 bf  # 0d  stack leak     -> default
+0x82b9fc  a0 78 -> f8 e7            # fe  fake sleep     -> default
+# c7 (sensor register access, stage 2 0x82c6b2): skip the handler call, fall through to the queue advance
+0x82c6b4  06 f0 c6 fb -> 00 bf 00 bf
+# 18 01 (stack overflow in cmd_18_name 0x82c006): treat sub 01 like an unknown sub -> plain "18 01" reply
+0x82c02c  0c d0 -> 00 bf

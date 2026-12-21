@@ -1,0 +1,5 @@
+# R09 1.0 revision 2, item R2-12 (docs/20-r09-1.0-changes.md §2.0 / §2.1; site table
+# tools/ref/rev2-sites.md §1). Base image h1 (sha256 4d8cf779...); old bytes are h1's.
+# BUILD ONLY WITH build_v1.py.
+# measure69_result_tick: 69 08 sends any stress byte (no rand fill outside 20..65); 0 -> R2-10.
+0x82a24c  f0 d2 -> 00 bf   # bhs 0x82a230 -> nop

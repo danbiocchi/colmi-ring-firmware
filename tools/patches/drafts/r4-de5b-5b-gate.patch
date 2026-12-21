@@ -1,0 +1,13 @@
+# DRAFT, untested on hardware. Roadmap R4 / doc 16: DE5B 5b takes the dispatcher's default exit 0x82f1b4 (movs r1,#0;
+# b 0x82f30c: de5b_send_status(r7 = cmd, 0)), like the raw-flash gate 60-63 and every unknown DE5B command. The phone
+# gets the 7-byte status frame bc 5b 01 00 bf 40 00.
+# Why (confirmed by disassembly and in emulation, out/h1_c0_design.md 6.2/6.3, review_h1_bypass.py R1/R2/R6):
+# 5b -> 0x82f280 -> de5b_cmd5b_stub_days 0x82ec26, whose day reader 0x829fa8 is only `bx lr`. It formats its 0x50c-byte
+# stack frame without filling it: the reply carries uninitialised qc_app stack (5b 00: 304 of 335 bytes are the
+# emulator's stack marker), and 5b 06/07 overflow the frame and return through a stale stack word (cpu exception at
+# pc 0xa5a5a5a4 in emulation).
+# 0x82f19c (`cmp r7, #0x5b; beq`) is the only live way into the 5b stub 0x82f280: the one other branch to it,
+# `b 0x82f280` at 0x82f270, is itself never referenced (brefs.py / gap3_refs.py: 0 refs; it sits after the
+# unconditional `b` of the 61 stub 0x82f26c). Same function and same kind of edit as r4-de5b-raw-flash-gate.patch: it
+# falls under the same pathcheck KNOWN review for de5b_dispatch 0x82f0fc. OTA cases are untouched.
+0x82f19c  70 d0 -> 0a d0               # 5b day records (stack leak + overflow): beq 0x82f280 -> beq 0x82f1b4 default

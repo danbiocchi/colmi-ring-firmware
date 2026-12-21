@@ -1,0 +1,23 @@
+# R12 hardening (r12h1). FOR THE R12 FILE ONLY: RT11CR_1.00.08_250514.bin (sha256
+# 3223c2a3...). Port of patches/drafts/h1-de5b-rx-bound.patch (R09 image u1). Plan: out/r12/r6/PLAN.md 3.2 (lines 1-3,
+# H2, H3), r12-lines.csv. Kept in patches/r12-r6/, not patches/, patches/drafts/ or patches/r12/ (PLAN 4).
+# UPDATE-PATH CHANGE: its own image step first (r12u1 = vendor + this file + r12_rx_bound.s), then inside r12h1.
+#
+# BUILD ONLY WITH build_r12fix.py (--variant u1 or h1). The two hooks that call the appended code are NOT active lines:
+# they are the "#hook" directives below, which fwbuild.py reads as comments. build_r12fix.py turns each into a BL to
+# the symbol it names in the blob it just assembled and appended, and refuses a "#hook" whose blob is missing. So
+# `fwbuild.py build F12 --patch` on this file alone gives only the three active lines (no BL past the image end).
+# Never turn a "#hook" line into an active patch line.
+#requires-append r12_rx_bound.s at 0x848784
+#
+# 1. State 1 append: store at most min(declared, 0x504) - got bytes, add only the stored count to got.
+#hook 0x82dfb2  11 f4 49 f4 -> bl rx_append        # receive state 1: bl 0x3f848 (memcpy) -> bl rx_append (0x848784)
+# 2. Declared length > 0x504: after the vendor's status reply, reset the receive state (vendor reset 0x82dfc8) instead
+#    of staying in state 1. 0x82df8e `pop` was shared with the two "ignore this write" exits of state 0; they move to
+#    the identical `pop {r4, r5, r6, pc}` at 0x82dfa6.
+0x82df8e  70 bd -> 1b e0               # error path: pop {r4,r5,r6,pc} -> b 0x82dfc8 (reset)
+0x82df4a  20 d3 -> 2c d3               # state 0, n < 6:         blo 0x82df8e -> blo 0x82dfa6 (same pop)
+0x82df50  1d d1 -> 29 d1               # state 0, data[0] != bc: bne 0x82df8e -> bne 0x82dfa6 (same pop)
+# 3. OTA 03: refuse a chunk unless written + bytes <= 0x24000, any chunk once written >= 0x24000, and a first chunk
+#    shorter than the 0x50-byte wrapper.
+#hook 0x82e1de  79 4e 6f 49 -> bl ota03_check      # 03 handler: ldr r6,=0x84e000; ldr r1,=0x20ac00 -> bl ota03_check (0x8487ae)

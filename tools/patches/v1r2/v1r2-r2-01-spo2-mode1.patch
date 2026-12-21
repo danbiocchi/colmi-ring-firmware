@@ -1,0 +1,7 @@
+# R09 1.0 revision 2, item R2-1 (docs/20-r09-1.0-changes.md §2.0 / §2.1; site table
+# tools/ref/rev2-sites.md §1). Base image h1 (sha256 4d8cf779...); old bytes are h1's.
+# BUILD ONLY WITH build_v1.py.
+# COPY of patches/drafts/r2-background-spo2-mode1.patch (byte-identical; build_v1.py checks that).
+# spo2 wrapper 0x835b9a picks library mode 1 if [0x20c11a] != 0 (0x835bc6) else mode 2, whose output is 96-99
+# whatever the signal (doc 05 5.3). Now always mode 1, the measuring mode. 0x83aca0 has one caller, 0x835bd6.
+0x835bca  02 22 -> 01 22   # movs r2,#2 -> movs r2,#1

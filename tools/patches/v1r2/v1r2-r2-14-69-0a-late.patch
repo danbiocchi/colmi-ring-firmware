@@ -1,0 +1,9 @@
+# R09 1.0 revision 2, item R2-14 (docs/20-r09-1.0-changes.md §2.0 / §2.1; site table
+# tools/ref/rev2-sites.md §1). Base image h1 (sha256 4d8cf779...); old bytes are h1's.
+# BUILD ONLY WITH build_v1.py.
+# measure69_result_tick, 69 0a late phase: tick >= 121 with value 0 -> status 03, send, close (was rand);
+# any non-zero value flows; the close test is now 'status or value non-zero', so a status-03 frame closes.
+# 0x82a3bc (target of 0x82a3a6) is outside the edit.
+0x82a3ac  fc f7 0e fa 14 21 13 f0 f4 fd 68 46 1e 31 c1 70 -> 69 46 03 20 88 70 14 e0 00 bf 00 bf 00 bf 00 bf   # mov r1,sp; movs r0,#3; strb r0,[r1,#2]; b 0x82a3de; nop x4
+0x82a3cc  07 d3 -> 07 e0   # blo -> b 0x82a3de
+0x82a3f2  c8 78 -> 48 88   # ldrb r0,[r1,#3] -> ldrh r0,[r1,#2]

@@ -1,0 +1,6 @@
+# R09 1.0 revision 2, item R2-6 (docs/20-r09-1.0-changes.md §2.0 / §2.1; site table
+# tools/ref/rev2-sites.md §1). Base image h1 (sha256 4d8cf779...); old bytes are h1's.
+# BUILD ONLY WITH build_v1.py.
+# hr_process 0x83557c, HRV word: a library word <= 0 or > 254 is skipped (was: uxtb, so 256..510 wrapped to
+# 0..254). The literal at 0x83584c (= 0x20c024) is h1's; the BL at 0x8356d8 is unchanged and gets 1..254 only.
+0x8356ca  00 28 06 d0 5f 49 09 88 c9 05 02 d5 c0 b2 -> 41 1e fd 29 05 d8 5e 49 09 88 c9 05 01 d5   # subs r1,r0,#1; cmp r1,#0xfd; bhi 0x8356dc; ldr r1,[pc,#0x178]; ldrh r1,[r1]; lsls r1,r1,#0x17; bpl 0x8356dc

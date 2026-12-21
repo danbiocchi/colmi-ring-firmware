@@ -1,0 +1,9 @@
+# R09 1.0 revision 2, item R2-15 (docs/20-r09-1.0-changes.md §2.0 / §2.1; site table
+# tools/ref/rev2-sites.md §1). Base image h1 (sha256 4d8cf779...); old bytes are h1's.
+# BUILD ONLY WITH build_v1.py.
+# measure69_result_tick, 69 0c late phase (entered only at tick >= 121, 0x82a472): HRV or stress still 0 ->
+# 69 0c 03 with the measured fields kept, checksum (0x829fe8), send (0x82de44), close 0x1701, stop
+# (b 0x82a506). Both non-zero -> normal path. The HRV and stress fields flow (no range fills).
+0x82a474  68 46 00 79 00 28 07 d1 fc f7 a6 f9 14 21 13 f0 8c fd 68 46 1e 31 01 71 68 46 40 79 00 28 07 d1 fc f7 9a f9 14 21 13 f0 80 fd 68 46 1e 31 41 71 -> 69 46 08 79 00 28 02 d0 48 79 00 28 10 d1 03 20 88 70 0f 21 68 46 ff f7 ad fd 69 46 c8 73 68 46 03 f0 d6 fc 35 e0 00 bf 00 bf 00 bf 00 bf 00 bf   # mov r1,sp; ldrb r0,[r1,#4]; cmp r0,#0; beq 0x82a482; ldrb r0,[r1,#5]; cmp r0,#0; bne 0x82a4a4; movs r0,#3; strb r0,[r1,#2]; movs r1,#0xf; mov r0,sp; bl 0x829fe8; mov r1,sp; strb r0,[r1,#0xf]; mov r0,sp; bl 0x82de44; b 0x82a506; nop x5
+0x82a4ae  09 d3 -> 09 e0   # blo -> b 0x82a4c4 (HRV field)
+0x82a4ce  09 d3 -> 09 e0   # blo -> b 0x82a4e4 (stress field)

@@ -1,0 +1,2262 @@
+{
+  "about": "Firmware for every Colmi ring: one entry per retail model, one board per hardware string, the same 10-step checklist for each board. Edit this file, then run: python -I -B rings/make_pages.py",
+  "checked": "2026-12-19",
+  "confidence_words": {
+    "confirmed": "shown by two or more independent sources, or by hardware evidence (a chip photo, a ROM read-back, firmware that only runs on that chip)",
+    "official": "stated on Colmi's own store pages; Colmi's spec tables contain errors, so official is not the same as confirmed",
+    "reported": "one source says so, not checked further",
+    "unconfirmed": "weak, conflicting or inferred; treat as a guess",
+    "unknown": "no source found"
+  },
+  "states": {
+    "done": "finished, with the doc that proves it",
+    "partial": "started; the note says what is missing",
+    "todo": "not started",
+    "n/a": "does not apply to this board"
+  },
+  "mod_strength": {
+    "shown": "there is a log, a measurement or an independent confirmation",
+    "claimed": "the author says it worked but gives no evidence",
+    "failed": "the attempt is reported as not working"
+  },
+  "steps": [
+    {
+      "n": 1,
+      "id": "hw",
+      "title": "Hardware string known",
+      "explain": "The hardware string this board reports in Device Information (characteristic 0x2A27) is identified."
+    },
+    {
+      "n": 2,
+      "id": "stock",
+      "title": "Stock firmware file",
+      "explain": "A vendor update file for this board is identified and its sha256 is pinned in this repo."
+    },
+    {
+      "n": 3,
+      "id": "mapped",
+      "title": "Code mapped",
+      "explain": "Static analysis of the app image: boot, the Bluetooth commands, storage, sensors and power."
+    },
+    {
+      "n": 4,
+      "id": "invented",
+      "title": "Invented-data audit",
+      "explain": "Every place where the firmware makes up a value instead of measuring it is found."
+    },
+    {
+      "n": 5,
+      "id": "security",
+      "title": "Security audit",
+      "explain": "What a nearby device can do to the ring over Bluetooth, without pairing."
+    },
+    {
+      "n": 6,
+      "id": "hardened",
+      "title": "Hardened image",
+      "explain": "An h1-style image that closes memory writes and reads, raw flash, the update overflow and the destructive commands."
+    },
+    {
+      "n": 7,
+      "id": "honest",
+      "title": "Honest-data image",
+      "explain": "A 1.x-style image that stores only real measurements, or no value."
+    },
+    {
+      "n": 8,
+      "id": "emulator",
+      "title": "Emulator tests",
+      "explain": "The images run in this repo's emulator test suite before they go near a ring."
+    },
+    {
+      "n": 9,
+      "id": "ring",
+      "title": "On a real ring",
+      "explain": "An image is installed on a real ring and read back byte for byte."
+    },
+    {
+      "n": 10,
+      "id": "build",
+      "title": "In build.py",
+      "explain": "One command builds the images from the stock file and checks them."
+    }
+  ],
+  "models": [
+    {
+      "slug": "r02",
+      "name": "R02",
+      "on_colmi_store": true,
+      "store_links": [
+        "https://www.colmi.info/products/colmi-r02-smart-ring"
+      ],
+      "existence_note": "The original hackable Colmi ring, and the one most people mean by \"Colmi ring\". It has shipped on at least four boards and two chip makers under the same retail name.",
+      "bluetooth_names": [
+        "R02_XXXX",
+        "COLMI R02_XXXX"
+      ],
+      "bluetooth_note": "Newer Realtek units advertise COLMI R02_XXXX. XXXX comes from the ring's address.",
+      "features": [
+        "No screen",
+        "Heart rate, SpO2, sleep, steps",
+        "STK8321 accelerometer, VC30F heart-rate sensor",
+        "BLE 5.0, IP68 and 5 ATM",
+        "QRing app"
+      ],
+      "notes": [
+        "Colmi's spec table lists both \"BlueX Micro\" and \"REALTEK RTL8762E\" as the chip. That reflects the switch from BlueX to Realtek during the R02's life.",
+        "Colmi's vendor server also has an image R02_1.00.05_211220 for a hardware string R02_V1.0. One secondary survey says it is a Realtek-format wristband image. Unconfirmed: no ring has been seen reporting R02_V1.0."
+      ],
+      "boards": [
+        {
+          "hardware": "R02_V3.0",
+          "chip": "BlueX RF03",
+          "chip_confidence": "confirmed",
+          "chip_note": "atc1441: BlueX Micro RF03, 200 KB RAM, 512 KB flash; SWD on P00/P01.",
+          "firmware_strings": [
+            "R02_3.00.02_240327",
+            "R02_3.00.06_240523",
+            "R02_3.00.17_240903"
+          ],
+          "others_public_mods": [
+            {
+              "who": "atc1441",
+              "what": "FasterRawValuesMOD: a one-byte timer change raises the raw-sensor rate (2024), with a web flasher",
+              "strength": "shown",
+              "link": "https://github.com/atc1441/ATC_RF03_Ring/issues/7"
+            },
+            {
+              "who": "halsbox",
+              "what": "EvenFaster build: streams fast, the link drops after 30-60 s",
+              "strength": "shown",
+              "link": "https://github.com/atc1441/ATC_RF03_Ring/issues/24"
+            },
+            {
+              "who": "harryaskham",
+              "what": "Accelerometer-only patch, about 40 Hz",
+              "strength": "claimed",
+              "link": "https://github.com/atc1441/ATC_RF03_Ring/issues/39"
+            }
+          ],
+          "checklist": [
+            {
+              "id": "hw",
+              "state": "done",
+              "note": "Read from a stock ring by an owner (tahnok/colmi_r02_client #6).",
+              "evidence": []
+            },
+            {
+              "id": "stock",
+              "state": "todo",
+              "note": "Vendor files R02_3.00.06_240523 and R02_3.00.17_240903 are listed in atc1441's OTA_firmwares folder; no sha256 is pinned here.",
+              "evidence": []
+            },
+            {
+              "id": "mapped",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "invented",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "security",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "hardened",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "honest",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "emulator",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "ring",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "build",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            }
+          ],
+          "sources": [
+            "https://github.com/tahnok/colmi_r02_client/issues/6",
+            "https://github.com/atc1441/ATC_RF03_Ring",
+            "https://github.com/atc1441/ATC_RF03_Ring/tree/main/OTA_firmwares",
+            "https://github.com/atc1441/ATC_RF03_Ring/issues/15",
+            "https://gadgetbridge.org/gadgets/rings/yawell/"
+          ],
+          "this_repo": "not started",
+          "firmware_note": "",
+          "others_note": "",
+          "images": []
+        },
+        {
+          "hardware": "RY02_V3.0",
+          "chip": "Realtek (chip photo marked 8762ESF)",
+          "chip_confidence": "confirmed",
+          "chip_note": "An owner photographed the chip; the BlueX image failed with a CRC error. atc1441: \"The RY02 is indeed a new SoC\".",
+          "firmware_strings": [
+            "RY02_3.00.30_241028",
+            "RY02_3.00.31_241207",
+            "RY02_3.00.33_250117",
+            "RY02_3.00.38_250403"
+          ],
+          "others_public_mods": [
+            {
+              "who": "gdwrd (circa-health)",
+              "what": "Patched RY02_3.00.33 runs after pre-clearing not_ready: 942 samples in 40 s, none lost",
+              "strength": "shown",
+              "link": "https://github.com/gdwrd/circa-health/blob/main/NEXTSTEPS.md"
+            },
+            {
+              "who": "languel (forgering)",
+              "what": "A 40 ms build that ran on hardware; no measured rate",
+              "strength": "claimed",
+              "link": "https://github.com/languel/forgering/blob/main/docs/ring-firmware.md"
+            },
+            {
+              "who": "karamjb, ottohouco",
+              "what": "Modified images rejected; a commenter says clearing not_ready fixed it",
+              "strength": "claimed",
+              "link": "https://github.com/atc1441/ATC_RF03_Ring/issues/43"
+            },
+            {
+              "who": "Francesco-Carlucci, smithandrewk, aimindseye",
+              "what": "The ring accepted patched images, but the patch never took effect",
+              "strength": "failed",
+              "link": "https://github.com/smithandrewk/colmi-r02-data-collector"
+            }
+          ],
+          "checklist": [
+            {
+              "id": "hw",
+              "state": "done",
+              "note": "Reported with its firmware strings in ATC #43 and forgering.",
+              "evidence": []
+            },
+            {
+              "id": "stock",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "mapped",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "invented",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "security",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "hardened",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "honest",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "emulator",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "ring",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "build",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            }
+          ],
+          "sources": [
+            "https://github.com/atc1441/ATC_RF03_Ring/issues/26",
+            "https://github.com/atc1441/ATC_RF03_Ring/pull/27",
+            "https://github.com/atc1441/ATC_RF03_Ring/issues/43",
+            "https://github.com/languel/forgering/blob/main/docs/ring-firmware.md",
+            "https://github.com/gdwrd/circa-health/blob/main/NEXTSTEPS.md"
+          ],
+          "this_repo": "not started",
+          "firmware_note": "",
+          "others_note": "",
+          "images": []
+        },
+        {
+          "hardware": "RT02R_V3.1",
+          "chip": "Realtek RTL8762E",
+          "chip_confidence": "confirmed",
+          "chip_note": "ATC #40: \"Chip = Realtek RTL8762E\"; an owner says RTL8762ESF.",
+          "hardware_aliases": [
+            "RT02R12_V3.1"
+          ],
+          "hardware_note": "After Nosh118's image the ring reports RT02R12_V3.1 (ATC #40).",
+          "firmware_strings": [
+            "RT02R_3.11.00_250611",
+            "RT02R12_3.12.00_251125"
+          ],
+          "others_public_mods": [
+            {
+              "who": "Nosh118",
+              "what": "Low-latency image at about 50 Hz and a Web Bluetooth flasher for RT02R and RT02CR rings on the 3.1 family; confirmed by several owners",
+              "strength": "shown",
+              "link": "https://github.com/Nosh118/colmi-ring-tools/issues/1"
+            }
+          ],
+          "checklist": [
+            {
+              "id": "hw",
+              "state": "done",
+              "note": "Reported in ATC #40 and in Nosh118's research notes.",
+              "evidence": []
+            },
+            {
+              "id": "stock",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "mapped",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "invented",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "security",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "hardened",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "honest",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "emulator",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "ring",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "build",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            }
+          ],
+          "sources": [
+            "https://github.com/atc1441/ATC_RF03_Ring/issues/40",
+            "https://github.com/Nosh118/colmi-ring-tools/blob/main/docs/research.md",
+            "https://github.com/Nosh118/colmi-ring-tools"
+          ],
+          "this_repo": "not started",
+          "firmware_note": "",
+          "others_note": "",
+          "images": []
+        },
+        {
+          "hardware": "RT02CR_V3.1",
+          "chip": "Realtek RTL8762E",
+          "chip_confidence": "confirmed",
+          "chip_note": "ATC #40: \"Chip = Realtek RTL8762E\"; an owner says RTL8762ESF.",
+          "firmware_strings": [
+            "RT02CR_3.12.00_251205"
+          ],
+          "others_public_mods": [
+            {
+              "who": "Nosh118",
+              "what": "Low-latency image at about 50 Hz and a Web Bluetooth flasher; confirmed by several owners",
+              "strength": "shown",
+              "link": "https://github.com/Nosh118/colmi-ring-tools/issues/1"
+            },
+            {
+              "who": "lachlanmcalpine",
+              "what": "Injected code on the low-latency base; a measured accelerometer ceiling of 352 Hz unfiltered / 270 Hz filtered",
+              "strength": "claimed",
+              "link": "https://github.com/lachlanmcalpine/colmi-ring"
+            },
+            {
+              "who": "TheFSilver",
+              "what": "Patched images to reach raw PPG, about 33 Hz",
+              "strength": "claimed",
+              "link": "https://github.com/Nosh118/colmi-ring-tools/issues/3"
+            }
+          ],
+          "checklist": [
+            {
+              "id": "hw",
+              "state": "done",
+              "note": "Reported in ATC #40.",
+              "evidence": []
+            },
+            {
+              "id": "stock",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "mapped",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "invented",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "security",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "hardened",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "honest",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "emulator",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "ring",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "build",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            }
+          ],
+          "sources": [
+            "https://github.com/atc1441/ATC_RF03_Ring/issues/40",
+            "https://github.com/Nosh118/colmi-ring-tools",
+            "https://github.com/lachlanmcalpine/colmi-ring"
+          ],
+          "this_repo": "not started",
+          "firmware_note": "",
+          "others_note": "",
+          "images": []
+        }
+      ],
+      "sources": [
+        "https://www.colmi.info/products/colmi-r02-smart-ring",
+        "https://codeberg.org/Freeyourgadget/Gadgetbridge/src/branch/master/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/devices/yawell/ring/ColmiR02Coordinator.java",
+        "https://github.com/atc1441/ATC_RF03_Ring/issues/40",
+        "https://github.com/Nosh118/colmi-ring-tools/issues/5",
+        "https://github.com/atc1441/ATC_RF03_Ring/tree/main/OTA_firmwares",
+        "https://github.com/akashanand617/R02Ring/blob/main/docs/PUBLIC_FAMILIES_SURVEY.md"
+      ]
+    },
+    {
+      "slug": "r03",
+      "name": "R03",
+      "on_colmi_store": true,
+      "store_links": [
+        "https://www.colmi.info/products/colmi-r03-smart-ring"
+      ],
+      "existence_note": "At least two boards are known.",
+      "bluetooth_names": [
+        "R03_XXXX"
+      ],
+      "bluetooth_note": "",
+      "features": [
+        "Charging case",
+        "5 ATM",
+        "STK8321 accelerometer, VC30F heart-rate sensor",
+        "BLE 5.0",
+        "HRV and REM sleep sync from firmware 3.0.0.10 (Gadgetbridge)",
+        "No skin temperature (Nosh118 #5)"
+      ],
+      "notes": [
+        "Colmi's spec table repeats the R02's contradiction (\"BlueX Micro\" and \"REALTEK RTL8762E\").",
+        "Gadgetbridge and CitizenOneX still describe the R03 as R02 hardware (BlueX), so early R03s may have been BlueX (inferred).",
+        "The BlueX mod is refused on RY03 rings with \"Rx wrong CRC!\", which is harmless (ATC #16)."
+      ],
+      "boards": [
+        {
+          "hardware": "RY03_V3.0",
+          "chip": "Realtek",
+          "chip_confidence": "reported",
+          "chip_note": "atc1441: \"They do not use the BlueX SoC\". Realtek is likely from the RY prefix, but no chip photo or ROM read was found.",
+          "firmware_strings": [
+            "RY03_3.00.10_240809",
+            "RY03_3.00.24_241227"
+          ],
+          "others_public_mods": [],
+          "checklist": [
+            {
+              "id": "hw",
+              "state": "done",
+              "note": "Reported in ATC #16.",
+              "evidence": []
+            },
+            {
+              "id": "stock",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "mapped",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "invented",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "security",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "hardened",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "honest",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "emulator",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "ring",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "build",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            }
+          ],
+          "sources": [
+            "https://github.com/atc1441/ATC_RF03_Ring/issues/16",
+            "https://github.com/atc1441/ATC_RF03_Ring/issues/28"
+          ],
+          "this_repo": "not started",
+          "firmware_note": "",
+          "others_note": "",
+          "images": []
+        },
+        {
+          "hardware": "RY03R_V3.0",
+          "chip": "Realtek",
+          "chip_confidence": "reported",
+          "chip_note": "Same reasoning as RY03_V3.0: not BlueX, Realtek likely, not confirmed.",
+          "firmware_strings": [
+            "RY03R_3.01.00_250611"
+          ],
+          "others_public_mods": [],
+          "checklist": [
+            {
+              "id": "hw",
+              "state": "done",
+              "note": "Reported in Nosh118 #5 and PulseLoopAndroid #9.",
+              "evidence": []
+            },
+            {
+              "id": "stock",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "mapped",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "invented",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "security",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "hardened",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "honest",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "emulator",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "ring",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "build",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            }
+          ],
+          "sources": [
+            "https://github.com/Nosh118/colmi-ring-tools/issues/5",
+            "https://github.com/foureight84/PulseLoopAndroid/issues/9"
+          ],
+          "this_repo": "not started",
+          "firmware_note": "",
+          "others_note": "",
+          "images": []
+        }
+      ],
+      "sources": [
+        "https://www.colmi.info/products/colmi-r03-smart-ring",
+        "https://codeberg.org/Freeyourgadget/Gadgetbridge/src/branch/master/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/devices/yawell/ring/ColmiR03Coordinator.java",
+        "https://gadgetbridge.org/gadgets/rings/yawell/",
+        "https://github.com/CitizenOneX/colmi_r06_fbp",
+        "https://colmi.puxtril.com/"
+      ]
+    },
+    {
+      "slug": "r06",
+      "name": "R06",
+      "on_colmi_store": true,
+      "store_links": [
+        "https://www.colmi.info/products/colmi-r06-smart-ring"
+      ],
+      "existence_note": "One board known, hardware string not published.",
+      "bluetooth_names": [
+        "R06_XXXX"
+      ],
+      "bluetooth_note": "",
+      "features": [
+        "Aluminium or steel shell",
+        "IP68",
+        "STK8321 accelerometer, VC30F heart-rate sensor",
+        "BLE 5.0",
+        "HRV sync from firmware 1.00.06 (Gadgetbridge)"
+      ],
+      "notes": [
+        "Two owners flashed atc1441's R02 mod on R06 rings; the ring then calls itself R02.",
+        "Whether later R06 batches moved to Realtek, as the R02 and R03 did, is unknown."
+      ],
+      "boards": [
+        {
+          "hardware": null,
+          "chip": "BlueX RF03",
+          "chip_confidence": "confirmed",
+          "chip_note": "Official spec (\"BlueX Micro\", \"RF03\"), and the BlueX mod runs on it.",
+          "firmware_strings": [
+            "1.00.06 (short form from Gadgetbridge; the full string is not published)"
+          ],
+          "others_public_mods": [
+            {
+              "who": "atc1441 (run by two R06 owners)",
+              "what": "The R02 FasterRawValuesMOD runs on the R06",
+              "strength": "shown",
+              "link": "https://github.com/atc1441/ATC_RF03_Ring/issues/7"
+            },
+            {
+              "who": "halsbox",
+              "what": "EvenFaster build for R02 / R06 BlueX rings",
+              "strength": "shown",
+              "link": "https://github.com/atc1441/ATC_RF03_Ring/issues/24"
+            }
+          ],
+          "checklist": [
+            {
+              "id": "hw",
+              "state": "todo",
+              "note": "Not published. No public source quotes this board's hardware string.",
+              "evidence": []
+            },
+            {
+              "id": "stock",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "mapped",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "invented",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "security",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "hardened",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "honest",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "emulator",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "ring",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "build",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            }
+          ],
+          "sources": [
+            "https://www.colmi.info/products/colmi-r06-smart-ring",
+            "https://github.com/atc1441/ATC_RF03_Ring/issues/7",
+            "https://github.com/wrcrooks/Colmi-Smart-Ring-Tools",
+            "https://gadgetbridge.org/gadgets/rings/yawell/"
+          ],
+          "this_repo": "not started",
+          "firmware_note": "",
+          "others_note": "",
+          "images": []
+        }
+      ],
+      "sources": [
+        "https://www.colmi.info/products/colmi-r06-smart-ring",
+        "https://codeberg.org/Freeyourgadget/Gadgetbridge/src/branch/master/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/devices/yawell/ring/ColmiR06Coordinator.java",
+        "https://gadgetbridge.org/gadgets/rings/yawell/"
+      ]
+    },
+    {
+      "slug": "r07",
+      "name": "R07",
+      "on_colmi_store": true,
+      "store_links": [
+        "https://www.colmi.info/products/colmi-r07-smart-ring"
+      ],
+      "existence_note": "Colmi's spec says it uses a JieLi chip, not BlueX or Realtek; nothing else confirms it.",
+      "bluetooth_names": [
+        "COLMI R07_XXXX"
+      ],
+      "bluetooth_note": "",
+      "features": [
+        "BLE 5.4",
+        "HX3918 heart-rate sensor, STK8321-W accelerometer",
+        "200 mAh charging case",
+        "QRing app"
+      ],
+      "notes": [
+        "If the chip is JieLi, none of the BlueX or Realtek work (this repo's or others') applies to it.",
+        "Gadgetbridge calls it \"the same hardware as the Colmi R02\". That probably means the same protocol, not the same chip (inference)."
+      ],
+      "boards": [
+        {
+          "hardware": null,
+          "chip": "JieLi JL7073A",
+          "chip_confidence": "official",
+          "chip_note": "Colmi's spec table only. No teardown or firmware string was found, and Colmi's tables contain errors.",
+          "firmware_strings": [],
+          "others_public_mods": [],
+          "checklist": [
+            {
+              "id": "hw",
+              "state": "todo",
+              "note": "Not published. No public source quotes this board's hardware string.",
+              "evidence": []
+            },
+            {
+              "id": "stock",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "mapped",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "invented",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "security",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "hardened",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "honest",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "emulator",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "ring",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "build",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            }
+          ],
+          "sources": [
+            "https://www.colmi.info/products/colmi-r07-smart-ring"
+          ],
+          "this_repo": "not started",
+          "firmware_note": "",
+          "others_note": "",
+          "images": []
+        }
+      ],
+      "sources": [
+        "https://www.colmi.info/products/colmi-r07-smart-ring",
+        "https://codeberg.org/Freeyourgadget/Gadgetbridge/src/branch/master/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/devices/yawell/ring/ColmiR07Coordinator.java",
+        "https://gadgetbridge.org/gadgets/rings/yawell/"
+      ]
+    },
+    {
+      "slug": "r08",
+      "name": "R08",
+      "on_colmi_store": false,
+      "store_links": [],
+      "existence_note": "Unconfirmed as an official Colmi model. It is not on colmi.info or colmi.com (both checked 2026-12-19). Owners describe a \"Colmi R08\" that pairs with QRing, and R08 is in atc1441's list of OEM Bluetooth name prefixes.",
+      "bluetooth_names": [],
+      "bluetooth_note": "Not published.",
+      "features": [
+        "Unknown"
+      ],
+      "notes": [
+        "The ha-colmi-ble README lists the R08 among \"the newer realtek chipset (R08, R09, R10, ?)\", with its own question mark."
+      ],
+      "boards": [
+        {
+          "hardware": null,
+          "chip": "unknown",
+          "chip_confidence": "unknown",
+          "chip_note": "One README guesses Realtek, with a question mark.",
+          "firmware_strings": [],
+          "others_public_mods": [],
+          "checklist": [
+            {
+              "id": "hw",
+              "state": "todo",
+              "note": "Not published. No public source quotes this board's hardware string.",
+              "evidence": []
+            },
+            {
+              "id": "stock",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "mapped",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "invented",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "security",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "hardened",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "honest",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "emulator",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "ring",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "build",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            }
+          ],
+          "sources": [
+            "https://github.com/DavidWAbrahams/ha-colmi-ble/issues/70",
+            "https://github.com/saksham2001/PulseLoopiOS/pull/71",
+            "https://github.com/DavidWAbrahams/ha-colmi-ble",
+            "https://github.com/atc1441/ATC_RF03_Ring/blob/main/Known_BLE_OEM_Ring_Names.txt"
+          ],
+          "this_repo": "not started",
+          "firmware_note": "",
+          "others_note": "",
+          "images": []
+        }
+      ],
+      "sources": [
+        "https://github.com/DavidWAbrahams/ha-colmi-ble/issues/70",
+        "https://github.com/saksham2001/PulseLoopiOS/pull/71",
+        "https://github.com/DavidWAbrahams/ha-colmi-ble",
+        "https://github.com/atc1441/ATC_RF03_Ring/blob/main/Known_BLE_OEM_Ring_Names.txt"
+      ]
+    },
+    {
+      "slug": "r09",
+      "name": "R09",
+      "on_colmi_store": true,
+      "store_links": [
+        "https://www.colmi.info/products/colmi-r09-smart-ring",
+        "https://www.colmi.com/collections/colmi-rings"
+      ],
+      "existence_note": "Two QRing boards are known. This repo's R09 firmware is for one of them, RT09CR2_V3.0.",
+      "bluetooth_names": [
+        "R09_XXXX",
+        "COLMI Ring 2"
+      ],
+      "bluetooth_note": "This repo's README names COLMI Ring 2 and R09_XXXX as the stock R09 names (tools/r09_find.py picks both). Do not confuse that advertised name with the separate retail Ring 2, which reports an RT12CR2 board.",
+      "features": [
+        "Concave shell",
+        "Skin temperature sensor",
+        "Gestures (Gadgetbridge: present, not implemented there)",
+        "STK8321 accelerometer, VC30F heart-rate sensor",
+        "BLE 5.2, IP68 and 5 ATM",
+        "200 mAh charging case",
+        "QRing app"
+      ],
+      "notes": [
+        "Some rings sold as Colmi R09 ship with the SmartHealth app, advertise R99 XXXX (with a space), speak a different protocol and use a JieLi chip (reported by one project). That is a different platform; see the look-alikes list.",
+        "A claim of \"CFW support confirmed\" for the R09 in stansz/smart-ring is unsupported (doc 18 §2.2)."
+      ],
+      "boards": [
+        {
+          "hardware": "RT09CR2_V3.0",
+          "chip": "Realtek RTL8762E",
+          "chip_confidence": "confirmed",
+          "chip_note": "The ROM read back from the ring is Realtek's mask ROM, and the vendor image is built for the RTL8762E (doc 15, doc 01).",
+          "firmware_strings": [
+            "RT09CR2_3.00.03_260929",
+            "RT09CR2_3.00.02_260916",
+            "RT09CR2_3.00.03_RL1.00 (this repo's 1.0)",
+            "RT09CR2_3.00.03_RL1.10 (this repo's 1.1)"
+          ],
+          "firmware_note": "Stock 3.00.03_260929 is the file the builders take. The installer also accepts a ring on 3.00.02_260916 with --from-302.",
+          "this_repo": "done",
+          "images": [
+            "h1",
+            "1.0",
+            "1.1",
+            "named 1.1"
+          ],
+          "others_public_mods": [],
+          "others_note": "No public report of anyone else running modified firmware on any R09, as of December 2026 (doc 18 §2.1).",
+          "checklist": [
+            {
+              "id": "hw",
+              "state": "done",
+              "note": "The R09 installer reads it from Device Information and refuses any other string before it writes.",
+              "evidence": [
+                {
+                  "text": "README: supported hardware",
+                  "link": "README.md#supported-hardware-and-firmware"
+                },
+                {
+                  "text": "doc 18 §2.1",
+                  "link": "docs/18-prior-work.md"
+                }
+              ]
+            },
+            {
+              "id": "stock",
+              "state": "done",
+              "note": "RT09CR2_3.00.03_260929.bin, sha256 eb1641f2... pinned in the README and in build.py.",
+              "evidence": [
+                {
+                  "text": "README: supported hardware",
+                  "link": "README.md#supported-hardware-and-firmware"
+                },
+                {
+                  "text": "build.py",
+                  "link": "build.py"
+                }
+              ]
+            },
+            {
+              "id": "mapped",
+              "state": "done",
+              "note": "The app image mapped subsystem by subsystem: boot, both Bluetooth channels, storage, sensors, power, libraries and the other images in flash.",
+              "evidence": [
+                {
+                  "text": "README: how it was checked",
+                  "link": "README.md#how-it-was-done-and-how-it-was-checked"
+                },
+                {
+                  "text": "docs 01-15",
+                  "link": "docs/"
+                }
+              ]
+            },
+            {
+              "id": "invented",
+              "state": "done",
+              "note": "48 rand() call sites behind invented heart rate, SpO2, HRV, stress, skin temperature and sleep stages; the SpO2 sign error.",
+              "evidence": [
+                {
+                  "text": "doc 05",
+                  "link": "docs/05-hr-spo2.md"
+                },
+                {
+                  "text": "doc 20",
+                  "link": "docs/20-r09-1.0-changes.md"
+                },
+                {
+                  "text": "1.1 SpO2 note",
+                  "link": "docs/r09-1.1-spo2-fix.md"
+                }
+              ]
+            },
+            {
+              "id": "security",
+              "state": "done",
+              "note": "No pairing, memory reads and writes, raw flash, the update receive overflow, unsigned updates. The identity-field finding came later from the R12 review.",
+              "evidence": [
+                {
+                  "text": "doc 16",
+                  "link": "docs/16-security.md"
+                },
+                {
+                  "text": "doc 19 §9.2",
+                  "link": "docs/19-r12-audit.md"
+                }
+              ]
+            },
+            {
+              "id": "hardened",
+              "state": "done",
+              "note": "h1. Updates stay unsigned; reboot, power-off and factory reset stay open; no cap yet on the identity-field copies.",
+              "evidence": [
+                {
+                  "text": "doc 17",
+                  "link": "docs/17-hardening.md"
+                },
+                {
+                  "text": "CHANGELOG: h1",
+                  "link": "CHANGELOG.md"
+                }
+              ]
+            },
+            {
+              "id": "honest",
+              "state": "done",
+              "note": "1.0 (no invented values) and 1.1 (SpO2 sign fix, HRV and stress waits, sleep bound). The 1.1 SpO2 calibration is not validated against an oximeter.",
+              "evidence": [
+                {
+                  "text": "doc 20",
+                  "link": "docs/20-r09-1.0-changes.md"
+                },
+                {
+                  "text": "1.1 SpO2 note",
+                  "link": "docs/r09-1.1-spo2-fix.md"
+                },
+                {
+                  "text": "1.1 sleep and HR note",
+                  "link": "docs/r09-1.1-sleep-hr-fixes.md"
+                }
+              ]
+            },
+            {
+              "id": "emulator",
+              "state": "done",
+              "note": "test_hardening.py (75 passed, 0 failed), test_rxbound.py, test_v1_emu.py, test_v11_spo2.py, test_v11_sleep.py. The tests cannot show boot, watchdog, real flash, Bluetooth timing or accuracy.",
+              "evidence": [
+                {
+                  "text": "README: the test numbers",
+                  "link": "README.md#how-it-was-done-and-how-it-was-checked"
+                },
+                {
+                  "text": "doc 17 §5",
+                  "link": "docs/17-hardening.md"
+                },
+                {
+                  "text": "doc 20 §6",
+                  "link": "docs/20-r09-1.0-changes.md"
+                }
+              ]
+            },
+            {
+              "id": "ring",
+              "state": "done",
+              "note": "h1, 1.0 and 1.1 were each installed on a real R09 and read back byte for byte; h1 and 1.0 were also proven able to take the next update (stock or h1 sent through their own update code). A second R09 went from factory 3.00.02 to 1.0.",
+              "evidence": [
+                {
+                  "text": "install record",
+                  "link": "docs/ring-install-record.md"
+                },
+                {
+                  "text": "doc 18 §2.1",
+                  "link": "docs/18-prior-work.md"
+                },
+                {
+                  "text": "doc 17",
+                  "link": "docs/17-hardening.md"
+                },
+                {
+                  "text": "README: how it was checked",
+                  "link": "README.md#how-it-was-done-and-how-it-was-checked"
+                }
+              ]
+            },
+            {
+              "id": "build",
+              "state": "done",
+              "note": "python build.py r09 --stock ... builds h1, 1.0, 1.1 (and a named 1.1) and compares h1, 1.0 and 1.1 with the published sha256.",
+              "evidence": [
+                {
+                  "text": "build.py",
+                  "link": "build.py"
+                },
+                {
+                  "text": "README: build",
+                  "link": "README.md#4-build"
+                }
+              ]
+            }
+          ],
+          "sources": [
+            "https://github.com/CristianPale/ringlife",
+            "https://github.com/carloalbertogiordano/ring0"
+          ]
+        },
+        {
+          "hardware": "RT09_V3.1",
+          "chip": "Realtek (RTL8762 ESF per Colmi)",
+          "chip_confidence": "official",
+          "chip_note": "Colmi's spec says RTL8762 ESF; the image format is Realtek's (reported).",
+          "firmware_strings": [
+            "RT09_3.10.18_250331",
+            "RT09_3.10.21_251107"
+          ],
+          "firmware_note": "This repo's README also names firmware 3.10.22 for this board.",
+          "others_public_mods": [],
+          "others_note": "Nothing public. The ATC images are for BlueX RF03 and fail the CRC on Realtek rings (doc 18 §2.2).",
+          "checklist": [
+            {
+              "id": "hw",
+              "state": "done",
+              "note": "Reported in tahnok/colmi_r02_client #32; firmware strings also in ATC PR #36 and ha-colmi-ble #70.",
+              "evidence": []
+            },
+            {
+              "id": "stock",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "mapped",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "invented",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "security",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "hardened",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "honest",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "emulator",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "ring",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "build",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            }
+          ],
+          "sources": [
+            "https://github.com/tahnok/colmi_r02_client/issues/32",
+            "https://github.com/atc1441/ATC_RF03_Ring/pull/36",
+            "https://github.com/DavidWAbrahams/ha-colmi-ble/issues/70"
+          ],
+          "this_repo": "not started",
+          "images": []
+        }
+      ],
+      "sources": [
+        "https://www.colmi.info/products/colmi-r09-smart-ring",
+        "https://codeberg.org/Freeyourgadget/Gadgetbridge/src/branch/master/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/devices/yawell/ring/ColmiR09Coordinator.java",
+        "https://gadgetbridge.org/gadgets/rings/yawell/",
+        "https://github.com/tahnok/colmi_r02_client/issues/32",
+        "https://github.com/atc1441/ATC_RF03_Ring/pull/36",
+        "https://github.com/saksham2001/PulseLoopiOS/blob/main/docs/hardware/colmi.md",
+        "https://github.com/stansz/smart-ring/blob/main/docs/RESEARCH.md"
+      ]
+    },
+    {
+      "slug": "r10",
+      "name": "R10",
+      "on_colmi_store": true,
+      "store_links": [
+        "https://www.colmi.info/products/colmi-r10-smart-ring"
+      ],
+      "existence_note": "One board known. Some rings sold as R10 are reported to be clones or SmartHealth rings.",
+      "bluetooth_names": [
+        "COLMI R10_XXXX",
+        "R10_XXXX"
+      ],
+      "bluetooth_note": "Gadgetbridge matches plain R10_XXXX as the Yawell R10; one owner's \"Colmi R10\" advertised that way.",
+      "features": [
+        "Stainless steel",
+        "200 mAh charging case, \"up to 39 days\" with the case (Colmi)",
+        "STK8321 accelerometer, VC30F heart-rate sensor",
+        "BLE 5.0",
+        "QRing app"
+      ],
+      "notes": [
+        "ha-colmi-ble's author says both R10s they ordered were \"incompatible clones\".",
+        "PulseLoop lists a SmartHealth R10 as implemented but untested."
+      ],
+      "boards": [
+        {
+          "hardware": "RY03CR_V1.0",
+          "chip": "Realtek RTL8762E family",
+          "chip_confidence": "confirmed",
+          "chip_note": "Colmi's spec (RTL8762 ESF) plus forgering's analysis of Realtek SDK docs and ROM symbols.",
+          "firmware_strings": [
+            "RY03CR_1.00.06_241212"
+          ],
+          "others_public_mods": [
+            {
+              "who": "languel (forgering)",
+              "what": "A 40 ms timer build booted and reported its own version tag; rate not measured. Earlier builds with a stale digest reverted to stock",
+              "strength": "claimed",
+              "link": "https://github.com/languel/forgering/blob/main/docs/ring-firmware.md"
+            }
+          ],
+          "checklist": [
+            {
+              "id": "hw",
+              "state": "done",
+              "note": "Reported on a ring \"sold as a ColMi r10\" (ATC #26) and in forgering.",
+              "evidence": []
+            },
+            {
+              "id": "stock",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "mapped",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "invented",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "security",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "hardened",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "honest",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "emulator",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "ring",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "build",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            }
+          ],
+          "sources": [
+            "https://github.com/atc1441/ATC_RF03_Ring/issues/26",
+            "https://github.com/languel/forgering/blob/main/docs/ring-firmware.md"
+          ],
+          "this_repo": "not started",
+          "firmware_note": "",
+          "others_note": "",
+          "images": []
+        }
+      ],
+      "sources": [
+        "https://www.colmi.info/products/colmi-r10-smart-ring",
+        "https://codeberg.org/Freeyourgadget/Gadgetbridge/src/branch/master/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/devices/yawell/ring/ColmiR10Coordinator.java",
+        "https://codeberg.org/Freeyourgadget/Gadgetbridge/src/branch/master/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/devices/yawell/ring/YawellR10Coordinator.java",
+        "https://github.com/DavidWAbrahams/ha-colmi-ble/issues/70",
+        "https://github.com/saksham2001/PulseLoopiOS/blob/main/docs/hardware/colmi.md"
+      ]
+    },
+    {
+      "slug": "r11",
+      "name": "R11",
+      "on_colmi_store": true,
+      "store_links": [
+        "https://www.colmi.info/products/colmi-r11-smart-ring"
+      ],
+      "existence_note": "Little about its hardware is known and the reports conflict.",
+      "bluetooth_names": [
+        "SMART_RING"
+      ],
+      "bluetooth_note": "One report (PulseLoopAndroid PR #35), unconfirmed. Gadgetbridge's R11_XXXX / R11C_XXXX pattern belongs to the Yawell R11, probably a different ring.",
+      "features": [
+        "Rotating (fidget) outer shell",
+        "No screen",
+        "STK8321 accelerometer, VC30F heart-rate sensor",
+        "BLE 5.0, IP68 and 5 ATM",
+        "200 mAh charging case",
+        "Da Rings app (not QRing)"
+      ],
+      "notes": [
+        "Colmi lists the chip as \"Realtek\" with the model \"AB2026\", which does not follow Realtek's naming. Treat the chip as unknown.",
+        "One owner's ring exposed the Colmi UART services with firmware RT02CR_3.12.00_251205 (an R02 string); another exposed only standard services. Both unconfirmed; an R02 string may mean a relabelled ring.",
+        "Naming trap: Gadgetbridge's Yawell R11 (R11_ / R11C_) has a display and \"mostly the same hardware as the Colmi R12\". It is probably an R12-class ring, not this one (inference)."
+      ],
+      "boards": [
+        {
+          "hardware": null,
+          "chip": "unknown (Colmi lists \"Realtek\" and \"AB2026\")",
+          "chip_confidence": "unknown",
+          "chip_note": "Colmi's two entries do not agree with Realtek's naming; not verified.",
+          "firmware_strings": [
+            "RT02CR_3.12.00_251205 (one unit, unconfirmed)"
+          ],
+          "others_public_mods": [],
+          "checklist": [
+            {
+              "id": "hw",
+              "state": "todo",
+              "note": "Not published. No public source quotes this board's hardware string.",
+              "evidence": []
+            },
+            {
+              "id": "stock",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "mapped",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "invented",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "security",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "hardened",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "honest",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "emulator",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "ring",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "build",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            }
+          ],
+          "sources": [
+            "https://www.colmi.info/products/colmi-r11-smart-ring",
+            "https://github.com/foureight84/PulseLoopAndroid/pull/35"
+          ],
+          "this_repo": "not started",
+          "firmware_note": "",
+          "others_note": "",
+          "images": []
+        }
+      ],
+      "sources": [
+        "https://www.colmi.info/products/colmi-r11-smart-ring",
+        "https://github.com/foureight84/PulseLoopAndroid/pull/35",
+        "https://codeberg.org/Freeyourgadget/Gadgetbridge/src/branch/master/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/devices/yawell/ring/YawellR11Coordinator.java",
+        "https://gadgetbridge.org/gadgets/rings/yawell/"
+      ]
+    },
+    {
+      "slug": "r12",
+      "name": "R12",
+      "on_colmi_store": true,
+      "store_links": [
+        "https://www.colmi.info/products/colmi-r12-smart-ring"
+      ],
+      "existence_note": "One board known, RT11CR_V1.0, and this repo's R12 firmware is for it.",
+      "bluetooth_names": [
+        "COLMI R12_XXXX"
+      ],
+      "bluetooth_note": "The name carries the last two bytes of the ring's address.",
+      "features": [
+        "Screen (5 cells) and a tap pad on the ring",
+        "Wireless charging pad",
+        "ST accelerometer (\"LIS2DOC\" on Colmi's page), VC30F heart-rate sensor",
+        "BLE 5.2, IP68 and 5 ATM",
+        "QRing app",
+        "No temperature feature (doc 19)"
+      ],
+      "notes": [
+        "The firmware drives a send-only serial link that carries display content, and one wake input, on the two pads the R09 docs suspect are the debug pads. That a display receives the link, and that the input is a button or touch pad, is inferred (doc 19 §3, §9.3).",
+        "The R12 has the most public bricks: one by luki34567780, three reported in ATC #34, one by Snoarlax during an SWD attempt through the epoxy (doc 18 §3).",
+        "luki34567780 calls the board \"Colmi r11cr (officially called the Colmi R12)\", which fits the RT11CR hardware string."
+      ],
+      "boards": [
+        {
+          "hardware": "RT11CR_V1.0",
+          "chip": "Realtek RTL8762 family",
+          "chip_confidence": "confirmed",
+          "chip_note": "The ring's mask ROM and boot-time system images, read back, are byte-identical to the R09's (doc 19). The exact part is disputed: Colmi says RTL8762 ESF, Snoarlax reads RTL8762ESF-CG off the chip but calls it not confirmed, luki34567780 treats it as RTL8762C.",
+          "firmware_strings": [
+            "RT11CR_1.00.08_250514",
+            "RT11CR_1.00.09_260424"
+          ],
+          "firmware_note": "The builders take 1.00.08_250514 only. The vendor server offers 1.00.09_260424 as a newer release (Snoarlax); no doc in this repo covers it.",
+          "this_repo": "partial",
+          "images": [
+            "r12h1",
+            "r12g2"
+          ],
+          "others_public_mods": [
+            {
+              "who": "luki34567780",
+              "what": "Patched OTA images with code hooks; one test ring bricked, which the author's notes put down to stale SHA-256 fields (doc 19 §7 judges the stale hash not the cause by itself, inferred)",
+              "strength": "claimed",
+              "link": "https://github.com/luki34567780/colmi_r11cr_reverse_engineering"
+            },
+            {
+              "who": "DevanMetz",
+              "what": "Adds the standard BLE Heart Rate Service for Zwift, with a stock-recovery image; \"tested on hardware\", no logs",
+              "strength": "claimed",
+              "link": "https://github.com/DevanMetz/colmi-r12-zwift"
+            },
+            {
+              "who": "InnerFireZ",
+              "what": "Three rings bricked while writing firmware",
+              "strength": "failed",
+              "link": "https://github.com/atc1441/ATC_RF03_Ring/issues/34"
+            }
+          ],
+          "checklist": [
+            {
+              "id": "hw",
+              "state": "done",
+              "note": "The R12 installer and reader accept only this string and refuse any other before they write or read memory.",
+              "evidence": [
+                {
+                  "text": "README: supported hardware",
+                  "link": "README.md#supported-hardware-and-firmware"
+                },
+                {
+                  "text": "doc 19 §5.6",
+                  "link": "docs/19-r12-audit.md"
+                }
+              ]
+            },
+            {
+              "id": "stock",
+              "state": "done",
+              "note": "RT11CR_1.00.08_250514.bin, sha256 3223c2a3... pinned in the README and in build.py. One public copy differs from the vendor's in one byte.",
+              "evidence": [
+                {
+                  "text": "README: supported hardware",
+                  "link": "README.md#supported-hardware-and-firmware"
+                },
+                {
+                  "text": "doc 19 §1",
+                  "link": "docs/19-r12-audit.md"
+                },
+                {
+                  "text": "build.py",
+                  "link": "build.py"
+                }
+              ]
+            },
+            {
+              "id": "mapped",
+              "state": "done",
+              "note": "Mapped by comparison with the R09: boot path, memory map, hardware, a function-name map and the command reference, each independently checked. About 13.7 KB of R12 code has no R09 counterpart; its step-counter, sensor and sleep parts were not reviewed in depth (doc 19 §4, §9.3).",
+              "evidence": [
+                {
+                  "text": "doc 19 §2-§5",
+                  "link": "docs/19-r12-audit.md"
+                }
+              ]
+            },
+            {
+              "id": "invented",
+              "state": "todo",
+              "note": "Doc 19 does not look for invented values. The R12 shares most of its code with the R09 (doc 19 §4), so the R09's findings may apply; nobody has checked.",
+              "evidence": []
+            },
+            {
+              "id": "security",
+              "state": "done",
+              "note": "Every R09 finding is present and reachable the same way; the receive overflow's effect is inferred, not tested. R12-only sensor and sleep code was not reviewed in depth.",
+              "evidence": [
+                {
+                  "text": "doc 19 §9",
+                  "link": "docs/19-r12-audit.md"
+                }
+              ]
+            },
+            {
+              "id": "hardened",
+              "state": "done",
+              "note": "r12h1: the h1 hardening ported line by line, c0 reads limited to the app slot. No identity-field cap yet. r12g2 adds a greeting on top.",
+              "evidence": [
+                {
+                  "text": "CHANGELOG: r12h1",
+                  "link": "CHANGELOG.md"
+                },
+                {
+                  "text": "doc 19 §9.1",
+                  "link": "docs/19-r12-audit.md"
+                },
+                {
+                  "text": "tools/build_r12fix.py",
+                  "link": "tools/build_r12fix.py"
+                }
+              ]
+            },
+            {
+              "id": "honest",
+              "state": "todo",
+              "note": "No 1.x-style image for the R12. The R12 images change security only (and add the greeting).",
+              "evidence": []
+            },
+            {
+              "id": "emulator",
+              "state": "partial",
+              "note": "The stock R12 code runs in the emulator, and the R12 reader and the installer's --emu mode are tested against it. The r12h1 and r12g2 images are not run there: the emulated R12 executes only the stock file, and this repo has no emulator test of either image.",
+              "evidence": [
+                {
+                  "text": "doc 19 §6",
+                  "link": "docs/19-r12-audit.md"
+                },
+                {
+                  "text": "README: safety rules",
+                  "link": "README.md#safety-rules-for-the-tools"
+                }
+              ]
+            },
+            {
+              "id": "ring",
+              "state": "done",
+              "note": "r12u1, r12h1, r12g1 and r12g2 were each installed on the test R12 and read back byte for byte, and each was proven able to take the next update through its own update code. The R12 runs r12g2.",
+              "evidence": [
+                {
+                  "text": "install record",
+                  "link": "docs/ring-install-record.md"
+                },
+                {
+                  "text": "doc 19, status",
+                  "link": "docs/19-r12-audit.md"
+                },
+                {
+                  "text": "README: how it was checked",
+                  "link": "README.md#how-it-was-done-and-how-it-was-checked"
+                }
+              ]
+            },
+            {
+              "id": "build",
+              "state": "done",
+              "note": "python build.py r12 --stock ... builds r12h1 (and r12g2 with --greeting) and compares r12h1 with the published sha256; r12g2 is compared by hand.",
+              "evidence": [
+                {
+                  "text": "build.py",
+                  "link": "build.py"
+                },
+                {
+                  "text": "README: build",
+                  "link": "README.md#4-build"
+                }
+              ]
+            }
+          ],
+          "sources": [
+            "https://github.com/Snoarlax/colmi-r12-hacking",
+            "https://github.com/luki34567780/colmi_r11cr_reverse_engineering"
+          ],
+          "others_note": ""
+        }
+      ],
+      "sources": [
+        "https://www.colmi.info/products/colmi-r12-smart-ring",
+        "https://codeberg.org/Freeyourgadget/Gadgetbridge/src/branch/master/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/devices/yawell/ring/ColmiR12Coordinator.java",
+        "https://github.com/Snoarlax/colmi-r12-hacking",
+        "https://github.com/JakobLeander/colmi-ring"
+      ]
+    },
+    {
+      "slug": "ring-2",
+      "name": "Ring 2",
+      "on_colmi_store": true,
+      "store_links": [
+        "https://www.colmi.com/products/colmi-ring-2"
+      ],
+      "existence_note": "On colmi.com since June 2026. It has no R-number; no \"R13\" was found anywhere.",
+      "bluetooth_names": [],
+      "bluetooth_note": "Not found in any public source. Note that the stock R09 (RT09CR2) also advertises \"COLMI Ring 2\"; that name alone does not identify this ring.",
+      "features": [
+        "Screen-free",
+        "Sleep, heart rate, SpO2 and cycle reminders",
+        "Designs Classic, Radiant, Ceramic",
+        "ST LIS2DW12 accelerometer (reported)"
+      ],
+      "notes": [
+        "Naming trap: open-ring calls its target \"COLMI R09 (\"COLMI Ring 2\")\", but the Ring 2 reports an RT12CR2 board, not an RT09 board (doc 18 §2.2). Do not merge the two."
+      ],
+      "boards": [
+        {
+          "hardware": "RT12CR2_V1.0",
+          "chip": "Realtek RTL8762 family",
+          "chip_confidence": "reported",
+          "chip_note": "One source, from code analysis (covdetbaba).",
+          "firmware_strings": [
+            "RT12CR2_1.00.00_260709",
+            "RT12CR2_1.00.02_260929"
+          ],
+          "others_public_mods": [
+            {
+              "who": "covdetbaba",
+              "what": "Stages up to 1.01.15 flashed over the air, 12.5 to about 100 Hz with no samples missed, plus a stock-code recovery image",
+              "strength": "shown",
+              "link": "https://github.com/covdetbaba/modal-ring-android/blob/main/docs/FIRMWARE.md"
+            }
+          ],
+          "checklist": [
+            {
+              "id": "hw",
+              "state": "done",
+              "note": "Reported in Hectrvictorious/the-landing PR #11 and covdetbaba's notes.",
+              "evidence": []
+            },
+            {
+              "id": "stock",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "mapped",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "invented",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "security",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "hardened",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "honest",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "emulator",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "ring",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "build",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            }
+          ],
+          "sources": [
+            "https://github.com/Hectrvictorious/the-landing/pull/11",
+            "https://github.com/covdetbaba/modal-ring-android/blob/main/docs/FIRMWARE.md"
+          ],
+          "this_repo": "not started",
+          "firmware_note": "",
+          "others_note": "",
+          "images": []
+        }
+      ],
+      "sources": [
+        "https://www.colmi.com/products/colmi-ring-2",
+        "https://www.colmi.com/pages/product-roadmap",
+        "https://github.com/covdetbaba/modal-ring-android/blob/main/docs/FIRMWARE.md",
+        "https://github.com/gabrielbsandim/open-ring/blob/main/docs/protocols/realsil-colmi.md"
+      ]
+    },
+    {
+      "slug": "ring-2-pro",
+      "name": "Ring 2 Pro",
+      "on_colmi_store": true,
+      "store_links": [
+        "https://www.colmi.com/products/colmi-ring-2-pro"
+      ],
+      "existence_note": "On colmi.com since September 2026. Colmi's roadmap page still calls it a future line, so that page is out of date.",
+      "bluetooth_names": [
+        "COLMI Ring 2 Pro"
+      ],
+      "bluetooth_note": "No address suffix. One report (PulseLoopAndroid PR #100).",
+      "features": [
+        "Titanium alloy",
+        "Charging case",
+        "On-demand HRV, stress and temperature (reported)",
+        "LIS3DH accelerometer and a PPG sensor (reported)",
+        "Same QRing protocol as the R02 family (reported)"
+      ],
+      "notes": [
+        "Reported by one author's firmware analysis: sleep stages are \"generated with rand()\" (PulseLoopAndroid PR #100). Not checked by this repo."
+      ],
+      "boards": [
+        {
+          "hardware": null,
+          "chip": "Realtek \"Bee\"",
+          "chip_confidence": "reported",
+          "chip_note": "One source (PulseLoopiOS). \"Bee\" is Realtek's name for the RTL876x line.",
+          "firmware_strings": [
+            "RY10HCR_* (prefix only; the full string is not published)"
+          ],
+          "others_public_mods": [],
+          "checklist": [
+            {
+              "id": "hw",
+              "state": "todo",
+              "note": "Not published. The firmware prefix RY10HCR_ is known; the full hardware string is not.",
+              "evidence": []
+            },
+            {
+              "id": "stock",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "mapped",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "invented",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "security",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "hardened",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "honest",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "emulator",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "ring",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "build",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            }
+          ],
+          "sources": [
+            "https://github.com/foureight84/PulseLoopAndroid/pull/100",
+            "https://github.com/saksham2001/PulseLoopiOS/blob/main/docs/hardware/colmi.md"
+          ],
+          "this_repo": "not started",
+          "firmware_note": "",
+          "others_note": "",
+          "images": []
+        }
+      ],
+      "sources": [
+        "https://www.colmi.com/products/colmi-ring-2-pro",
+        "https://www.colmi.com/pages/product-roadmap",
+        "https://github.com/foureight84/PulseLoopAndroid/pull/100",
+        "https://github.com/saksham2001/PulseLoopiOS/blob/main/docs/hardware/colmi.md"
+      ]
+    },
+    {
+      "slug": "aero",
+      "name": "AERO",
+      "on_colmi_store": false,
+      "store_links": [],
+      "existence_note": "Not on Colmi's store. Colmi's roadmap mentions a \"premium AERO platform\" and \"Future AERO 2 generations\", and one European retailer lists a \"COLMI AERO\". Whether it is a new board or a renamed ring is unknown.",
+      "bluetooth_names": [],
+      "bluetooth_note": "Unknown.",
+      "features": [
+        "From a retailer listing seen in search results (the page refused automated reads): black stainless steel, no screen, 5 ATM, QRing app"
+      ],
+      "notes": [],
+      "boards": [
+        {
+          "hardware": null,
+          "chip": "unknown",
+          "chip_confidence": "unknown",
+          "chip_note": "",
+          "firmware_strings": [],
+          "others_public_mods": [],
+          "checklist": [
+            {
+              "id": "hw",
+              "state": "todo",
+              "note": "Not published. No public source quotes this board's hardware string.",
+              "evidence": []
+            },
+            {
+              "id": "stock",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "mapped",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "invented",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "security",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "hardened",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "honest",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "emulator",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "ring",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            },
+            {
+              "id": "build",
+              "state": "todo",
+              "note": "",
+              "evidence": []
+            }
+          ],
+          "sources": [
+            "https://www.colmi.com/pages/product-roadmap"
+          ],
+          "this_repo": "not started",
+          "firmware_note": "",
+          "others_note": "",
+          "images": []
+        }
+      ],
+      "sources": [
+        "https://www.colmi.com/pages/product-roadmap",
+        "https://www.powerplanetonline.com/es/smartring-colmi-aero-size-7-negro"
+      ]
+    }
+  ],
+  "unassigned_hardware": [
+    {
+      "hardware": "RT12COL_V1.0",
+      "chip": "Realtek RTL8762E (per the author)",
+      "chip_confidence": "reported",
+      "what": "Reported on a \"tighter-fitting ring\"; the retail model is not stated. An RT02CR image booted on it but the accelerometer did not answer, and a later experimental build of the author's own bricked it. This repo's prior-work chapter judges it probably not an R12 (doc 18 §3). Which retail ring this is: unconfirmed.",
+      "sources": [
+        "https://github.com/lachlanmcalpine/colmi-ring",
+        "docs/18-prior-work.md"
+      ]
+    },
+    {
+      "hardware": "R02_V1.0",
+      "chip": "unknown (Realtek format per one secondary survey)",
+      "chip_confidence": "unconfirmed",
+      "what": "Colmi's vendor server has an image R02_1.00.05_211220 for this hardware string. One survey says it holds wristband strings, so probably not a ring. No ring has been seen reporting it.",
+      "sources": [
+        "https://github.com/atc1441/ATC_RF03_Ring/tree/main/OTA_firmwares",
+        "https://github.com/akashanand617/R02Ring/blob/main/docs/PUBLIC_FAMILIES_SURVEY.md"
+      ]
+    }
+  ],
+  "lookalikes": [
+    {
+      "name": "R01",
+      "why": "A vendor image R01_1.00.01_231229 for hardware R01_V1.0 exists, and R01 is in atc1441's OEM name list, but no Colmi-branded R01 was found on either Colmi store. Probably an OEM model, not Colmi.",
+      "sources": [
+        "https://github.com/atc1441/ATC_RF03_Ring/tree/main/OTA_firmwares",
+        "https://github.com/atc1441/ATC_RF03_Ring/blob/main/Known_BLE_OEM_Ring_Names.txt"
+      ]
+    },
+    {
+      "name": "R04",
+      "why": "Only an OEM Bluetooth name prefix in atc1441's list. No Colmi R04 found.",
+      "sources": [
+        "https://github.com/atc1441/ATC_RF03_Ring/blob/main/Known_BLE_OEM_Ring_Names.txt"
+      ]
+    },
+    {
+      "name": "R05",
+      "why": "A Yawell ring in Gadgetbridge (R05_XXXX, \"mostly the same hardware as the Colmi R09\"). No Colmi R05 found.",
+      "sources": [
+        "https://github.com/atc1441/ATC_RF03_Ring/blob/main/Known_BLE_OEM_Ring_Names.txt",
+        "https://codeberg.org/Freeyourgadget/Gadgetbridge/src/branch/master/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/devices/yawell/ring/YawellR05Coordinator.java"
+      ]
+    },
+    {
+      "name": "R11C (and the Yawell R11)",
+      "why": "A Bluetooth name variant of the Yawell R11 in Gadgetbridge, with a display, plus generic marketplace listings. Not a Colmi store model. Probably R12-class hardware (inference); not the Colmi R11.",
+      "sources": [
+        "https://codeberg.org/Freeyourgadget/Gadgetbridge/src/branch/master/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/devices/yawell/ring/YawellR11Coordinator.java",
+        "https://gadgetbridge.org/gadgets/rings/yawell/"
+      ]
+    },
+    {
+      "name": "R09 sold with the SmartHealth app",
+      "why": "Advertises R99 XXXX (space, not underscore), speaks a different protocol (Yucheng YCBT) and uses a JieLi chip (reported by one project). A different platform: nothing for QRing rings applies to it.",
+      "sources": [
+        "https://github.com/saksham2001/PulseLoopiOS/blob/main/docs/hardware/colmi.md"
+      ]
+    },
+    {
+      "name": "R10 sold with the SmartHealth app, and R10 \"clones\"",
+      "why": "PulseLoop lists a SmartHealth R10; one owner says both R10s they ordered were incompatible clones. Not the RY03CR_V1.0 board.",
+      "sources": [
+        "https://github.com/saksham2001/PulseLoopiOS/blob/main/docs/hardware/colmi.md",
+        "https://github.com/DavidWAbrahams/ha-colmi-ble/issues/70"
+      ]
+    },
+    {
+      "name": "Yawell R10, R11, H59, Y27",
+      "why": "Yawell makes the QRing platform and Colmi is a licensed brand. H59 is a band and Y27 a watch pad, not rings.",
+      "sources": [
+        "https://github.com/saksham2001/PulseLoopiOS/blob/main/docs/hardware/colmi.md",
+        "https://gadgetbridge.org/gadgets/rings/yawell/"
+      ]
+    },
+    {
+      "name": "TCH QRing R20",
+      "why": "R20_XXXX with firmware RT09R20_1.00.00_250318; the subject of CVE-2026-89034. A QRing ring, not a Colmi one (doc 18 §4).",
+      "sources": [
+        "docs/18-prior-work.md"
+      ]
+    },
+    {
+      "name": "Rollme R11 and R11 Ultra",
+      "why": "A different brand that reuses the R11 number.",
+      "sources": [
+        "https://www.notebookcheck.net/R11-Ultra-smart-ring-with-display-launches-for-just-50.1049855.0.html"
+      ]
+    },
+    {
+      "name": "\"COLMI Ring 1\"",
+      "why": "Only on Colmi's roadmap, as \"The first consumer-facing smart ring generation\". Probably an umbrella name for the R-series, not a separate product.",
+      "sources": [
+        "https://www.colmi.com/pages/product-roadmap"
+      ]
+    },
+    {
+      "name": "\"R02 Pro\", \"R03 Pro\", \"R06 Pro\", \"R15\"-\"R22\"",
+      "why": "Named only in a search-result summary of a manuals.plus document whose page refused to load. Brand unknown. Not verified.",
+      "sources": []
+    },
+    {
+      "name": "OEM rebrands of the same platform",
+      "why": "atc1441's list includes VK-5098, MERLIN, Hello Ring, RING1, boAtring, TR-R02, SE, EVOLVEO, GL-SR2, Blaupunkt, KSIX RING, iGET, Kogan, FITNESS, Fyri, OneRing SR01, BOK, 9FSM, STF, Newgen, SSR, SEEKEN and MXSR. Not Colmi; some may share a Colmi board, but each needs its own hardware string.",
+      "sources": [
+        "https://github.com/atc1441/ATC_RF03_Ring/blob/main/Known_BLE_OEM_Ring_Names.txt"
+      ]
+    }
+  ]
+}

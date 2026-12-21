@@ -1,0 +1,6 @@
+# R09 1.0, item T1-2 (doc 20 §2.1): automatic HR, no random fills. Base image h1; old bytes are h1's.
+# COPY of patches/drafts/r1-hr-auto-no-substitute.patch (active lines byte-identical; build_v1.py checks that).
+# hr_auto_tick 0x8345f8. Awake: < 40 (incl. no lock) was stored as rand()%10+40 -> stop, store nothing.
+0x834654  f2 f7 ba f8 -> df e7 00 bf  # bl rand -> b 0x834616 ; nop
+# Awake: > 120 with few steps was stored as rand()%10+95 -> keep the measured value.
+0x834676  f2 f7 a9 f8 -> 05 e0 00 bf  # bl rand -> b 0x834684 ; nop

@@ -1,0 +1,24 @@
+# R12 hardening (r12h1). FOR THE R12 FILE ONLY: RT11CR_1.00.08_250514.bin (sha256
+# 3223c2a3...). Port of patches/drafts/h1-destructive-remove.patch (H1a). Plan: out/r12/r6/PLAN.md 3.2 (lines 22-33).
+# All edits in place, no new code. Not on any direct boot or update path (p1_paths). Kept open on purpose: 08 00,
+# 08 01, ff 66 66 (H1b, later). Not in R6: `7a 02 01`, an identity-field cap.
+#
+# 9c (powers off on the R12): stage-1 stub -> 6E40 default 0x82b712.
+0x82b8de  20 46 -> 18 e7                        # 9c  -> b 0x82b712 default
+# 81 (MAC rewrite + reset): stage-2 stub calls reply_unsupported(0x81) instead.
+0x82c388  40 1c ff f7 60 fd -> 81 20 fe f7 80 fb  # 81  adds r0,#1; bl .. -> movs r0,#0x81; bl 0x82aa8e
+# c6 6c (factory reset): 6c takes the existing "other byte" path.
+0x82c3d6  04 d0 -> 00 bf                        # c6  beq -> nop
+# a1 01 / a1 06 / a1 07: fall through the sub compare chain to the unknown-sub path. a1 02/04/05/08 unchanged.
+0x827f9e  1e d0 -> 00 bf                        # a1 01  beq -> nop
+0x827fb2  7e d0 -> 00 bf                        # a1 06  beq -> nop
+0x827fb6  70 d0 -> 00 bf                        # a1 07  beq -> nop
+# 18 02/12/22/32 (name written to flash; also the identity-block copy route): every sub takes the plain reply path.
+0x82bd86  2c d0 -> 00 bf                        # 18 02  beq -> nop
+0x82bd8a  2a d0 -> 00 bf                        # 18 12  beq -> nop
+0x82bd8e  28 d0 -> 00 bf                        # 18 22  beq -> nop
+0x82bd92  26 d0 -> 00 bf                        # 18 32  beq -> nop
+# DE5B 5a 02 (identity write, save, reset) and 5a 04 (clear identity, save): both take the 5a handler's own
+# "other sub" path 0x82eac6. 5a 01/03 unchanged (5a 03 executes 0x82eabc: a nop and a not-taken beq, PLAN 3.3).
+0x82eabc  79 d0 -> 00 bf                        # 5a 02  beq -> nop
+0x82eac4  74 d0 -> 00 bf                        # 5a 04  beq -> nop

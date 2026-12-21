@@ -1,0 +1,19 @@
+# R09 1.0, item T1-1 (docs/20-r09-1.0-changes.md §2.1): clear the old HR at every sensor start.
+# Base image h1 (sha256 4d8cf779...); old bytes are h1's. BUILD ONLY WITH build_v1.py.
+# hr_module_start 0x835a76. Both start paths now set state 1 (0x20c028) and clear hr_bpm 0x20c026, hr_rr 0x20c02a,
+# hr_last_bpm 0x20c030 and 0x20c031 (r0 = 0 from 0x835b22 on both paths), then add the user bit as before.
+#   SpO2-switch path: 0x835abc `strb r6,[r5,#4]` -> `b 0x835b20` (the cold path's state-1 / clear block)
+#   0x835abe `movs r0,#0` -> `strh r0,[r5,#0xc]` (hr_last_bpm + 0x20c031), then 0x835ac0 `strb r0,[r5,#0xd]` (kept)
+#   cold path end 0x835b28 `b 0x835ac2` -> `b 0x835abe`
+0x835abc  2e 71 -> 30 e0   # strb r6,[r5,#4] -> b 0x835b20
+0x835abe  00 20 -> a8 81   # movs r0,#0 -> strh r0,[r5,#0xc]
+0x835b28  cb e7 -> c9 e7   # b 0x835ac2 -> b 0x835abe
+# Review fix (2026-12-18, review of revision 2, honesty F1): the clears above do not cover a WARM join (a user
+# joining a running HR module) or a lock lost inside the same run (T2-3's settle): hr_get_bpm 0x8359a6 then returned
+# hr_last_bpm, an earlier lock, to the 69 replies (ticks 51-60, 0c), the automatic HR store at tick 50 and others.
+# hr_get_bpm now returns 0 (= no value) whenever the state is not 2 (locked); with a lock it returns hr_bpm as before.
+# Callers [V]: 0x82a02c, 0x82a5fa, 0x82ae46 already require state 2; 0x82a1c0 (69 reply) and 0x82a250 / 0x82a43c
+# (0c) treat 0 as no value (status 03 / BP 0); 0x83462a stores 0 (gap) or stops; 0x830b86 (workout sum) keeps only
+# 40-220; the 4 sleep-engine sites handle 0 (doc 20 T1-1 row); 0x82b1b2 discards r0; 0x82b27a and the R2-18 sites
+# are not reached / replaced in 1.0.
+0x8359ae  00 7b -> 00 20   # ldrb r0,[r0,#0xc] (hr_last_bpm) -> movs r0,#0

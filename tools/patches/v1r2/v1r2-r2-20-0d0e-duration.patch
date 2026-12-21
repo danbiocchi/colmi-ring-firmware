@@ -1,0 +1,6 @@
+# R09 1.0 revision 2, item R2-20 (docs/20-r09-1.0-changes.md §2.0 / §2.1; site table
+# tools/ref/rev2-sites.md §1). Base image h1 (sha256 4d8cf779...); old bytes are h1's.
+# BUILD ONLY WITH build_v1.py.
+# 69 0d / 0e start: duration = (byte 3 & 0x7f) * 256 + byte 2 (bit 15 masked), < 10 -> 10, so a session
+# always ends (at most 32,767 s; the tick is a u16, critique M3). Stored at 0x82b422 on both paths.
+0x82b414  e0 78 a1 78 00 02 08 43 70 81 -> e0 78 40 06 40 0c a1 78 08 43   # ldrb r0,[r4,#3]; lsls r0,r0,#25; lsrs r0,r0,#17; ldrb r1,[r4,#2]; orrs r0,r1

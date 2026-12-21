@@ -1,0 +1,7 @@
+# DRAFT, untested on hardware. Roadmap R1: stress_auto_tick 0x834aca (value byte 0x20c0ec, counter 0x20c0ee).
+# Was: after tick 50, 0 or a value outside 20..65 -> rand%20+30. Now: 1..100 is stored as measured; 0 or >100
+# stops the measurement without storing (b 0x834af0 = timer stop 0x829e30, close user 0x200, value = 0).
+0x834b08  14 28 -> 01 28            # cmp r0,#20  -> cmp r0,#1   (blo never taken for a non-zero value)
+0x834b0c  41 28 -> 64 28            # cmp r0,#65  -> cmp r0,#100 (bls -> store path 0x834b1e)
+0x834b10  f1 f7 5c fe -> ee e7 00 bf  # bl rand -> b 0x834af0 (stop, nothing stored) ; nop
+0x834b26  f1 f7 51 fe -> e3 e7 00 bf  # bl rand -> b 0x834af0 (no value at tick 51: stop) ; nop

@@ -1,0 +1,17 @@
+# R12 hardening (r12h1). FOR THE R12 FILE ONLY: RT11CR_1.00.08_250514.bin (sha256
+# 3223c2a3...). Port of patches/drafts/r4-debug-gate.patch. Plan: out/r12/r6/PLAN.md 3.2 (lines 4-11), r12-lines.csv.
+# 6E40 debug / leak opcodes go to the stage-1 default 0x82b712 (`ldrb r0,[r4]; bl 0x82aa8e; pop`: it reloads the
+# opcode itself, so the redirect needs no register state). Not on any direct boot or update path (p1_paths).
+# The c0 line (0x82b906) is kept here as in the R09 draft but is NOT applied in r12h1: build_r12fix.py drops it, c0 goes
+# through the guard (r12-security-gate.patch) instead.
+0x82b8fe  20 46 -> 08 e7            # bf  memory write   -> b 0x82b712 default
+0x82b906  20 46 -> 04 e7            # c0  memory read    -> b 0x82b712 default (NOT applied in r12h1)
+0x82b95c  20 46 -> d9 e6            # cd  memory read    -> default
+0x82b964  20 46 -> d5 e6            # ce  I2C/GPIO test  -> default
+0x82b7d8  20 46 -> 9b e7            # 0c  junk leak      -> default
+0x82b7e0  08 f0 7f fe -> 97 e7 00 bf  # 0d  stack leak (bl 0x8344e2) -> b 0x82b712; nop
+0x82b724  a0 78 -> f5 e7            # fe  fake sleep     -> default
+# c7 (sensor register access): skip the handler call (bl 0x8328da, its only caller)
+0x82c40c  06 f0 65 fa -> 00 bf 00 bf
+# 18 01 (stack overflow in the 18 handler): sub 01 takes the plain reply path
+0x82bd82  08 d0 -> 00 bf

@@ -1,0 +1,4 @@
+# R09 1.0, item T2-3 (doc 20 §2.2): automatic HR read from 30 s instead of the first lock.
+# Base image h1; old bytes are h1's. hr_auto_tick 0x8345f8: ticks 4-29 check wear only; first read at tick 30 if the
+# HR state is 2, else at tick 50 as before. Also lengthens the sleep engine's own HR runs (same tick).
+0x83460a  0e 28 -> 1d 28   # cmp r0,#0xe -> cmp r0,#0x1d

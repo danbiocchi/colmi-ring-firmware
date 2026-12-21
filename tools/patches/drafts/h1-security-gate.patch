@@ -1,0 +1,91 @@
+# DRAFT, untested on hardware. Hardening image "h1" (doc 16, doc 09 6.4): remove a list of known debug commands of the
+# 6E40 and DE5B services (memory read/write anywhere, raw flash, TP transfer, 5b, destructive commands), narrow c0 to
+# an allow-list, and bound the DE5B receive path and OTA 03 writes, while keeping the tools here (ringread phase A,
+# the post-update c0 reads, ringread phase E, fwupdate). It does NOT close read or write access to the ring: anyone
+# in radio range can still install any image over the unsigned OTA, which can read and write everything.
+# Advice for the user stays: keep the phone connected to the ring (one LE link at a time: OEM config 0x198 = 1,
+# out/img_stack_notes.md, doc 07 3.2; so others cannot connect while it is; not tested on hardware), and keep the
+# vendor image at hand for a restore.
+# Designs: out/h1_c0_design.md (c0 allow-list, 5b gate), out/h1_de5b_design.md (DE5B gates), out/h1_guard_design.md
+# (H1a); the update-path bound: h1_rx_bound.s + h1-de5b-rx-bound.patch.
+# WHAT h1 DOES NOT CLOSE: firmware updates are still unsigned, so anyone in radio range can install any image (doc 16
+# section 5 item 2); 08 00 / 08 01 / ff 66 66 still work without a key (H1b not in h1). h1 is not "access control".
+#
+# HOW h1 IS BUILT. This file has NO active patch line: it holds the c0 hook as a "#hook" directive and the manifest.
+# Every other h1 change lives in its own draft, and test_patches.py forbids two patch files touching the same byte, so
+# they are applied from those drafts and NOT repeated here. build_h1.py composes the image and checks that the "#="
+# manifest below is exactly what it applies:
+#     r4-debug-gate.patch WITHOUT its 0x82bbde (c0) line + r4-de5b-raw-flash-gate.patch + r4-de5b-tp-gate.patch
+#   + r4-de5b-5b-gate.patch + h1-destructive-remove.patch + h1-de5b-rx-bound.patch + this file (the c0 hook)
+#   + appended code: h1_rx_bound.s at 0x847e0c (FIRST blob), then h1_c0_guard.s at 0x847e78 (second blob)
+#     (.venv\Scripts\python.exe -I build_h1.py STOCK/RT09CR2_3.00.03_260929.bin)
+# Ladder: h1-de5b-rx-bound.patch changes the update path, so it gets its own image step BEFORE h1:
+#     build_h1.py --variant u1  (vendor + h1-de5b-rx-bound.patch + h1_rx_bound.s only), install, restore from it.
+# BUILD ONLY WITH build_h1.py. The three hooks that call appended code (0x82bbe0 here, 0x82e2de and 0x82e51e in
+# h1-de5b-rx-bound.patch) are "#hook" directives, which fwbuild.py, test_patches.py, pathcheck.py and patchview.py read
+# as comments. build_h1.py turns each into a BL to the named symbol of the blob it assembled and appended, and refuses
+# a "#hook" whose blob is not in the build. So `fwbuild.py build $F --patch` on any h1 draft can never produce a hook
+# into erased flash: this file alone builds the vendor image unchanged (test_branchcheck.py), and no draft line
+# branches past the image end (test_patches.py, branchcheck.py). Never turn a "#hook" line into an active line.
+# The "#requires-append" lines name the blobs, in order, that the "#hook" targets need.
+#requires-append h1_rx_bound.s at 0x847e0c
+#requires-append h1_c0_guard.s at 0x847e78
+#
+# The c0 hook: c0 now goes through the allow-list guard ("c0-lite+E": app slot 0x826000-0x849fff, OTA temp bank
+# 0x84e000-0x871fff, and the phase-E RAM windows 0x208550-0x20855f, 0x20c118-0x20c12b, 0x20c39c-0x20c3f7,
+# 0x20c528-0x20c583, 0x20dc5c-0x20df1f); everything else (ROM, other RAM, factory/OEM 0x800000-0x825fff, FTL
+# 0x84a000-0x84dfff, history, alias 0x1800000+, peripherals) gets {c0, ee}. Allowed reads are byte-identical to the
+# vendor handler.
+#hook 0x82bbe0  fe f7 a2 fe -> bl c0_guard         # c0 case stub: bl 0x82a928 (c0 handler) -> bl c0_guard (0x847e78)
+#
+# ---- manifest of the full h1 in-image change set (comments; build_h1.py compares them with the applied lines) ----
+# from r4-debug-gate.patch (stage-1 debug/leak opcodes -> default case 0x82b9f0, reply {op|80, ee}):
+#= 0x82bbd6  20 46 -> 0b e7              # bf  memory write anywhere  -> default
+#= 0x82bc36  20 46 -> db e6              # cd  memory read anywhere   -> default
+#= 0x82bc3e  20 46 -> d7 e6              # ce  I2C/GPIO test          -> default
+#= 0x82baca  20 46 -> 91 e7              # 0c  register/stack junk    -> default
+#= 0x82badc  08 f0 a1 ff -> 88 e7 00 bf  # 0d  uninitialised stack    -> default
+#= 0x82b9fc  a0 78 -> f8 e7              # fe  fake sleep             -> default
+#= 0x82c6b4  06 f0 c6 fb -> 00 bf 00 bf  # c7  sensor register access: handler call skipped, frame dropped
+#= 0x82c02c  0c d0 -> 00 bf              # 18 01 stack overflow: sub 01 takes the plain "18 01" reply path
+# NOT applied (dropped from r4-debug-gate.patch; c0 stays available through the guard instead):
+#- 0x82bbde  20 46 -> 07 e7              # c0  memory read -> default (would make the hook dead code)
+# the c0 hook ("#hook" above; build_h1.py generates these bytes from the assembled guard):
+#= 0x82bbe0  fe f7 a2 fe -> 1c f0 4a f9  # c0  bl 0x82a928 -> bl c0_guard 0x847e78
+# from r4-de5b-raw-flash-gate.patch (DE5B raw flash -> dispatcher default exit 0x82f1b4, reply bc <cmd> 01 00 bf 40 00):
+#= 0x82f1a6  0b e1 -> 05 e0              # DE5B 60 erase sectors (end unchecked)        -> default
+#= 0x82f26c  ab e0 -> a2 e7              # DE5B 61 write flash (len unchecked: RAM copy) -> default
+#= 0x82f2a4  92 e0 -> 86 e7              # DE5B 62 read flash (32-bit wrap: whole flash) -> default
+#= 0x82f2a6  94 e0 -> 85 e7              # DE5B 63 layout table                          -> default
+# from r4-de5b-tp-gate.patch (touch-panel transfer, no touch panel on this ring; the DE5B design recommends it):
+#= 0x82f206  f0 e0 -> d5 e7              # DE5B 30 TP query (reply unchanged: status 0)  -> default
+#= 0x82f248  c6 e0 -> b4 e7              # DE5B 31 TP start (unclamped name copy)        -> default
+#= 0x82f24a  c8 e0 -> b3 e7              # DE5B 32 TP data (only path into LZO decoder)  -> default
+#= 0x82f24c  ca e0 -> b2 e7              # DE5B 33 TP finish                             -> default
+#= 0x82f17c  38 e1 -> 1a e0              # DE5B 34 TP size                               -> default
+# from r4-de5b-5b-gate.patch (out/h1_c0_design.md 6.3; h1_de5b_design.md 7):
+#= 0x82f19c  70 d0 -> 0a d0              # DE5B 5b stale-stack reply + stack overflow    -> default
+# from h1-destructive-remove.patch (H1a: destructive / identity-changing commands, design says low risk, no new code):
+#= 0x82bbb6  20 46 -> 1b e7              # 9c  power off (9c 9c also wipes history)     -> default {9c, ee}
+#= 0x82c636  40 1c ff f7 62 fd -> 81 20 fe f7 53 fa  # 81 MAC rewrite + reset -> reply_unsupported(0x81) {81, ee}
+#= 0x82c67e  04 d0 -> 00 bf              # c6 6c deep factory reset -> other-byte path, reply c6 00
+#= 0x828128  1d d0 -> 00 bf              # a1 01 full wipe + calibration -> unknown sub, reply a1 ff
+#= 0x82813c  6d d0 -> 00 bf              # a1 06 calibration session     -> unknown sub, reply a1 ff
+#= 0x828140  6c d0 -> 00 bf              # a1 07 temperature offset      -> unknown sub, reply a1 ff
+#= 0x82c030  30 d0 -> 00 bf              # 18 02 name saved to flash -> plain reply, not saved
+#= 0x82c034  2e d0 -> 00 bf              # 18 12 name saved to flash -> plain reply, not saved
+#= 0x82c038  2c d0 -> 00 bf              # 18 22 name saved to flash -> plain reply, not saved
+#= 0x82c03c  2a d0 -> 00 bf              # 18 32 name saved to flash -> plain reply, not saved
+#= 0x82edfc  79 d0 -> 00 bf              # DE5B 5a 02 identity/MAC write + reset -> other-sub reply [02][01][00]
+#= 0x82ee04  74 d0 -> 00 bf              # DE5B 5a 04 clear identity           -> other-sub reply [04][01][00]
+# from h1-de5b-rx-bound.patch (UPDATE PATH; own image step u1 first; code h1_rx_bound.s at 0x847e0c; the two BLs are
+# its "#hook" directives, generated by build_h1.py):
+#= 0x82e2de  11 f4 b3 f2 -> 19 f0 95 fd  # de5b_rx_fragment state 1: bl memcpy -> bl rx_append 0x847e0c
+#= 0x82e2ba  70 bd -> 1b e0              # declared len > 0x504: reset the receive state (b 0x82e2f4)
+#= 0x82e276  20 d3 -> 2c d3              # state 0, n < 6: same pop at 0x82e2d2
+#= 0x82e27c  1d d1 -> 29 d1              # state 0, not bc: same pop at 0x82e2d2
+#= 0x82e51e  78 4e 6e 49 -> 19 f0 8a fc  # OTA 03: bl ota03_check 0x847e36 (written + bytes <= 0x24000)
+#
+# NOT in h1 (left for later images; see the designs): the H1b key guard for 08 00 / 08 01 / ff 66 66 (new code on
+# every 6E40 write, per-user key), OTA authentication (design only: out/h2_ota_auth_design.md), and the wrong command
+# byte of the "declared > 0x504" status reply (bc 02 .. instead of bc <cmd> ..; cosmetic, kept as the vendor sends it).

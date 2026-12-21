@@ -1,0 +1,10 @@
+# R09 1.0 REVISION 2, item T1-10 (doc 20 §2.1 "T1-10 `69` stub, revision 2"): no allow-list and no refusal (part (a)
+# of revision 1 is withdrawn), keep-alive (b), SpO2 clear (c), 0c close (d), type-06 budget reset (e).
+# Code: v1_cmd69_gate.s (revision-2 listing, rev2-sites §6), appended after h1's blobs.
+# NO ACTIVE LINE. BUILD ONLY WITH build_v1.py: it assembles the stub, appends it, and generates the BL below from the
+# assembled symbol. fwbuild.py, test_patches.py, pathcheck.py and patchview.py read "#hook" as a comment, so this
+# file alone can never build a BL into erased flash.
+#requires-append v1_cmd69_gate.s at 0x847f20
+# Stage-1 dispatcher 0x82b8a4, 69 case 0x82ba86: `mov r0, r4; bl 0x82b2a8; b 0x82b9b2`. The BL (the only call of
+# cmd_69_measure_start) goes to the stub instead; the stub calls 0x82b2a8 with r0-r3 exactly as they were.
+#hook 0x82ba88  ff f7 0e fc -> bl v1_cmd69_gate   # bl 0x82b2a8 (cmd_69_measure_start) -> bl v1_cmd69_gate

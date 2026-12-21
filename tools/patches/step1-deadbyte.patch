@@ -1,0 +1,6 @@
+# Step 1 of the test ladder: a one-byte change in code that never runs.
+# One byte inside lzo_adler32 (0x82fa50, minilzo 2.09), which has no caller in this build
+# (doc 12 section 6; gap3_refs.py: 0 references to 0x82fa50/0x82fa51; block 0x82fa00-0x82fb6d is dead).
+# 0x82fa60 "movs r0,#1" -> "movs r0,#2": still a valid 2-byte instruction, no control-flow change, so the
+# code would behave sanely even if it ever ran. Header, ctrl_flag 0x0981, image id and length unchanged.
+0x82fa60  01 20 -> 02 20

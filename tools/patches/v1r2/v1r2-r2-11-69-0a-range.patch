@@ -1,0 +1,5 @@
+# R09 1.0 revision 2, item R2-11 (docs/20-r09-1.0-changes.md §2.0 / §2.1; site table
+# tools/ref/rev2-sites.md §1). Base image h1 (sha256 4d8cf779...); old bytes are h1's.
+# BUILD ONLY WITH build_v1.py.
+# measure69_result_tick: 69 0a sends any non-zero HRV byte (no rand fill outside 30..50).
+0x82a22e  59 d3 -> 59 e0   # blo -> b 0x82a2e4

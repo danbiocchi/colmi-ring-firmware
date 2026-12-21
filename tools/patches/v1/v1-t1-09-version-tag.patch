@@ -1,0 +1,9 @@
+# R09 1.0, item T1-9 (doc 20 §2.1, §5; version tag RL1.00): the 6-character date "260929" in the three version
+# slots becomes "RL1.00". Same length (6 chars + 2 NUL kept), no pointer change. Data only. Base image h1.
+# The full copies at file 0x10 (wrapper) and flash 0x8273d0 stay "RT09CR2_3.00.03_260929", as in ladder step 2.
+# Readers (one ADR each): slot 1 by 0x827d3a in the 93 reply function near 0x827cf6 (NOT 0x827e46, doc 20 §9);
+# slot 2 by 0x82d830 (DIS Firmware Revision, near 0x82d7d2; read at GATT set-up = boot path, pathcheck KNOWN entry);
+# slot 3 by 0x82efac (DE5B 5a identity, near 0x82edd0).
+0x827f58  32 36 30 39 32 39 -> 52 4c 31 2e 30 30   # slot 1 (93 reply):           "260929" -> "RL1.00"
+0x82d988  32 36 30 39 32 39 -> 52 4c 31 2e 30 30   # slot 2 (DIS FW revision):    "260929" -> "RL1.00"
+0x82f3a0  32 36 30 39 32 39 -> 52 4c 31 2e 30 30   # slot 3 (DE5B 5a identity):   "260929" -> "RL1.00"

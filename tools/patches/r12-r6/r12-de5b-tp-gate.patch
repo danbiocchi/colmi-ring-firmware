@@ -1,0 +1,9 @@
+# R12 hardening (r12h1). FOR THE R12 FILE ONLY: RT11CR_1.00.08_250514.bin (sha256
+# 3223c2a3...). Port of patches/drafts/r4-de5b-tp-gate.patch. Plan: out/r12/r6/PLAN.md 3.2 (lines 16-20), 3.3.
+# Set B: 30-33 on their trampolines; 34 is the `b` after its `bne` (the same in both sets).
+# The neighbours of the 30 trampoline are command 00's (0x82eea4) and 05's (0x82eea8): the address below is 0x82eea6.
+0x82eea6  6e e0 -> d8 e7            # 30 TP query    trampoline -> b 0x82ee5a default (way in: beq 0x82edc8)
+0x82ef0a  33 e0 -> a6 e7            # 31 TP start    trampoline -> b 0x82ee5a default (way in: beq 0x82ee1c)
+0x82ef0c  35 e0 -> a5 e7            # 32 TP data     trampoline -> b 0x82ee5a default (way in: beq 0x82ee20)
+0x82ef0e  37 e0 -> a4 e7            # 33 TP finish   trampoline -> b 0x82ee5a default (way in: beq 0x82ee24)
+0x82ee2a  af e0 -> 16 e0            # 34 TP size     b after bne 0x82ee28 -> b 0x82ee5a default

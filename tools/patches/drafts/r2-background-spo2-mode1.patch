@@ -1,0 +1,4 @@
+# DRAFT, untested. Roadmap R2: background SpO2 uses the SpO2 library's manual mode (1) instead of mode 2,
+# whose output table always yields 96-99 (doc 05 5.3). spo2_run_algorithm 0x835b9a chooses
+# mode = hr_manual_flag(0x20c11a) ? 1 : 2; force 1. Combine with r1 so failures are not filled in.
+0x835bca  02 22 -> 01 22            # movs r2,#2 -> movs r2,#1

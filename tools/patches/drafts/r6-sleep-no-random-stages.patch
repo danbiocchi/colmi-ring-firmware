@@ -1,0 +1,5 @@
+# DRAFT, untested. Roadmap R3: no invented light/deep/REM split. sleep_stage_generate_random 0x844acc is
+# replaced by: stage_gen(0x20ce6c, u8) = 255 minutes; return stage 2. Every asleep segment is then type 2
+# ("asleep"; the app must show it as "asleep", not "light"); awake periods and gaps stay as measured.
+# The literal at 0x844be8 (=0x20ce08) is the one the original first instruction already used.
+0x844acc  f8 b5 46 4e f1 7c 34 46 64 34 00 29 -> 46 49 ff 20 64 31 08 70 02 20 70 47

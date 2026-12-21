@@ -1,0 +1,19 @@
+# R09 1.0 revision 2, item R2-18 (docs/20-r09-1.0-changes.md §2.0 / §2.1; site table
+# tools/ref/rev2-sites.md §1). Base image h1 (sha256 4d8cf779...); old bytes are h1's.
+# BUILD ONLY WITH build_v1.py.
+# measure69_type6_tick 0x82a51c (69 06, old live HR stream): +-1 noise removed, not-worn frames carry 0,
+# worn-without-lock frames are sent as 69 06 00 00 and counted, and every frame goes through the S+5 budget:
+# 60 frames -> close 1, stop, 69 06 02. The stub sets S+5 = 0 for every 69 06 frame. 0x82b444: 69 06 with an
+# unknown sub (not 1..4) stops the timer like sub 2 and closes nothing (critique M6).
+0x82a56a  0b f0 1c fa -> 00 20 00 bf   # bl hr_get_bpm -> movs r0,#0; nop (not-worn end: value 0)
+0x82a570  fc f7 2c f9 -> 01 21 02 e0   # bl rand -> movs r1,#1; b 0x82a57a (no +-1 noise)
+0x82a600  fc f7 e4 f8 -> 01 21 02 e0   # bl rand -> movs r1,#1; b 0x82a60a (value = bpm)
+0x82a632  0b f0 b8 f9 -> 00 20 00 bf   # bl hr_get_bpm -> movs r0,#0; nop (not worn: value 0)
+0x82a638  fc f7 c8 f8 -> 01 21 02 e0   # bl rand -> movs r1,#1; b 0x82a642
+0x82a6dc  0b f0 63 f9 -> 00 20 00 bf   # bl hr_get_bpm -> movs r0,#0; nop (sub 3 not worn: value 0)
+0x82a6e2  fc f7 73 f8 -> 01 21 02 e0   # bl rand -> movs r1,#1; b 0x82a6ec
+0x82a5b8  65 71 -> 00 bf   # strb r5,[r4,#5] -> nop (tick 20 no longer resets the budget)
+0x82a5cc  60 71 -> 00 bf   # strb r0,[r4,#5] -> nop (worn no longer re-arms the budget at 56)
+0x82a5f6  e5 61 a7 e5 -> 00 20 0b e0   # str r5,[r4,#0x1c]; b 0x82a148 -> movs r0,#0; b 0x82a612 (no lock: send 69 06 00 00 and count)
+0x82a62e  3b e0 -> 20 e0   # b 0x82a6a8 -> b 0x82a672 (value frame through the S+5 counter)
+0x82b444  27 d1 -> 12 d1   # bne 0x82b496 -> bne 0x82b46c (unknown sub: stop the timer as sub 2)

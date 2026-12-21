@@ -1,0 +1,69 @@
+name: New ring
+description: Add a Colmi ring board to the list. You only read your ring; nothing is installed.
+title: "[ring] MODEL HARDWARE-STRING"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping. This is the first step toward firmware for your ring.
+        How to read the two strings without writing anything: [How to help](https://github.com/danbiocchi/colmi-ring-firmware/blob/main/rings/README.md#how-to-help).
+        Do not post your ring's Bluetooth address. Do not attach a firmware file or a dump.
+  - type: input
+    id: model
+    attributes:
+      label: Retail model
+      description: As sold, for example R02, R10 or Ring 2.
+    validations:
+      required: true
+  - type: input
+    id: store
+    attributes:
+      label: Where you bought it
+      description: Colmi's own store or another shop.
+  - type: input
+    id: name
+    attributes:
+      label: Bluetooth name
+      description: If it ends in four hex characters (as in R09_1A2B), write XXXX instead (R09_XXXX). They come from your ring's address.
+  - type: input
+    id: hardware
+    attributes:
+      label: Hardware string
+      description: Device Information, Hardware Revision String (0x2A27), exactly as read.
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Firmware string
+      description: Device Information, Firmware Revision String (0x2A26), exactly as read.
+    validations:
+      required: true
+  - type: dropdown
+    id: app
+    attributes:
+      label: Phone app the ring came with
+      options:
+        - QRing
+        - Da Rings
+        - SmartHealth
+        - Other (say which below)
+  - type: textarea
+    id: update_file
+    attributes:
+      label: Vendor update file (optional)
+      description: If you have the vendor's update file for this ring, give its file name and sha256. Not the file.
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
+      description: Board photos, chip markings, links to others' work on this ring.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: I did not post my ring's Bluetooth address.
+          required: true
+        - label: I only read from the ring. I did not write to it or install anything.
+          required: true

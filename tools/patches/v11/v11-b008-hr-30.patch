@@ -1,0 +1,19 @@
+# R09 1.1, backlog B-008: keep HR 30-39 bpm (doc 20 §2.3 "HR below 40 bpm"; map-accuracy §14). Goal: capture all
+# real data. Class D (automatic HR store) and C (the 0x15 history read). Base: the 1.0 full image (sha256
+# 12e265b2...); old bytes are 1.0's. Tests: test_v11_sleep.py R1-R3 (emulator).
+#
+# The store path of an automatic HR value has three bounds at 40:
+#   hr_hist_write 0x834558 (only caller 0x83468e): keeps 40..220 (`subs r1,#0x28; cmp r1,#0xb4; bhi skip`)
+#   hr_hist_read  0x834596 (only caller 0x82c2cc, the 0x15 history reply): zeroes bytes outside 40..220
+#                 (`subs r5,#0x28; cmp r5,#0xb5; blo keep`)
+#   hr_auto_tick  0x834650: awake and value < 40 -> stop, store nothing (T1-2 made this a stop instead of rand)
+# All three move to 30: the writer and reader keep 30..220, and an awake value of 30-39 reaches the writer. Asleep
+# values below 70 already went straight to the writer (0x83463c-0x83463e), so asleep 30-39 now stays too. 0 (no
+# lock) is still dropped everywhere (0 - 30 wraps high in both unsigned compares; the awake gate is signed: 0 < 30).
+# Left at 40 on purpose (not the HR history store): the 69 result tick (0x82a1c8, live reply, 40..220), the workout
+# sum (0x830b86, 40..220) and the sleep engine's own HR baseline (0x84475c, 41..81, a sleep decision input).
+0x83455c  28 39 -> 1e 39   # writer: subs r1,#0x28 -> subs r1,#0x1e
+0x83455e  b4 29 -> be 29   # writer: cmp r1,#0xb4 (180) -> cmp r1,#0xbe (190): keeps 30..220
+0x8345da  28 3d -> 1e 3d   # reader: subs r5,#0x28 -> subs r5,#0x1e
+0x8345dc  b5 2d -> bf 2d   # reader: cmp r5,#0xb5 (181) -> cmp r5,#0xbf (191): keeps 30..220
+0x834650  28 2c -> 1e 2c   # auto tick, awake: cmp r4,#0x28 -> cmp r4,#0x1e (bge store path): 30..39 now stored

@@ -1,0 +1,6 @@
+# R09 1.0, item T2-2 (doc 20 §2.2): no random sleep stages. Base image h1; old bytes are h1's.
+# COPY of patches/drafts/r6-sleep-no-random-stages.patch (byte-identical; build_v1.py checks that).
+# sleep_stage_generate_random 0x844acc becomes: [0x20ce6c] (byte) = 255 minutes; return stage 2.
+# Open check (map-honesty H5), done 2026-12-18 by out/v1/scratch/t22_fielduse.py: no code outside the generator
+# (0x844acc-0x844be7) reads its counters 0x20ce74-0x20ce87 by name; see out/v1/build-notes.md.
+0x844acc  f8 b5 46 4e f1 7c 34 46 64 34 00 29 -> 46 49 ff 20 64 31 08 70 02 20 70 47

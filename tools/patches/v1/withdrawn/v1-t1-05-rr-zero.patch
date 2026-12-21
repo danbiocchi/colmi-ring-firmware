@@ -1,0 +1,5 @@
+# WITHDRAWN in doc 20 revision 2 (the design changed to: nothing switched off, no refusals).
+# Kept for the record only. build_v1.py never reads this folder and checks that no withdrawn line is applied.
+# R09 1.0, item T1-5 (doc 20 §2.1): RR bytes 6-7 of every 69 frame are 0 (the library's RR is invented).
+# Base image h1; old bytes are h1's. hr_get_rr 0x8359b6: 4 callers, all in measure69_result_tick 0x82a0d6.
+0x8359b8  c0 88 -> 00 20   # ldrh r0,[r0,#6] -> movs r0,#0 (then the existing bx lr)

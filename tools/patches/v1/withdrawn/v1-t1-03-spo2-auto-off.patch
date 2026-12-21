@@ -1,0 +1,6 @@
+# WITHDRAWN in doc 20 revision 2 (the design changed to: nothing switched off, no refusals).
+# Kept for the record only. build_v1.py never reads this folder and checks that no withdrawn line is applied.
+# R09 1.0, item T1-3 (doc 20 §2.1): automatic SpO2 off. Base image h1; old bytes are h1's.
+# (Doc 20 puts T1-3 and T1-4 in one file v1-auto-off.patch; split here, one file per item.)
+# spo2_auto_start 0x8343dc returns at once. One BL caller, the minute scheduler 0x827230 (minute 32).
+0x8343dc  10 b5 -> 70 47   # push {r4,lr} -> bx lr

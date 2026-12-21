@@ -1,0 +1,15 @@
+# R09 1.1, SpO2 fix (day-1 check 2026-12-19: 1.0 stored no SpO2 at all). Base image 1.0 full (sha256 12e265b2...);
+# old bytes are 1.0's. Class D (SpO2 library 0x83aca0, called only from the wrapper 0x835b9a in hr_process).
+# Cause (out/v11/spo2-fix.md): the library's curve at 0x83af8e is SpO2 = 150 + 59.6*R + 14*R^2 (R = its ratio of
+# ratios, Q9), but the ratio step 0x83cbe8 only ever gives R > 0 (it refuses DC <= 0 or AC <= 0), so every computed
+# value is >= 150 %. The curve's own band checks (0x83afe4 "92-93", 0x83b016 "below 92", the old C15 "93-95") and the
+# ratio step's stricter gate above R = 1.342 (0x55e35) only make sense for SpO2 = 150 - 59.6*R + 14*R^2. The vendor hid
+# this with its >= 99 pick (C10, removed by 1.0 R2-3), so on 1.0 every output is > 100, the wrapper drops it and the
+# 14-update count never starts: no value, every hour.
+# Fix: the curve uses -R (one `adds` becomes `subs`): r1 = 7160*R^2/512 - 30525*R. Past the curve's turning point
+# (R ~ 2.13, 86.6 %) the curve rises again, so a ratio R >= 2.0 (r0 >= 1024, curve <= 86.7 %) gives "no value this
+# second" through the library's own path 0x83aef0 (returns -1, no smoother update, no count), as when history < 10 s.
+# The old C15 band arithmetic (0x83af9c-0x83afa1, dead since R2-3's 0x83afa2 `b 0x83afde`) is dropped to make room.
+# 0x83afa2 (`b 0x83afde`) is unchanged. Refs checked: only 0x83aeee (bge 0x83af8e) enters this range; the pool words
+# 0x83b104 (0x773d) and 0x83b108 (0x1bf8) are read from their new sites; 0x83b110 (0xe40789) is no longer read.
+0x83af8e  5d 49 41 43 40 43 40 0a 5c 4a 42 43 51 18 5c 48 08 18 c0 0c -> 81 0a ae d1 5c 49 41 43 40 43 40 0a 5b 4a 42 43 51 1a 1d e0   # lsrs r1,r0,#10; bne 0x83aef0 (R >= 2.0: no value); ldr r1,=0x773d; muls r1,r0,r1; muls r0,r0,r0; lsrs r0,r0,#9; ldr r2,=0x1bf8; muls r2,r0,r2; subs r1,r2,r1 (was adds); b 0x83afde

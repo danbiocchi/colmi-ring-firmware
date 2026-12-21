@@ -1,0 +1,8 @@
+# DRAFT, untested on hardware. Roadmap R1: hrv_auto_tick 0x834c54 (value byte 0x20c103, counter 0x20c101).
+# Was: after tick 50 a value outside 30..50 -> rand%20+30; no value by tick 60 -> rand%20+30. Real RMSSD is
+# often 10-150 ms, so the vendor window threw real readings away. Now: 1..200 stored as measured; >200 or no
+# value stops without storing (b 0x834c76 = timer stop 0x829e30, close user 0x100, flag = 0).
+0x834c90  1e 2a -> 01 2a            # cmp r2,#30  -> cmp r2,#1
+0x834c94  32 2a -> c8 2a            # cmp r2,#50  -> cmp r2,#200 (bls -> store path 0x834ca6)
+0x834c98  f1 f7 98 fd -> ed e7 00 bf  # bl rand -> b 0x834c76 (stop, nothing stored) ; nop
+0x834cb2  f1 f7 8b fd -> e0 e7 00 bf  # bl rand -> b 0x834c76 (no value at tick 60: stop) ; nop

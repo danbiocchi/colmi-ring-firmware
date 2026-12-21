@@ -1,0 +1,67 @@
+# Changelog
+
+**In plain words:** this is every firmware version in this repo, newest first. The R09 line is h1 (security
+hardening), then 1.0 (no more invented health values), then 1.1 (fixes for SpO2, HRV, stress, sleep and heart rate).
+The R12 line is r12h1 (the same hardening, ported to the R12), then r12g2 (adds a greeting on a long press).
+
+Every firmware image here is built from the stock vendor file by a builder in tools/. The same inputs always give the
+same bytes. Each sha256 is of the image file.
+
+## r12g2 (COLMI R12)
+
+r12h1 plus a greeting on a long press of the tap pad (held about 2 s).
+- A text scrolls across the 5-cell screen in 21 steps of 380 ms.
+- Short taps behave as stock. A tap during the scroll ends it.
+- The greeting is not shown on the call page, during a live measurement or while charging.
+- The text is a build option: `--greeting`, 1-16 characters that a 7-segment cell can show, default `HELLO`.
+
+sha256 `645edac2…` with the default text. Source: tools/r12_greet2.s. Builder: tools/build_r12greet2.py.
+
+## r12h1 (COLMI R12)
+
+Stock RT11CR_1.00.08_250514 plus the R09 h1 hardening, ported line by line:
+- a receive bound on the update path;
+- debug, raw-flash, touch-panel and `5b` commands gated;
+- destructive commands refused;
+- `c0` reads limited to the app slot 0x826000-0x84a000.
+
+No identity-field cap yet (docs/19-r12-audit.md §9.2). sha256 `a9d505d7…`. Builder: tools/build_r12fix.py.
+
+## 1.1 (R09, firmware string RT09CR2_3.00.03_RL1.10)
+
+1.0 plus:
+- SpO2: the sign of the library's calibration curve is fixed, so SpO2 comes from the signal. A ratio past the curve's
+  turning point gives no value (docs/r09-1.1-spo2-fix.md).
+- HRV and stress: the automatic runs wait long enough for the library's first value.
+- Sleep: the segment count of the sleep record is bounded (the stock code could write past the record).
+- HR: a failed sensor chip-ID probe clears the old heart rate. 30-39 bpm is kept instead of dropped
+  (docs/r09-1.1-sleep-hr-fixes.md).
+- Optional per-ring name (`build_named.py --name`).
+
+sha256 `8d17482d…`. Builder: tools/build_v11.py.
+
+## 1.0 (R09, firmware string RT09CR2_3.00.03_RL1.00)
+
+h1 plus the data-honesty changes:
+- every invented value (random fills for HR, SpO2, HRV, stress, skin temperature) is "no value";
+- no random sleep stages;
+- vendor SpO2 picks removed;
+- random noise removed from BP and blood sugar;
+- HR read from 30 s after the sensor starts;
+- the `69` measurement command keeps every session closing what it opened.
+
+Nothing is refused or switched off. Full list: docs/20-r09-1.0-changes.md. sha256 `12e265b2…`. Builder:
+tools/build_v1.py.
+
+## h1 (R09)
+
+Stock RT09CR2_3.00.03_260929 plus hardening (6E40 and DE5B are the ring's two Bluetooth services that take commands;
+see docs/02-cmd-6e40.md and docs/03-bulk-de5b.md):
+- a bound on the DE5B receive buffer and on update writes (this closes a buffer overflow, reachable before pairing,
+  that allowed arbitrary flash writes);
+- 6E40 debug commands (`bf`, `cd`, `ce`, `0c`, `0d`, `fe`, `c7`, `18 01`) gated;
+- DE5B raw flash (`60`-`63`), touch panel (`30`-`34`) and `5b` gated;
+- destructive commands refused;
+- `c0` reads limited to an allow-list.
+
+sha256 `4d8cf779…`. Builder: tools/build_h1.py. Details: docs/17-hardening.md.

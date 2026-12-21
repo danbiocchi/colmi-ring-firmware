@@ -1,0 +1,8 @@
+# DRAFT, untested on hardware. Roadmap R1: SpO2 "no value" instead of random fill.
+# spo2_set_result 0x834308: was "<=93 -> rand%4+93". Now <=69 -> 0 (= nothing stored: spo2_hour_store
+# 0x83433a returns early on 0), 70..100 kept as measured, >100 clamped to 100 (unchanged).
+0x83430e  5d 28 -> 45 28            # cmp r0,#93  -> cmp r0,#69
+0x834314  f2 f7 5a fa -> 00 20 0b e0  # bl rand     -> movs r0,#0 ; b 0x834330 (store r0)
+# spo2_auto_tick 0x834378: at tick 65 with no result it stored rand%7+93. Now: close user 0x80 and stop
+# the timer without storing (re-uses the normal close path at 0x8343aa).
+0x8343c0  f2 f7 04 fa -> f3 e7 00 bf  # bl rand -> b 0x8343aa ; nop

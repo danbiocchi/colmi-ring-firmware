@@ -1,0 +1,10 @@
+# R09 1.0 revision 2, item R2-4 (docs/20-r09-1.0-changes.md §2.0 / §2.1; site table
+# tools/ref/rev2-sites.md §1). Base image h1 (sha256 4d8cf779...); old bytes are h1's.
+# BUILD ONLY WITH build_v1.py.
+# COPY of patches/drafts/r1-stress-no-substitute.patch (byte-identical; build_v1.py checks that).
+# stress_auto_tick 0x834aca: 1..100 stored as measured; > 100 or 0 at tick 51 -> b 0x834af0 (timer stop,
+# close user 0x200, value 0, nothing stored). Was: outside 20..65 or 0 -> rand()%20+30.
+0x834b08  14 28 -> 01 28   # cmp r0,#20 -> cmp r0,#1
+0x834b0c  41 28 -> 64 28   # cmp r0,#65 -> cmp r0,#100
+0x834b10  f1 f7 5c fe -> ee e7 00 bf   # bl rand -> b 0x834af0 ; nop (> 100: stop, nothing stored)
+0x834b26  f1 f7 51 fe -> e3 e7 00 bf   # bl rand -> b 0x834af0 ; nop (0 at tick 51: stop)

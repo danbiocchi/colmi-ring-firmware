@@ -1,0 +1,4 @@
+# DRAFT, untested on hardware. Roadmap R1: meas_temp_tick 0x834ec8 (counter 0x20c10a, ready flag 0x20c108).
+# Was: no reading by tick 50 -> temp setter 0x834eaa(360 + rand%2) = 36.0/36.1 C, stored on the next tick.
+# Now: stop without storing (b 0x834eea = timer stop 0x829e30, close user 0x1000). The setter is then unreachable.
+0x834f0e  f1 f7 5d fc -> ec e7 00 bf  # bl rand -> b 0x834eea ; nop

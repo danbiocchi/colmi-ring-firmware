@@ -1,0 +1,25 @@
+# DRAFT, untested on hardware. Hardening H1 (doc 09 6.4, design in out/h1_guard_design.md): remove the
+# destructive / identity-changing commands that neither the vendor app nor the tools here need. All edits are in
+# place (no new code). Complements r4-debug-gate (bf c0 cd ce 0c 0d fe c7, 18 01) and the separate DE5B 60-63 gate.
+# Kept on purpose: 08 00 / 08 01 / ff 66 66 (still needed; a key guard is planned, see the design notes).
+#
+# 9c (any 9c powers off, 9c 9c also wipes history): stage-1 case stub -> default case {9c, ee}. r0 = opcode here.
+0x82bbb6  20 46 -> 1b e7                        # 9c  -> b 0x82b9f0 (cmd6e40_reply_unsupported)
+# 81 (MAC rewrite in the OEM config sector + reset): stage-2 stub calls cmd6e40_reply_unsupported(0x81) instead.
+0x82c636  40 1c ff f7 62 fd -> 81 20 fe f7 53 fa  # 81  adds r0,#1; bl 0x82c100 -> movs r0,#0x81; bl 0x82aae2
+# c6 6c (deep factory reset, invalidates dev_cfg): 6c now takes the existing "other byte" path, reply_ack(c6, 1).
+0x82c67e  04 d0 -> 00 bf                        # c6  beq 0x82c68a -> nop
+# a1 01 (full wipe + calibration), a1 06 (calibration session, saves dev_cfg), a1 07 (temperature offset, saved):
+# fall through the sub compare chain to the existing unknown-sub path (reply a1 ff). a1 02/04/05/08 unchanged.
+0x828128  1d d0 -> 00 bf                        # a1 01  beq 0x828166 -> nop
+0x82813c  6d d0 -> 00 bf                        # a1 06  beq 0x82821a -> nop
+0x828140  6c d0 -> 00 bf                        # a1 07  beq 0x82821c -> nop
+# 18 02/12/22/32 (advertised name written to flash): every sub now takes the plain reply path 0x82c0d0.
+0x82c030  30 d0 -> 00 bf                        # 18 02  beq 0x82c094 -> nop
+0x82c034  2e d0 -> 00 bf                        # 18 12  beq 0x82c094 -> nop
+0x82c038  2c d0 -> 00 bf                        # 18 22  beq 0x82c094 -> nop
+0x82c03c  2a d0 -> 00 bf                        # 18 32  beq 0x82c094 -> nop
+# DE5B 5a 02 (identity/MAC write, save, chip reset) and 5a 04 (clear identity, save): in de5b_cmd5a_devinfo
+# 0x82edd0 (not on the OTA path); both now take the existing "other sub" reply [sub][01][00]. 5a 01/03 unchanged.
+0x82edfc  79 d0 -> 00 bf                        # 5a 02  beq 0x82eef2 -> nop
+0x82ee04  74 d0 -> 00 bf                        # 5a 04  beq 0x82eef0 -> nop

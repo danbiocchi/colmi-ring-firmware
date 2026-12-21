@@ -1,0 +1,11 @@
+# R09 1.0 revision 2, item R2-8 (docs/20-r09-1.0-changes.md §2.0 / §2.1; site table
+# tools/ref/rev2-sites.md §1). Base image h1 (sha256 4d8cf779...); old bytes are h1's.
+# BUILD ONLY WITH build_v1.py.
+# bp_estimate_calc 0x834982: HR 0 -> pair (0,0) without calling the helper (its state does not move, critique
+# S3); sys >= 140, sys <= 90, dia >= 90, dia <= 60 -> pair (0,0) instead of a rand() pick in the band; the
+# diastolic noise rand%8 becomes 0. 0x8349a2 (h1's blt target) and 0x8349fa (the pair store) are unchanged.
+0x834988  19 21 ff f7 68 ff 04 46 8c 28 06 db f1 f7 1a ff 05 21 09 f0 00 fb 8c 20 44 1a -> 00 28 05 d0 19 21 ff f7 66 ff 04 46 8c 28 04 db 00 24 00 21 2d e0 00 bf 00 bf   # cmp r0,#0; beq 0x834998; movs r1,#0x19; bl 0x83485e; mov r4,r0; cmp r0,#0x8c; blt 0x8349a2; movs r4,#0; movs r1,#0; b 0x8349fa; nop; nop
+0x8349a6  f1 f7 11 ff 05 21 -> 00 24 00 21 26 e0   # sys <= 90: movs r4,#0; movs r1,#0; b 0x8349fa
+0x8349b4  f1 f7 0a ff -> 00 20 00 bf   # dia noise: bl rand -> movs r0,#0; nop
+0x8349dc  f1 f7 f6 fe 05 21 -> 00 24 00 21 0b e0   # dia >= 90: movs r4,#0; movs r1,#0; b 0x8349fa
+0x8349ee  f1 f7 ed fe 05 21 -> 00 24 00 21 02 e0   # dia <= 60: movs r4,#0; movs r1,#0; b 0x8349fa
