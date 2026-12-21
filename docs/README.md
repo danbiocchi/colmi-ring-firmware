@@ -11,7 +11,7 @@ labels: confirmed, likely or inferred. Docs 09 and 14 are not in this repo; the 
 | [17](17-hardening.md) | the design and test record of the security fixes (h1) |
 | [20](20-r09-1.0-changes.md) | every data-honesty change in 1.0, with its bytes, reason and test |
 | [1.1 SpO2](r09-1.1-spo2-fix.md), [1.1 sleep/HR](r09-1.1-sleep-hr-fixes.md) | the SpO2 sign error, the HRV and stress waits, or the sleep bound |
-| [install record](ring-install-record.md) | proof that each image ran on a real ring and could take the next update |
+| [install record](ring-install-record.md) | proof that each image ran on a real ring, and which ones took the next update |
 | [19](19-r12-audit.md) | the R12, and how much of the R09 work carries over |
 | [18](18-prior-work.md) | who did what on Colmi rings, and the brick record |
 | [05](05-hr-spo2.md) | the sensor, the algorithms and where the invented values come from |
