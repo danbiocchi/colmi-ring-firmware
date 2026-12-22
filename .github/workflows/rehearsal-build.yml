@@ -51,10 +51,16 @@ jobs:
           COLMI_UPDATER_MODE: onedir
         run: python -m PyInstaller --noconfirm --clean updater/ColmiRingUpdater.spec
 
+      - name: Let the emulator run (rehearsal only; a release keeps Control Flow Guard)
+        run: >
+          python -I -B updater/rehearsal/allow_emulator.py
+          dist/ColmiRingUpdater-REHEARSAL/ColmiRingUpdater-REHEARSAL.exe
+
       - name: Start check (no world, no ring)
         run: |
           EXE=dist/ColmiRingUpdater-REHEARSAL/ColmiRingUpdater-REHEARSAL.exe
           "$EXE" --version || { echo "::error::--version failed"; exit 1; }
+          "$EXE" --check-emulator || { echo "::error::the packed emulator does not start"; exit 1; }
           rc=0
           "$EXE" --tool ringcheck.py --phase I --session-stdin < /dev/null || rc=$?
           if [ "$rc" != 3 ]; then echo "::error::without a world the copy must refuse (exit 3), got $rc"; exit 1; fi
