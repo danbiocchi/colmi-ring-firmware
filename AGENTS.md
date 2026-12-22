@@ -177,6 +177,7 @@ Every rule, with its source: section 4.
 | `docs/how-it-was-checked.md` | method, test numbers, brick risk per image |
 | `docs/*.md` (numbered and named) | the analysis; index in section 6 |
 | `docs/img/*.svg`, `docs/img/app-preview.png` | README figures. The SVGs are generated: do not hand-edit them. The PNG shows screens from a development build of the companion app, with sample data |
+| `docs/img/updater/*.png` | README pictures of Colmi Ring Updater (in testing, no release yet; its code is on the `updater` branch). Drawn there by `updater/window_shots.py --docs` with a made-up ring: do not hand-edit |
 | `docs/img/src/fig_*.py` | one script per figure; `fig_hero_tools.py` and `fig_tools_dataflow.py` draw figures for the companion repo colmi-ring-tools |
 | `docs/img/src/svgkit.py`, `make_all.py`, `STYLE.md` | drawing kit, regenerate-all runner, figure rules |
 | `rings/rings.json` | single source of truth for every Colmi model, board, chip, checklist state and source |
