@@ -1479,7 +1479,9 @@ def test_crash_restart():
                 check(outcome(v2) == "result.done", f"{model} check after the restart: {outcome(v2)}")
                 check(h2.journal().state == "new", f"{model} check after the restart writes new")
             else:
-                check(d.install_enabled == (state != "02_pending" or True), f"{model} crash after {state}: Install")
+                same = state == "new" and DEFAULT_TARGET[model] in runner.BASE_TEXTS       # it stays picked, for a name
+                check(d.install_enabled is not same and (d.install_reason.id if same else d.install_reason) ==
+                      ("grey.same" if same else None), f"{model} crash after {state}: Install {d.install_reason}")
                 check(d.install_label == ("start_again" if state == "02_pending" and model == "r12" else "install"),
                       f"{model} crash after {state}: label {d.install_label}")
             h2.close()

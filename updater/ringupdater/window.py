@@ -42,6 +42,7 @@ ONCE_MS = 3000                    # a pressed button comes back after this if no
 SHUTDOWN_MAX_MS = 7000            # runner.shutdown returns within 5 s; the window gives it a little more
 TEXT_WIDTH = 22                   # characters a name or greeting field shows (the longest: 19, an R12 name)
 WRAP = 600                        # label wrap length (pixels)
+VALUE_WRAP = 380                  # the same for a value of the ring's rows: another column stands beside it
 MIN_SIZE = (720, 560)
 SEND_STEPS = (3,)                 # I16: the install child runs; no close, no Stop
 NO_STOP_STEPS = (3, 4)            # I16: Stop never exists here, whatever a view says
@@ -429,7 +430,7 @@ class App:
                 ("details.battery", battery, None))
         for i, (lab, value, extra) in enumerate(rows):
             ttk.Label(grid, text=say(lab), style="Muted.TLabel").grid(row=i, column=0, sticky="w", padx=(0, 18), pady=1)
-            ttk.Label(grid, text=value).grid(row=i, column=1, sticky="w", pady=1)
+            ttk.Label(grid, text=value, wraplength=VALUE_WRAP, justify="left").grid(row=i, column=1, sticky="w", pady=1)
             if extra:
                 ttk.Label(grid, text=extra, style="Muted.TLabel").grid(row=i, column=2, sticky="w", padx=(18, 0))
         rule = maybe("details.battery_rule", minimum=models.RING_BATTERY_MIN)     # D10 / decision 6, as words
