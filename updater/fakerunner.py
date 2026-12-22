@@ -71,8 +71,8 @@ class ScriptedRunner:
     def choose_target(self, build):
         self._call("choose_target", build)
 
-    def set_text(self, text):
-        self._call("set_text", text)
+    def set_text(self, kind, text):
+        self._call("set_text", kind, text)
 
     def install(self):
         self._call("install")
@@ -134,23 +134,30 @@ def M(text_id, **fields):
 def _choices(model, selected_enabled=True):
     out = []
     for build in R.BASE_CHOICES[model]:
-        text_kind = R.TEXT_CHOICE.get(build, (None,))[0]
-        out.append(R.Choice(build, M(R.CHOICE_TEXT_ID[(model, build)]), build in ("v11", "r12h1"), text_kind,
-                            selected_enabled, None))
+        out.append(R.Choice(build, M(R.CHOICE_TEXT_ID[(model, build)]), build in ("v11", "r12h1"),
+                            R.BASE_TEXTS.get(build, ()), selected_enabled, None))
     return tuple(out)
 
 
+def fields(build, texts=None, errors=None, notes=None):
+    """The fields of a choice; texts, errors and notes = {kind: ...}, the runner's defaults for the rest."""
+    return tuple(R.TextField(k, (texts or {}).get(k, R.TEXT_DEFAULT[k]), (errors or {}).get(k), (notes or {}).get(k))
+                 for k in R.BASE_TEXTS.get(build, ()))
+
+
 def details(kind="r09", **over):
-    """A Screen 2 view of an R09 or R12 (`kind`); keyword arguments replace fields."""
+    """A Screen 2 view of an R09 or R12 (`kind`); keyword arguments replace fields. The text fields follow `selected`
+    unless given."""
     model, r09 = kind, kind == "r09"
     base = dict(model=model, name="R09_EE01" if r09 else "R12_EE01", key=KEY,
                 hardware="RT09CR2_V3.0" if r09 else "RT11CR_V1.0", hardware_ok=True,
                 firmware="RT09CR2_3.00.03_260929" if r09 else "RT11CR_1.00.08_250514",
-                firmware_label=M("fw.guess", current="Original COLMI 3.00.03" if r09 else "r12g2 with a greeting"),
+                firmware_label=M("fw.build", current="Original COLMI 3.00.03" if r09 else "r12g2 with a greeting"),
                 battery=(84, True), choices=_choices(model), selected="v11" if r09 else "r12h1",
-                text_kind=None, text="", text_error=None, install_enabled=True, install_reason=None,
-                install_label="install", minutes=R.MINUTES[model], notice=None, can_check=False)
+                install_enabled=True, install_reason=None, install_label="install", minutes=R.MINUTES[model],
+                notice=None, can_check=False)
     base.update(over)
+    base.setdefault("fields", fields(base["selected"]))
     return R.DetailsView(**base)
 
 
@@ -215,12 +222,22 @@ def sample_views(system_name="windows"):
         "find_damaged": R.FindView(None, "find", None, False, True),
         "list": R.ListView((R.Row(0, "R12_EE01", "r12", KEY, -52, True, None),
                             R.Row(1, "R09_EE02", "r09", "EE02", -71, True, None),
-                            R.Row(2, "COLMI R1", None, None, -80, False, None)), None),
-        "details_r09": details("r09", text_kind="name"),
-        "details_r12": details("r12"),
-        "details_r12_greeting": details("r12", selected="r12g2", text_kind="greeting", text="HELLO"),
-        "details_name_error": details("r09", text_kind="name", text="R09 COPY",
-                                      text_error=M("text.name_model"), install_enabled=False),
+                            R.Row(2, "COLMI R1", None, None, -80, False, None),
+                            R.Row(3, "Blue Band", None, "EE03", -61, True, None),
+                            R.Row(4, "", None, "EE04", -66, True, None)), None),
+        "details_r09": details("r09"),
+        "details_r12": details("r12", fields=fields("r12h1", notes={"name": M("note.name_add")})),
+        "details_r12_texts": details("r12", name="Blue R12", selected="r12g2", firmware_label=M(
+            "fw.guess", current="r12g2 with a custom name or greeting"), fields=fields("r12g2", notes={
+                "greeting": M("note.greeting_maybe"), "name": M("note.name_removed")})),
+        "details_r12_longest": details("r12", selected="r12g2", fields=fields(
+            "r12g2", {"greeting": "GOOD DAY TO YOU", "name": "WWWWWWWWWWWWWWWWWWW"})),
+        "details_r12_errors": details("r12", selected="r12g2", install_enabled=False, fields=fields(
+            "r12g2", {"greeting": "K", "name": "R09 COPY"},
+            {"greeting": M("text.greeting_chars", chars="K"),
+             "name": M("text.name_model", refused="R09, RT09", factory="R12_12AB")})),
+        "details_name_error": details("r09", install_enabled=False, fields=fields("v11", {"name": "R12 COPY"}, {
+            "name": M("text.name_model", refused="R12, RT11", factory="R09_12AB")})),
         "details_not_charging": details("r12", battery=(64, False), install_enabled=False,
                                         install_reason=M("grey.not_charging")),
         "details_unsupported": details("r09", model=None, hardware="RT09_V3.1", hardware_ok=False,
@@ -231,9 +248,9 @@ def sample_views(system_name="windows"):
                                        firmware_label=M("fw.build", current="RT09CR2_3.00.02_260916"), choices=(),
                                        selected=None, install_enabled=False, install_reason=M("grey.factory_r09"),
                                        minutes=0),
-        "details_named": details("r09", text_kind="name", firmware="RT09CR2_3.00.03_RL1.10",
+        "details_named": details("r09", name="Blue Band", firmware="RT09CR2_3.00.03_RL1.10",
                                  firmware_label=M("fw.guess", current="1.1 with a custom name"),
-                                 text_note=M("note.name_removed")),
+                                 fields=fields("v11", notes={"name": M("note.name_removed")})),
         "details_unexpected": details("r12", notice=M("grey.unexpected"), can_check=True, install_enabled=False,
                                       install_reason=M("grey.unexpected")),
         "details_start_again": details("r12", install_label="start_again",

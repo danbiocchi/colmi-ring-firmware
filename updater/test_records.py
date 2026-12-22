@@ -133,8 +133,8 @@ def test_app_info():
 
 def test_run_record(p):
     r = records.RunRecord(p, "run", "EE01")
-    r.secrets = (NAME,)
-    r.set(outcome="result.done", system=f"windows {HOME}\\x", note=f"name {NAME} at {ADDRS[0]}")
+    r.secrets = (NAME, GREET)                             # an R12 can have both
+    r.set(outcome="result.done", system=f"windows {HOME}\\x", note=f"name {NAME}, greeting {GREET} at {ADDRS[0]}")
     r.step("preread", code=0, seconds=1.5, text=f"{ADDRS[3]} ok", sha="ab" * 32)
     check(r.save() and r.path and os.path.basename(r.path).endswith("-run-EE01.json"), "run record saved")
     r.step("check", code=19)
@@ -172,6 +172,9 @@ def test_details():
                          "bleak": b"bytes are skipped"}, secrets=(NAME, GREET))
     out = records.details_text(d)
     check(not leaks(out), f"details clean {leaks(out)}")
+    r12 = records.details_text(records.Details({"model": "r12", "name": "Blue R12", "greeting": GREET,
+                                                "result": f"Blue R12 {GREET}"}, secrets=("Blue R12", GREET)))
+    check("Blue" not in r12 and GREET not in r12 and "custom name, 8 characters" in r12, f"R12 details: {r12!r}")
     check("custom name, 10 characters" in out and "custom greeting, 7 characters" in out, "name and greeting counts")
     check("abababababab..." in out and "Old in flash: ?" in out, "sha shown as a 12-digit prefix only")
     check("Exit codes: preread 0, install 0" in out, "dict values")

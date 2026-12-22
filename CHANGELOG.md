@@ -9,6 +9,15 @@ same bytes. Each sha256 is of the image file.
 
 The updater is a program, not firmware. It has its own version numbers and its own entry, first below.
 
+## Colmi Ring Updater 1.1.0 (not released yet)
+
+- R12 with a custom name: the program now finds it, recognises its firmware, updates it and restores the original COLMI
+  firmware. Version 1.0.0 took such a ring for an R09 and stopped before changing anything.
+- R12: an optional ring name (1 to 19 characters) for r12h1 and r12g2, next to the greeting.
+- A ring may have its own model number in its name ("Blue R12" on an R12). Names that look like another ring are still
+  refused.
+- `build.py r12 --name` and `tools/build_r12named.py` build the same images on the command line.
+
 ## Colmi Ring Updater 1.0.0 (a program for Windows 11, macOS and Linux)
 
 The first version. It installs the firmware below without the command line ([guide](docs/updater.md)):

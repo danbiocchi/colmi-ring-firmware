@@ -58,10 +58,10 @@ pip install -r requirements.txt
 
 ```sh
 python build.py r09 --stock PATH/RT09CR2_3.00.03_260929.bin [--name "My R09"]
-python build.py r12 --stock PATH/RT11CR_1.00.08_250514.bin [--greeting [TEXT]]
+python build.py r12 --stock PATH/RT11CR_1.00.08_250514.bin [--greeting [TEXT]] [--name "Blue R12"]
 ```
 
-`build.py r09` runs h1 -> 1.0 -> 1.1 (-> named) and `build.py r12` builds r12h1 (and r12g2). Each step is a separate
+`build.py r09` runs h1 -> 1.0 -> 1.1 (-> named) and `build.py r12` builds r12h1 (-> r12g2) (-> named). Each step is a separate
 builder in tools/ with its own checks (old bytes, decoding of every changed instruction, branch targets, the update
 path untouched except where intended, two builds byte-identical); a failed check stops the chain. Images go to `out/`.
 Each image's sha256 is printed. `build.py` compares h1, 1.0, 1.1 and r12h1 with the published values below; compare
@@ -76,15 +76,15 @@ r12g2 by hand:
 | r12g2, greeting `HELLO` | `645edac22c60ca365b636d02bf4571a3d08674a5459416d35a54761f862f1f57` |
 
 > [!WARNING]
-> A named 1.1 or another greeting gives its own sha256, which has no published value. The builders never run
+> A named build or another greeting gives its own sha256, which has no published value. The builders never run
 > firmware code. If h1, 1.0, 1.1 or r12h1 differs from the published value, `build.py` says so and exits with an
 > error: do not install it before you know why.
 
-- `--name`: 1-15 printable ASCII characters.
+- `--name`: printable ASCII, 1-15 characters for an R09, 1-19 for an R12 (no `%`, and not the name of another ring).
 - `--greeting`: 1-16 characters a 7-segment cell can show; `--greeting` alone means `HELLO`.
 - The images (the folder names are historical): `out/test-images/RT09CR2_3.00.03_260929-v1.1.bin` (and
   `-h1-security`, `-v1.0`, `-v1.1-named`), `out/r12/r6/images/RT11CR_1.00.08_250514-r12h1-security.bin` and
-  `out/r12/greet2/images/RT11CR_1.00.08_250514-r12g2-longpress.bin`.
+  `out/r12/greet2/images/RT11CR_1.00.08_250514-r12g2-longpress.bin` (named R12 builds: `out/r12/named/images/`).
 
 ## 5. Run the tests (optional)
 

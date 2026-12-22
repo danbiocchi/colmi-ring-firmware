@@ -354,11 +354,48 @@ def t_select():
     if sysble_name() != "macos":
         own, other = bytes.fromhex(A1.replace(":", "")), bytes.fromhex(A2.replace(":", ""))
         check(asyncio.run(find({models.R09.adv_company: pre + own})) is True,
-              "S5 command line: an R09 whose scan response names its own address is found")
+              "S5 command line: a ring whose scan response names its own address is found")
         check(asyncio.run(find({models.R09.adv_company: pre + other})) == "mismatch",
-              "S5 command line: an R09 whose scan response names another address is refused")
+              "S5 command line: a ring whose scan response names another address is refused")
         check(asyncio.run(find({models.R09.adv_company: pre + own[:3]})) == "mismatch",
-              "S5 command line: a malformed R09 scan response is refused")
+              "S5 command line: a malformed ring scan response is refused")
+
+
+def t_session_find():
+    """Session mode on rings with their own names: both models send the same scan data, so the event names no model;
+    key and handle_ref still tie the run to one device."""
+    salts = dict(mark_salt="11" * 16, handle_salt="22" * 16)
+
+    def find(entries, model, key="EE01", ref=None, code="D1"):
+        w = fakebleak.install(fakebleak.World(sysble_name()))
+        for r, name, address in entries:
+            w.add(r, name=name, address=address, trap=r is None, manufacturer_data={
+                models.RING_ADV_COMPANY: models.RING_ADV_PREFIX + bytes.fromhex(address.replace(":", ""))})
+        ev = ringlink.Events(io.StringIO())
+        s = dict(salts, known_names=[], not_mine=[], model=model, key=key, handle_ref=ref)
+        try:
+            with patch(models, SCAN_SECONDS=0.05):
+                asyncio.run(ringlink.session_find(s, ev, code))
+        except Refused as ex:
+            return (ex.code, ex.kind), ev.sent
+        return "found", ev.sent
+    for model, name in ((None, "Blue Band"), ("r12", "Blue Band"), ("r09", "Blue Band"), ("r12", "Blue R12"),
+                        ("r12", "R12_EE01")):
+        res, sent = find([(ring12(), name, A1)], model, None if model is None else "EE01")
+        got = next((e for e in sent if e["type"] == "ring"), {})
+        rows = next(e for e in sent if e["type"] == "candidates")["rows"]
+        want = "r12" if name == "R12_EE01" else None
+        check(res == "found" and (got["model"], got["key"], got["name"]) == (want, "EE01", name)
+              and [r["model"] for r in rows] == [want] and rows[0]["candidate"] and rows[0]["ring_like"],
+              f"S3 session {model}: {name!r} is found by its data, the event's model is {want} ({res})")
+        again, _s = find([(ring12(), "Pebble", A1)], "r12", "EE01", got.get("ref"))
+        check(again == "found", "V2 the same ring under another name: key and handle_ref still match")
+        moved, _s = find([(ring12(), "Pebble", A2)], "r12", "EE02", got.get("ref"), "V2")
+        check(moved == ("V2", "other_ring"), f"V2 another device is refused by its handle_ref ({moved})")
+    res, _s = find([(ring12(), "Blue R09", A1)], "r12")
+    check(res == ("D1", "other_ring"), f"D1 a name that claims the other model is refused ({res})")
+    res, _s = find([(ring12(), "Blue Band", A1), (None, "Pebble", A2)], None, None)
+    check(res == ("S4", "many"), f"S4 two rings with their own names are many ({res})")
 
 
 # ------------------------------------------------------------------------------------------ the link
@@ -697,8 +734,8 @@ def t_source():
 
 
 def main():
-    tests = [t_frames, t_scrub, t_session, t_events, t_journal, t_records, t_select, t_link_gates, t_link_sends,
-             t_link_time, t_mtu, t_watchdog, t_source]
+    tests = [t_frames, t_scrub, t_session, t_events, t_journal, t_records, t_select, t_session_find, t_link_gates,
+             t_link_sends, t_link_time, t_mtu, t_watchdog, t_source]
     for t in tests:
         try:
             t()

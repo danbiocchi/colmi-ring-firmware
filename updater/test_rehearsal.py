@@ -145,6 +145,15 @@ def part1(tmp):
     # the R12 rule never depends on the R09 list and vice versa
     check("vendor's own code" in rehearsal_ring.not_admitted("r12", b"\xff" * 0x400), "r12: vendor code only")
     check("README rule 1" in rehearsal_ring.not_admitted("r09", b"\xff" * 0x400), "r09: README rule 1")
+    # the advertised name is the one in the ring's name slot, on both models (what a check after a new name looks for)
+    addr = "AA:BB:CC:DD:EE:12"
+    for model, stock in (("r09", "COLMI Ring 2"), ("r12", "COLMI R12_EE12")):
+        slot = knownbuilds.text_slot(model, "name")
+        at = slot.address - models.IMAGE_BASE
+        for raw, want in ((slot.default, stock), (b"Blue Band".ljust(len(slot.default), b"\0"), "Blue Band"),
+                          (bytes(len(slot.default)), stock), (b"\xff" * len(slot.default), stock)):
+            got = rehearsal_ring.adv_name(model, bytes(at) + raw + bytes(64), addr)
+            check(got == want, f"{model}: name slot {raw!r} advertises {got!r}")
     # from source the window's children go through the rehearsal entry too (never a bare tool with real bleak)
     import rehearsal_main
     saved = toolrun.command
@@ -225,7 +234,7 @@ class Harness:
                 return ev.view
         raise AssertionError(f"timeout waiting for {[c.__name__ for c in classes]}")
 
-    def update(self, key, choice, text=None):
+    def update(self, key, choice, given=None):
         """Find, pick the ring whose key is `key`, choose, install, confirm; the result view."""
         self.r.find()
         v = self.wait(runner.DetailsView, runner.FindView, runner.ListView)
@@ -234,8 +243,8 @@ class Harness:
             assert choice in [c.build for c in v.choices if c.enabled], (choice, v.choices)
             self.r.choose_target(choice)
             v = self.wait(runner.DetailsView)
-        if text is not None:
-            self.r.set_text(text)
+        for kind, text in (given or {}).items():
+            self.r.set_text(kind, text)
             v = self.wait(runner.DetailsView)
         if not v.install_enabled:
             return v
@@ -280,14 +289,15 @@ def r09(h, world):
     i, key = 0, "EE09"
     steps = (("v11", None, "v11", "stock", "stock -> 1.1 through the stock update code"),
              ("h1", None, "h1", "v11", "1.1 -> h1 through 1.1's own update code (the path T5 tests on a ring)"),
-             ("v11", "Rehearsal 9", "v11-named", "h1", "h1 -> 1.1 named Rehearsal 9 through h1's update code"))
-    for choice, text, want, receiver, label in steps:
+             ("v11", {"name": "Rehearsal 9"}, "v11-named", "h1", "h1 -> 1.1 named Rehearsal 9 through h1's update code"))
+    for choice, given, want, receiver, label in steps:
         t0 = time.time()
-        v = h.update(key, choice, text)
+        v = h.update(key, choice, given)
         app, meta = ring_now(world, i)
         m = knownbuilds.identify("r09", app)
         check(outcome(v) == "result.done", f"R09 {label}: done ({outcome(v)}, {time.time() - t0:.0f} s)")
-        check(m is not None and m.build.key == want and (text is None or m.text.startswith(text.encode())),
+        check(m is not None and m.build.key == want and
+              (given is None or dict(m.texts) == {"name": given["name"].encode().ljust(16, b"\0")}),
               f"R09 {label}: the ring holds {want}")
         check(any(f"vendor's update code of {receiver} runs" in n for n in meta.get("notes", [])),
               f"R09 {label}: {receiver}'s update code received it")
@@ -309,12 +319,14 @@ def r09(h, world):
 def r12(h, world):
     i, key = 0, "EE12"
     t0 = time.time()
-    v = h.update(key, "r12g2", text="HI 2026")
+    v = h.update(key, "r12g2", {"greeting": "HI 2026", "name": "Rehearsal R12"})
     app, meta = ring_now(world, i)
     m = knownbuilds.identify("r12", app)
-    check(outcome(v) == "result.done", f"R12 stock -> r12g2 HI 2026: done ({outcome(v)}, "
+    check(outcome(v) == "result.done", f"R12 stock -> r12g2 HI 2026, named: done ({outcome(v)}, "
                                        f"{time.time() - t0:.0f} s)")
-    check(m is not None and m.build.key == "r12g2-text", "R12: the ring holds r12g2 with its own greeting")
+    check(m is not None and m.build.key == "r12g2-text-named" and
+          m.texts["name"] == b"Rehearsal R12".ljust(20, b"\0"), "R12: the ring holds r12g2 with its own greeting and name")
+    check(rehearsal_ring.adv_name("r12", app, "AA:BB:CC:DD:EE:12") == "Rehearsal R12", "R12: it advertises that name")
     check(any("vendor's update code of stock" in n for n in meta.get("notes", [])),
           "R12: the stock update code received it")
 

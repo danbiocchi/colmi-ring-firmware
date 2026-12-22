@@ -19,6 +19,7 @@ fakebleak.install()                 # no world: any real BleakScanner / BleakCli
 import ast
 import asyncio
 import contextlib
+import hashlib
 import re
 import time
 from types import SimpleNamespace
@@ -74,8 +75,8 @@ def adv(name=None, rssi=-50, mfr=None):
     return SimpleNamespace(local_name=name, rssi=rssi, manufacturer_data=mfr or {}, service_uuids=[])
 
 
-def r09data(mac, extra=b""):
-    """The R09 scan response's manufacturer data for a synthetic MAC (MSB first, docs/07-ble.md 4.2)."""
+def ringdata(mac, extra=b""):
+    """A ring's scan-response manufacturer data for a synthetic MAC (MSB first, docs/07-ble.md 4.2; both models)."""
     return {0x1234: b"\xfe\xe7" + bytes.fromhex(mac.replace(":", "")) + extra}
 
 
@@ -158,7 +159,7 @@ def test_module_shape():
     check(not any(str(x).startswith("bleak") for x in names), "sysble imports bleak at module level")
     check("_acquire_mtu" not in open(os.path.join(HERE, "sysble.py"), encoding="utf-8").read().replace(
         "never _acquire_mtu()", ""), "sysble calls _acquire_mtu")
-    c = cands("windows", (A1, "COLMI Ring 2", r09data(A1)))[0]
+    c = cands("windows", (A1, "COLMI Ring 2", ringdata(A1)))[0]
     check("AA:BB" not in repr(c) and "aabb" not in repr(c).lower() and "handle" not in repr(c)
           and "adv_addr" not in repr(c), "Candidate repr shows the handle or the scan-response address")
 
@@ -222,13 +223,13 @@ def test_candidates_windows_linux():
         c = cands(s, (A1, "COLMI Ring 2", None))[0]
         check((c.model, c.key, c.os_key, c.ring_like, c.candidate, c.problem) == ("r09", "EE01", "EE01", True, True,
               None), f"S3 stock R09 ({s})")
-        c = cands(s, (A1, "COLMI Ring 2", r09data(A1)))[0]
+        c = cands(s, (A1, "COLMI Ring 2", ringdata(A1)))[0]
         check(c.adv_addr == bytes.fromhex("AABBCCDDEE01") and c.problem is None and c.key == "EE01",
               f"S5 scan-response address equals the OS address ({s})")
-        c = cands(s, (A1, "COLMI Ring 2", r09data(A2)))[0]
+        c = cands(s, (A1, "COLMI Ring 2", ringdata(A2)))[0]
         check(c.problem == "mismatch" and c.key == "EE01",
               f"S5 scan-response address differs; the key shown is the OS address's ({s})")
-        c = cands(s, (A1, "COLMI Ring 2", r09data("11" + A1[2:])))[0]       # A1 with another high byte
+        c = cands(s, (A1, "COLMI Ring 2", ringdata("11" + A1[2:])))[0]       # A1 with another high byte
         check(c.problem == "mismatch", f"S5 scan-response address differs in a high byte only ({s})")
         c = cands(s, (A1, "R09_EE01", None))[0]
         check(c.problem is None and c.key == "EE01" and c.candidate, f"S5 R09_XXXX suffix agrees ({s})")
@@ -241,16 +242,16 @@ def test_candidates_windows_linux():
             check((c.model, c.key, c.candidate, c.problem) == ("r12", "EE01", True, None), f"S3 {n} ({s})")
         c = cands(s, (A1, "COLMI R12_EE02", None))[0]
         check(c.problem == "mismatch", f"S5 R12 suffix differs ({s})")
-        c = cands(s, (A1, "R12_EE02", r09data(A1)))[0]
+        c = cands(s, (A1, "R12_EE02", ringdata(A1)))[0]
         check(c.problem == "mismatch", f"S5 R12 suffix differs while the data agrees ({s})")
         for extra_len in (b"", b"\x00"):
             raw = {0x1234: b"\xfe\xe7" + bytes.fromhex("AABBCCDDEE01")[:5 + len(extra_len)] + extra_len}
             c = cands(s, (A1, "", raw))[0]
             check(c.ring_like and c.problem == "mismatch" and c.adv_addr is None and not c.candidate,
-                  f"S5 malformed R09 data fails closed ({s}, {len(raw[0x1234])} bytes)")
-        c = cands(s, (A1, "", r09data(A1)))[0]
-        check((c.ring_like, c.candidate, c.model, c.key, c.problem) == (True, True, "r09", "EE01", None),
-              f"S3 nameless device with R09 data ({s})")
+                  f"S5 malformed ring data fails closed ({s}, {len(raw[0x1234])} bytes)")
+        c = cands(s, (A1, "", ringdata(A1)))[0]
+        check((c.ring_like, c.candidate, c.model, c.key, c.problem) == (True, True, None, "EE01", None),
+              f"S3 nameless device with ring data: a ring of no claimed model ({s})")
         c = cands(s, (A1, "", {0x1234: b"\x00\x01" + bytes(6)}))[0]
         check(not c.ring_like, f"S3 other 0x1234 data is not ring-like ({s})")
         c = cands(s, (A1, "Pebble", None), known=("Pebble",))[0]
@@ -269,12 +270,12 @@ def test_candidates_windows_linux():
         c = cands(s, ("AA-BB-CC-DD-EE-01", "R09_EE01", None))[0]
         check(c.problem is None and c.key == "EE01", f"S5 dashed address ({s})")
         for alias in ("AA-BB-CC-DD-EE-01", "aa:bb:cc:dd:ee:01"):          # BlueZ names a nameless device by address
-            out, _ = run_scan(s, [{A1: (dev(A1, alias), adv(None, mfr=r09data(A1)))}])
+            out, _ = run_scan(s, [{A1: (dev(A1, alias), adv(None, mfr=ringdata(A1)))}])
             c = out[0]
             check(c.name == "" and c.candidate and c.key == "EE01" and "BB" not in repr(c).upper(),
                   f"S3 an address-shaped OS name counts as no name ({s}, {alias[:2]})")
             out, _ = run_scan(s, [{A1: (dev(A1, alias), adv(None))}] * 2)
-            check(out[0].name == "" and not out[0].ring_like, f"S3 nameless device without R09 data ({s})")
+            check(out[0].name == "" and not out[0].ring_like, f"S3 nameless device without ring data ({s})")
         c = cands(s, (A1, "C0FFEEC0FFEE", None), known=("C0FFEEC0FFEE",))[0]
         check(c.name == "C0FFEEC0FFEE" and c.candidate, f"S3 a 12-hex name without separators stays a name ({s})")
         c = cands(s, (U1, "R12_EE01", None))[0]
@@ -282,19 +283,19 @@ def test_candidates_windows_linux():
 
 
 def test_candidates_macos():
-    c = cands("macos", (U1, "COLMI Ring 2", r09data(A1)))[0]
+    c = cands("macos", (U1, "COLMI Ring 2", ringdata(A1)))[0]
     check((c.key, c.os_key, c.problem, c.candidate) == ("EE01", None, None, True), "S5 macOS R09 key from data")
     c = cands("macos", (U1, "COLMI Ring 2", None))[0]
     check(c.problem == "no_key" and c.key is None, "S5 macOS stock R09 without its scan response: no key")
     c = cands("macos", (U1, "R12_EE01", None))[0]
     check((c.key, c.problem) == ("EE01", None), "S5 macOS R12 key from the name")
-    c = cands("macos", (U1, "R09_EE01", r09data(A1)))[0]
+    c = cands("macos", (U1, "R09_EE01", ringdata(A1)))[0]
     check((c.key, c.problem) == ("EE01", None), "S5 macOS suffix and data agree")
-    c = cands("macos", (U1, "R09_EE02", r09data(A1)))[0]
+    c = cands("macos", (U1, "R09_EE02", ringdata(A1)))[0]
     check(c.problem == "mismatch", "S5 macOS suffix and data disagree")
-    c = cands("macos", (U1, "R12_EE02", r09data(A1)))[0]
+    c = cands("macos", (U1, "R12_EE02", ringdata(A1)))[0]
     check(c.problem == "mismatch", "S5 macOS R12 name and data disagree")
-    c = cands("macos", (U1, "Pebble", r09data(A1)), known=("Pebble",))[0]
+    c = cands("macos", (U1, "Pebble", ringdata(A1)), known=("Pebble",))[0]
     check((c.key, c.problem) == ("EE01", None), "S5 macOS known name keyed by its data")
     c = cands("macos", (U1, "Pebble", None), known=("Pebble",))[0]
     check(c.problem == "no_key", "S5 macOS known name without data: no key")
@@ -331,15 +332,15 @@ def test_select_s4():
 
 def test_select_s4_recount():
     """A device marked through its scan-response address and seen again without it counts again (fail closed)."""
-    cs = cands("windows", (A1, "COLMI Ring 2", r09data(A1)), (A2, "R12_EE02", None))
+    cs = cands("windows", (A1, "COLMI Ring 2", ringdata(A1)), (A2, "R12_EE02", None))
     t = sysble.mark_token(by_name(cs, "COLMI Ring 2"), SALT)
     check(sysble.select_one(cs, not_mine={t}, mark_salt=SALT, system_name="windows").name == "R12_EE02",
           "S4 mark by scan-response address")
     cs2 = cands("windows", (A1, "COLMI Ring 2", None), (A2, "R12_EE02", None))
     e = refused(sysble.select_one, cs2, not_mine={t}, mark_salt=SALT, system_name="windows")
     check(is_refusal(e, "S4", "many"), "S4 the same device without its scan response counts again")
-    cs3 = cands("macos", (U1, "COLMI Ring 2", r09data(A1)), (U2, "R12_EE02", None))
-    cs4 = cands("macos", (U3, "COLMI Ring 2", r09data(A1)), (U2, "R12_EE02", None))
+    cs3 = cands("macos", (U1, "COLMI Ring 2", ringdata(A1)), (U2, "R12_EE02", None))
+    cs4 = cands("macos", (U3, "COLMI Ring 2", ringdata(A1)), (U2, "R12_EE02", None))
     t3 = sysble.mark_token(by_name(cs3, "COLMI Ring 2"), SALT)
     check(sysble.select_one(cs4, not_mine={t3}, mark_salt=SALT, system_name="macos").name == "R12_EE02",
           "S4 macOS mark follows the scan-response address, not the UUID")
@@ -366,8 +367,8 @@ def test_select_s4_recount():
 
 def test_select_s5():
     for s, a in (("windows", A1), ("linux", A1), ("macos", U1)):
-        for row, kind in (((a, "R12_EE02", r09data(A1)), "mismatch"),
-                          ((a, "COLMI Ring 2", r09data(A2) if s != "macos" else None),
+        for row, kind in (((a, "R12_EE02", ringdata(A1)), "mismatch"),
+                          ((a, "COLMI Ring 2", ringdata(A2) if s != "macos" else None),
                            "mismatch" if s != "macos" else "no_key"),
                           ((a, "COLMI Ring 2", {0x1234: b"\xfe\xe7\x00"}), "mismatch")):
             cs = cands(s, row)
@@ -397,11 +398,49 @@ def test_select_s5():
         ("linux", sysble.Candidate(handle=dev(A1), name="COLMI Ring 2", model=None, key="EE01", os_key="EE01",
                                    ring_like=True, candidate=True), "mismatch"),
         ("macos", sysble.Candidate(handle=dev(U1), name="Pebble", model=None, key="EE01",
+                                   adv_addr=bytes.fromhex("AABBCCDDEE02"), ring_like=True, candidate=True), "mismatch"),
+        ("macos", sysble.Candidate(handle=dev(U1), name="Pebble", model="r09", key="EE01",
                                    adv_addr=bytes.fromhex("AABBCCDDEE01"), ring_like=True, candidate=True), "mismatch"),
     ]
     for s, c, kind in forged:
         e = refused(sysble.select_one, [c], system_name=s)
         check(is_refusal(e, "S5", kind), f"S5 re-check of a forged candidate -> {kind} ({s}): {e and e.kind}")
+
+
+def test_ring_data_names_no_model():
+    """S3: the scan-response data says "a ring" on both models; only the name claims a model, the hardware decides."""
+    for s, a, b in (("windows", A1, A2), ("linux", A1, A2), ("macos", U1, U2)):
+        for name in ("Blue Band", "Pebble 50", ""):
+            c = cands(s, (a, name, ringdata(A1)))[0]
+            check((c.model, c.key, c.ring_like, c.candidate, c.problem) == (None, "EE01", True, True, None),
+                  f"S3 {name!r} with ring data: a candidate of no claimed model, key from the address ({s})")
+            for want in (None, "r09", "r12"):
+                check(sysble.select_one([c], model=want, key="EE01", ref=sysble.handle_ref(c, SALT), handle_salt=SALT,
+                                        system_name=s) is c, f"S3 {name!r} is selected with model {want} ({s})")
+            e = refused(sysble.select_one, [c], key="EE02", system_name=s)
+            check(is_refusal(e, "D1", "other_ring"), f"D1 {name!r}: another key still refuses ({s})")
+        for name, model in (("Blue R12", None), ("R12_EE01", "r12"), ("COLMI R12_EE01", "r12"), ("Blue R09", "r09"),
+                            ("COLMI Ring 2", "r09"), ("R09_EE01", "r09")):
+            c = cands(s, (a, name, ringdata(A1)))[0]
+            check((c.model, c.key, c.candidate) == (model, "EE01", True), f"S3 {name!r} claims {model} ({s})")
+        c = cands(s, (a, "Blue R09", ringdata(A1)))[0]
+        e = refused(sysble.select_one, [c], model="r12", system_name=s)
+        check(is_refusal(e, "D1", "other_ring"), f"D1 a name that claims the other model still refuses ({s})")
+        for bad in (b"", bytes.fromhex("AABBCCDDEE"), bytes.fromhex("AABBCCDDEE0100")):
+            c = cands(s, (a, "Blue Band", {0x1234: b"\xfe\xe7" + bad}), known=("Blue Band",))[0]
+            e = refused(sysble.select_one, [c], system_name=s)
+            check(c.ring_like and c.model is None and is_refusal(e, "S5", "mismatch"),
+                  f"S5 a known name with malformed ring data ({len(bad)} bytes) is refused ({s})")
+            c = cands(s, (a, "Blue Band", {0x1234: b"\xfe\xe7" + bad}))[0]
+            e = refused(sysble.select_one, [c], system_name=s)
+            check(c.ring_like and is_refusal(e, "S4", "not_candidate"),
+                  f"S4 malformed ring data ({len(bad)} bytes) counts as a ring, never as a candidate ({s})")
+        cs = cands(s, (a, "Blue Band", ringdata(A1)), (b, "Pebble", ringdata(A2)))
+        e = refused(sysble.select_one, cs, system_name=s)
+        check(is_refusal(e, "S4", "many"), f"S4 two named rings are many ({s})")
+        c = cands(s, (a, "Blue Band", ringdata(A1)))[0]
+        check(sysble.mark_token(c, SALT) == hashlib.sha256(SALT + b"adv:" + bytes.fromhex("AABBCCDDEE01")).hexdigest(),
+              f"a mark made by 1.0.0 stays valid: salt + adv: + the address ({s})")
 
 
 def test_select_same_ring():
@@ -441,19 +480,19 @@ def test_select_s6():
         t = sysble.mark_token(cs[1], SALT)
         e = refused(sysble.select_one, cs, not_mine={t}, mark_salt=SALT, system_name=s)
         check(is_refusal(e, "S6", "twins"), f"S6 a marked twin still refuses ({s})")
-        stock = (r09data(A1), r09data(A2)) if s == "macos" else (None, None)
+        stock = (ringdata(A1), ringdata(A2)) if s == "macos" else (None, None)
         cs = cands(s, (a, "COLMI Ring 2", stock[0]), (b, "COLMI Ring 2", stock[1]))
         t = sysble.mark_token(cs[1], SALT)
         got = sysble.select_one(cs, not_mine={t}, mark_salt=SALT, system_name=s)
         check(got is cs[0], f"S6 the shared stock name on a Not-mine device is allowed ({s})")
         e = refused(sysble.select_one, cs, system_name=s)
         check(is_refusal(e, "S4", "many"), f"S6 two unmarked stock rings stay many ({s})")
-        cs = cands(s, (a, "Pebble", r09data(A1) if s == "macos" else None), (b, "PEBBLE", None), known=("Pebble",))
+        cs = cands(s, (a, "Pebble", ringdata(A1) if s == "macos" else None), (b, "PEBBLE", None), known=("Pebble",))
         e = refused(sysble.select_one, cs, system_name=s)
         check(is_refusal(e, "S6", "twins"), f"S6 twins compare without case ({s})")
-        cs = cands(s, (a, "Pebble", r09data(A1) if s == "macos" else None), (b, "Pebble2", None), known=("Pebble",))
+        cs = cands(s, (a, "Pebble", ringdata(A1) if s == "macos" else None), (b, "Pebble2", None), known=("Pebble",))
         check(sysble.select_one(cs, system_name=s).name == "Pebble", f"S6 a different name is no twin ({s})")
-        cs = cands(s, (a, "", r09data(A1)), (b, "", None))
+        cs = cands(s, (a, "", ringdata(A1)), (b, "", None))
         check(sysble.select_one(cs, system_name=s).adv_addr is not None, f"S6 nameless devices are no twins ({s})")
         cs = cands(s, (a, "R12_EE01", None), (b, "r12_ee01", None))
         e = refused(sysble.select_one, cs, not_mine={sysble.mark_token(cs[1], SALT)}, mark_salt=SALT, system_name=s)
@@ -461,8 +500,8 @@ def test_select_s6():
     same = A1.replace("DD", "00")                        # another device whose OS key is EE01 too
     for s, rows, label in (
             ("macos", ((U1, "R12_EE01", None), (U2, "COLMI R12_EE01", None)), "two names, one key"),
-            ("macos", ((U1, "COLMI Ring 2", r09data(A1)), (U2, "R09_EE01", None)), "scan response and name"),
-            ("macos", ((U1, "R12_EE01", None), (U2, "COLMI Ring 2", r09data(A1))), "name and scan response"),
+            ("macos", ((U1, "COLMI Ring 2", ringdata(A1)), (U2, "R09_EE01", None)), "scan response and name"),
+            ("macos", ((U1, "R12_EE01", None), (U2, "COLMI Ring 2", ringdata(A1))), "name and scan response"),
             ("windows", ((A1, "R12_EE01", None), (same, "COLMI R12_EE01", None)), "two names, one OS key"),
             ("linux", ((A1, "COLMI Ring 2", None), (same, "COLMI Ring 2", None)), "marked stock name, one OS key")):
         cs = cands(s, *rows)
@@ -614,7 +653,7 @@ def test_fake_world():
     try:
         for s, a, b in (("windows", A1, A2), ("linux", A1, A2), ("macos", U1, U2)):
             w = fakebleak.install(fakebleak.World(s))
-            w.add(StubRing(247), name="COLMI Ring 2", address=a, manufacturer_data=r09data(A1))
+            w.add(StubRing(247), name="COLMI Ring 2", address=a, manufacturer_data=ringdata(A1))
             w.add(None, name="R12_EE02", address=b, trap=True)
             w.add(None, name="Headphones", address=A3 if s != "macos" else U3, trap=True)
             cs = asyncio.run(sysble.scan(0.01, system_name=s))
@@ -665,7 +704,8 @@ def test_privacy():
 
 def main():
     tests = [test_module_shape, test_scan_s2, test_scan_s1, test_names_and_data, test_candidates_windows_linux,
-             test_candidates_macos, test_select_s4, test_select_s4_recount, test_select_s5, test_select_same_ring,
+             test_candidates_macos, test_select_s4, test_select_s4_recount, test_select_s5,
+             test_ring_data_names_no_model, test_select_same_ring,
              test_select_s6, test_select_order_and_system, test_mtu_i6, test_fake_world, test_privacy]
     for t in tests:
         try:

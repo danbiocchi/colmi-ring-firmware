@@ -40,7 +40,7 @@ def row_agrees(build, inflash, file_sha):
     for a file, its file sha256 (its in-flash sha256 is what identified it)."""
     if build.end != models.IMAGE_BASE + len(inflash):
         return False
-    if build.text is not None:
+    if build.texts:
         return True
     digest = bytes(inflash[models.DIGEST_OFF:models.DIGEST_OFF + models.DIGEST_LEN]).hex()
     return digest == build.header_digest and file_sha in (None, build.file_sha256)

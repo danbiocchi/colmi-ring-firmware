@@ -60,7 +60,7 @@ def not_admitted(model, inflash):
     """None when the update code of the app `inflash` may run in the emulator (README rule 1), else why not."""
     _fb, knownbuilds, models = _tools()
     m = knownbuilds.identify(model, inflash)
-    key = m.build.key if m is not None and m.text is None else None
+    key = m.build.key if m is not None and not m.texts else None
     if model == "r12":
         if key == "stock" and _sha(inflash) == models.R12.stock_inflash_sha256:
             return None
@@ -84,22 +84,25 @@ def build_label(model, inflash):
     m = knownbuilds.identify(model, inflash)
     if m is None:
         return f"an unknown image (sha256 {_sha(inflash)[:12]})"
-    return m.build.key + (f" ({m.text.split(bytes(1))[0].decode('ascii', 'replace')})" if m.text and model == "r09"
-                          else " (own greeting)" if m.text else "")
+    said = [m.texts["name"].split(bytes(1))[0].decode("ascii", "replace")] if "name" in m.texts else []
+    said += ["own greeting"] if "greeting" in m.texts else []
+    return m.build.key + (f" ({', '.join(said)})" if said else "")
 
 
 def adv_name(model, inflash, address):
-    """The name the ring advertises: R12 "COLMI R12_<key>"; R09 the text in its name slot ("COLMI Ring 2" stock)."""
+    """The name the ring advertises: the text in its name slot, else the stock one (R12 "COLMI R12_<key>", R09
+    "COLMI Ring 2")."""
     _fb, knownbuilds, models = _tools()
-    if model == "r12":
-        return "COLMI R12_" + address.replace(":", "")[-4:]
-    slot = knownbuilds.TEXT_SLOTS["r09"]
+    stock = "COLMI R12_" + address.replace(":", "")[-4:] if model == "r12" else "COLMI Ring 2"
+    slot = knownbuilds.text_slot(model, "name")
     start = slot.address - models.IMAGE_BASE
-    raw = bytes(inflash[start:start + len(slot.default)]).split(bytes(1))[0]
+    raw = bytes(inflash[start:start + len(slot.default)])
+    if raw == slot.default:                                 # the R12's default is a format text, not a name
+        return stock
     try:
-        return raw.decode("ascii") or "COLMI Ring 2"
+        return raw.split(bytes(1))[0].decode("ascii") or stock
     except UnicodeDecodeError:
-        return "COLMI Ring 2"
+        return stock
 
 
 def _r09_vendor(stock, inflash):

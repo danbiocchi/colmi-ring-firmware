@@ -210,6 +210,55 @@ def t_r09():
     eq(m.restart_proven, False, "I11 R09 restart not proven (M1 does not flip it)")
 
 
+def t_advertising():
+    """docs/07-ble.md 4.2: company 0x1234, FE E7 + the address, from both models."""
+    eq((M.RING_ADV_COMPANY, M.RING_ADV_PREFIX), (0x1234, b"\xfe\xe7"), "S3 the ring data's company and prefix")
+    for k, m in M.MODELS.items():
+        eq((m.adv_company, m.adv_prefix), (M.RING_ADV_COMPANY, M.RING_ADV_PREFIX), f"S3 {k} sends the shared ring data")
+
+
+def t_names():
+    """E4: models.name_problem, the only copy of the name rule."""
+    p = M.name_problem
+    for k, most in (("r09", 15), ("r12", 19)):
+        eq(M.MODELS[k].name_len, (1, most), f"E4 {k} name length")
+        for name, want in ((("A" * most), None), ("A" * (most + 1), "length"), ("", "length"), ("A", None),
+                           ("Blue Band", None), (" x ", None), ("   ", "blank"), ("caf\u00e9", "chars"),
+                           ("a\tb", "chars"), ("a\x7f", "chars"), (None, "chars"), (b"Blue", "chars"),
+                           ("~!@#$^&*()", None)):
+            eq(p(k, name), want, f"E4 {k} name {name!r}")
+        for name in ("COLMI Ring 2", "R09_AB12", "r09_ab12", "R12_AB12", "COLMI R12_AB12", "colmi r12_ab12",
+                     "COLMI R1x", "colmi ring x", "Ring 2", "My RING 2", "COLMI R12"):
+            eq(p(k, name), "model", f"E4 {k}: {name!r} imitates a stock ring")
+        for name in ("COLMI", "Ringo", "Band 2"):
+            eq(p(k, name), None, f"E4 {k}: {name!r} imitates nothing")
+    eq([p("r09", "50% off")] + [p("r12", x) for x in ("50% off", "%", "%%")], [None] + ["percent"] * 3,
+       "E4 a % only where the slot is a format text (R12)")
+    for name in ("Blue R12", "blue r12", "My R12_AB12", "R12"):
+        eq((p("r12", name), p("r09", name)), (None, "model"), f"E4 {name!r}: the ring's own number only")
+    for name in ("Blue R09", "blue r09", "R09", "Ring2", "Ring  2"):
+        eq((p("r09", name), p("r12", name)), (None, "model"), f"E4 {name!r}: the ring's own number only")
+    for name in ("My RT09", "rt09"):
+        eq((p("r09", name), p("r12", name)), (None, "model"), f"E4 {name!r}: E5 would refuse the image (mirror string)")
+    eq((p("r12", "RT11 x"), p("r09", "RT11 x")), (None, "model"), "E4 'RT11 x': E5 would refuse the R09 image")
+    for k, m in M.MODELS.items():
+        other = M.MODELS["r12" if k == "r09" else "r09"]
+        for name in ("Blue " + m.label, m.mirror + "x", other.label, "Ring2", "Blue Band", "R12_EE01x"):
+            if p(k, name) is None:
+                check(M.claimed_model(name) in (None, k) and m.mirror not in name.upper(),
+                      f"E4 {k}: an accepted name never reads as the other model ({name!r})")
+    try:
+        p("r99", "x")
+        check(False, "name_problem of an unknown model must raise")
+    except KeyError:
+        check(True, "")
+    import build_named, build_r12named                      # noqa: E401
+    for k, b in (("r09", build_named), ("r12", build_r12named)):
+        eq(M.MODELS[k].name_len[1], b.SLOT_LEN - 1, f"E4 {k} name length = the builder's slot - 1")
+    eq((M.R09.name_is_format, M.R12.name_is_format), (False, b"%" in build_r12named.SLOT_OLD), "E4 the format slot")
+    eq(set(build_r12named.NAME_TEXT), {"length", "chars", "percent", "blank", "model"}, "build_r12named has every code")
+
+
 def t_builders():
     eq((fwbuild.WRAP, fwbuild.HDR, fwbuild.MAGIC, fwbuild.DIGEST_OFF, fwbuild.BODY_SAFE_MAX, fwbuild.OTA_TOTAL_MAX,
         fwbuild.NOT_READY), (M.WRAP, M.HDR, M.MAGIC, M.DIGEST_OFF, M.BODY_SAFE_MAX, M.TOTAL_MAX, M.NOT_READY),
@@ -256,7 +305,7 @@ def t_engine():
 
 
 def main():
-    for t in (t_old_literals, t_r12, t_shared, t_r09, t_builders, t_engine):
+    for t in (t_old_literals, t_r12, t_shared, t_r09, t_advertising, t_names, t_builders, t_engine):
         try:
             t()
         except Exception as ex:

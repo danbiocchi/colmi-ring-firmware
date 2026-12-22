@@ -343,7 +343,7 @@ pip install -r requirements.txt
 
 ```sh
 python build.py r09 --stock PATH/RT09CR2_3.00.03_260929.bin [--name "My R09"]
-python build.py r12 --stock PATH/RT11CR_1.00.08_250514.bin [--greeting [TEXT]]
+python build.py r12 --stock PATH/RT11CR_1.00.08_250514.bin [--greeting [TEXT]] [--name "Blue R12"]
 ```
 
 `build.py r09` builds h1, 1.0 and 1.1 (and a named 1.1 with `--name`) into `out/`, checks every step, and compares

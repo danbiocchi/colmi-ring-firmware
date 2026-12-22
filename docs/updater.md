@@ -66,11 +66,11 @@ images. The program follows the same rule: the original firmware comes from your
 | Ring | Hardware string | Firmware it can update | What you can install |
 |---|---|---|---|
 | R09 | `RT09CR2_V3.0` | COLMI 3.00.03, and this project's R09 builds (1.1 see below) | 1.1, honest data (recommended, with an optional ring name); h1, security fixes only; Original COLMI firmware 3.00.03 |
-| R12 | `RT11CR_V1.0` | COLMI 1.00.08, and this project's R12 builds (r12g2 see below) | r12h1, security fixes (recommended); r12g2, security fixes and a greeting on a long press; Original COLMI firmware 1.00.08 |
+| R12 | `RT11CR_V1.0` | COLMI 1.00.08, and this project's R12 builds (r12g2 see below) | r12h1, security fixes (recommended); r12g2, security fixes and a greeting on a long press; both with an optional ring name; Original COLMI firmware 1.00.08 |
 
 A ring updates itself with the update code of the firmware it runs now. The program updates a ring only if that
-firmware is proven to take an update. r12g2 took one on a real ring (a greeting this program sets changes only the
-greeting text, not the update code). 1.1 has the same update code as 1.0, byte for byte, and 1.0 took updates on a
+firmware is proven to take an update. r12g2 took one on a real ring (a greeting or ring name this program sets
+changes only that text, not the update code). 1.1 has the same update code as 1.0, byte for byte, and 1.0 took updates on a
 real ring; a real-ring update from 1.1 is part of the release checks, and the release notes say whether it passed.
 Firmware this program does not know is never updated: Install stays greyed out, with "The program does not
 recognise the firmware on this ring".
@@ -89,9 +89,14 @@ The program shows the details of a ring that calls itself an R09, an R12 or "COL
 For other COLMI models (R02, R06, R10, R11 and so on) it only says that the ring is not an R09 or an R12. It does not
 connect to them.
 
-**Ring name (R09, 1.1 only).** 1 to 15 plain letters, digits, spaces or common signs. A name that contains a ring
-model name (R09, R12, COLMI R1, RING 2, COLMI Ring, in capitals or not) is refused. Leave it empty for COLMI's usual
-name. If your ring already has a custom name, type it again: an empty field removes it.
+**Ring name (R09 with 1.1; R12 with r12h1 or r12g2).** Plain letters, digits, spaces or common signs: 1 to 15 on an
+R09, 1 to 19 on an R12 (there without a % sign). A name that looks like another ring is refused, in capitals or not:
+the other model's number (R12 on an R09, R09 on an R12), COLMI R1, COLMI Ring, RING 2, or a factory name such as
+R12_12AB. The ring's own number is fine, for example "Blue R12" on an R12. Leave the field empty for COLMI's usual name.
+If your ring already has a custom name, type it again: an empty field removes it.
+
+Version 1.0.0 of this program cannot update an R12 that has a custom name. It takes the ring for an R09, refuses it and
+changes nothing. Use 1.1.0 or later for that ring.
 
 **Greeting (R12, r12g2 only).** 1 to 16 characters that the ring's display can show. The default is HELLO. The program
 tells you which characters it cannot show. The field starts with HELLO, also when your ring has another greeting.
@@ -228,7 +233,7 @@ This screen only reads. It takes about 15 seconds.
 <img src="img/updater/2-your-ring.png" width="600" alt="The Your ring screen. Model R09, hardware RT09CR2_V3.0 (supported), firmware Original COLMI 3.00.03, battery 84 %, charging. What do you want to install: 1.1, honest data (recommended), with an optional ring name; h1, security fixes only; and the original COLMI firmware 3.00.03, greyed out because the ring already runs it. About 13 minutes. Buttons: Install, Copy details, Back.">
 
 The Firmware line names what runs now, for example Original COLMI, h1, 1.0, 1.1, 1.1 with a custom name, r12h1,
-r12g2 with a greeting, or "not recognised".
+r12g2 with a custom name or greeting, or "not recognised".
 
 To change only the ring name or the greeting, pick the same firmware again and type the new text. This is a full update
 like any other. If the ring already has exactly that text, nothing is sent.

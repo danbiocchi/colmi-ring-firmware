@@ -91,10 +91,10 @@ def ring(k="r12", image=None, **kw):
 
 
 def world(*entries):
-    """entries: (ring, name, address[, trap]). Installs a fresh fake world."""
+    """entries: (ring, name, address[, trap[, manufacturer data]]). Installs a fresh fake world."""
     w = fakebleak.install(fakebleak.World(sysble.system()))
     for e in entries:
-        w.add(e[0], name=e[1], address=e[2], trap=len(e) > 3 and e[3])
+        w.add(e[0], name=e[1], address=e[2], trap=len(e) > 3 and e[3], manufacturer_data=e[4] if len(e) > 4 else None)
     return w
 
 
@@ -727,6 +727,51 @@ def t_session():
     check(rc == EXIT["args"], "--model disagreeing with the session: exit 2")
 
 
+def record_of(s):
+    names = os.listdir(s["records"])
+    with open(os.path.join(s["records"], names[0]), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def t_named():
+    """A ring with its own name: its scan-response data (the same on both models) gives the key, never a model; the
+    hardware string alone gives the model (C3)."""
+    md = {models.RING_ADV_COMPANY: models.RING_ADV_PREFIX + bytes.fromhex(A1.replace(":", ""))}
+    for k in ("r12", "r09"):
+        for name in ("Blue Band", "Blue R12" if k == "r12" else "Blue R09", ""):
+            r, s = ring(k), sess("identify")
+            rc, evs = session_run(s, r, entries=[(r, name, A1, False, md)])
+            ring_ev = next((e for e in evs if e["type"] == "ring"), {})
+            ident = next((e for e in evs if e["type"] == "identity"), {})
+            claim = models.claimed_model(name)            # "Blue R09": r09; the others claim nothing
+            check(rc == 0 and ring_ev.get("model") == claim and ring_ev.get("key") == "EE01"
+                  and ident.get("model") == k and ident.get("supported") is True,
+                  f"C3 identify {k} named {name!r}: exit 0, the name claims {claim}, the hardware says {k} ({rc})")
+            check(record_of(s)["model"] == k, f"C1 the record of {k} named {name!r} holds the hardware's model")
+        other = "R09" if k == "r12" else "R12_EE01"
+        r = ring(k)
+        rc, evs = session_run(sess("identify"), r, entries=[(r, other, A1, False, md)])
+        check(rc == EXIT["identity"] and not r.subs and "battery" not in types_of(evs),
+              f"C3 identify: a {k} whose name claims the other model ({other}) is refused, exit 14 ({rc})")
+    r, s = ring(), sess("preread")
+    rc, evs = session_run(s, r, entries=[(r, "Blue Band", A1, False, md)])
+    check(rc == 0 and os.path.exists(os.path.join(s["work"], "app.bin")) and record_of(s)["model"] == "r12",
+          f"D1 preread of a named R12: the same ring by key and handle_ref, exit 0 ({rc})")
+    r, s = ring("r09"), sess("preread")
+    rc, evs = session_run(s, r, entries=[(r, "Blue Band", A1, False, md)])
+    check(rc == EXIT["identity"] and not r.subs and record_of(s)["model"] == "r12",
+          f"C3 preread for an R12 at a named ring whose hardware is an R09: refused before any subscription ({rc})")
+    r = ring()
+    rc, evs = session_run(sess("preread"), r, entries=[(r, "Blue R09", A1, False, md)])
+    ref = next((e for e in evs if e["type"] == "refused"), {})
+    check(rc == EXIT["refused"] and ref.get("code") == "D1", f"D1 preread: a name that claims the other model ({ref})")
+    for label, image, want in (("new", IMG["r12"], 19), ("old", IMG2["r12"], 17)):
+        r, s = ring(image=image), sess("check")
+        rc, evs = session_run(s, r, entries=[(r, "Blue R12 again", A1, False, md)])
+        v = next((e for e in evs if e["type"] == "verdict"), {})
+        check(rc == want and v.get("result") == label, f"V2 the check finds a renamed R12 by its key: {label} ({rc})")
+
+
 # ------------------------------------------------------------------------------------------ shim and source
 def t_shim():
     import r12read
@@ -821,7 +866,7 @@ def main():
     ap.add_argument("--r12-stock")
     ap.add_argument("--quick", action="store_true")
     a = ap.parse_args()
-    for t in (t_pins, t_file, t_compare, t_ranges, t_reader, t_cli, t_args, t_session, t_shim):
+    for t in (t_pins, t_file, t_compare, t_ranges, t_reader, t_cli, t_args, t_session, t_named, t_shim):
         try:
             t()
         except Exception as ex:

@@ -420,7 +420,7 @@ async def _session_contact(s, events, stop, m, rec, state):
     kind = s["kind"]
     model = models.MODELS[s["model"]] if s["model"] else None
     cand = await ringlink.session_find(s, events, {"preread": "D1", "check": "V2"}.get(kind, "S4"))
-    m.update(key=cand.key, model=cand.model, name=ringlink.name_for_record(cand.name), rssi=cand.rssi)
+    m.update(key=cand.key, model=cand.model or s["model"], name=ringlink.name_for_record(cand.name), rssi=cand.rssi)
     rec.save(m)
     if model is None and cand.model is not None:          # C3: the hardware must agree with the name's model
         model = models.MODELS[cand.model]
@@ -441,7 +441,7 @@ async def _session_link(link, s, events, stop, m, state):
     events.emit("step", name="identity")
     expect_code = {"preread": "D1", "check": "V4"}.get(kind)
     _k, _hw, fw = await link.identity(s["expect"], expect_code or "D1")           # C3, C4 (D1, V4)
-    m["strings"] = dict(link.strings)
+    m.update(strings=dict(link.strings), model=_k)        # a custom name claims no model: the hardware gave it
     events.emit("step", name="layout")
     link.layout()                                                                 # C5
     m["identity"] = "ok"

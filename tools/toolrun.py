@@ -38,6 +38,7 @@ TOOLS = MappingProxyType({                  # name -> repo-relative path (the al
     "build_named.py": "tools/build_named.py",
     "build_r12fix.py": "tools/build_r12fix.py",
     "build_r12greet2.py": "tools/build_r12greet2.py",
+    "build_r12named.py": "tools/build_r12named.py",
     "pathcheck.py": "tools/pathcheck.py",
     "patchview.py": "tools/patchview.py",
     "ringcheck.py": "tools/ringcheck.py",

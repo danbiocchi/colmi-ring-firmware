@@ -106,6 +106,7 @@ Every rule, with its source: section 4.
 | `tools/build_r12fix.py` | R12 r12u1 / r12h1 (`--variant u1` or `--variant h1`). Blocks Bluetooth imports in its process. Pins `TRACE_SHA` |
 | `tools/build_r12greet2.py` | R12 r12g2 (long-press greeting) from r12h1; source `tools/r12_greet2.s` |
 | `tools/build_r12greet.py` | R12 r12g1 (first-tap greeting, superseded); imported by `build_r12greet2.py` |
+| `tools/build_r12named.py` | r12h1 or r12g2 with a custom advertised name (1-19 characters, no `%`); changes only the 20-byte name slot at 0x82d430 and the digest |
 | `tools/fwbuild.py` | image format library and CLI: `info`, `test`, `build` (`--patch`, `--append`), `bl`, `mkpatch`. Refuses to write into `data/firmware` |
 | `tools/thumbasm.py` | dependency-free ARMv6-M Thumb assembler (`assemble`, `assemble_listing`, CLI `--base`) |
 | `tools/fwlib.py` | shared read-only helpers |
@@ -231,7 +232,7 @@ python -I -B tools/thumbasm.py --help
 
 ```sh
 python -I -B build.py r09 --stock <STOCK> [--name "My R09"]
-python -I -B build.py r12 --stock <STOCK_R12> [--greeting [TEXT]]
+python -I -B build.py r12 --stock <STOCK_R12> [--greeting [TEXT]] [--name "Blue R12"]
 python -I -B tools/build_h1.py <STOCK> --variant u1   # u1 image, needed for the 17th test_rxbound check
 python -I -B tools/build_v1.py <STOCK> --tier1        # tier1 image, needed by test_build_v1 and test_v1_emu
 python -I -B tools/fwbuild.py build <STOCK> -o out/test-images/RT09CR2_3.00.03_260929-mod1-deadbyte.bin --patch tools/patches/step1-deadbyte.patch   # needed by test_emu.py
@@ -448,7 +449,7 @@ The R12 uses the same OEM layout: app slot 0x826000/0x24000, FTL 0x84a000/0x4000
 | 1.1 | `8d17482d3e3c58beabff2eaddde74ad98c6e4d7ef1fe893ae13e3622297a8f7f` | 139,200 | `build.py` |
 | r12h1 | `a9d505d7d56f57cedab2d68421ef1c4208a85f7b0294cbd6418b5f2c274144e2` | 141,496 | `build.py` |
 | r12g2, greeting `HELLO` | `645edac22c60ca365b636d02bf4571a3d08674a5459416d35a54761f862f1f57` | 141,740 | `docs/build-and-install.md` §4; `CHANGELOG.md` (prefix) |
-| named 1.1, other greetings | no published value; each name or text gives its own sha256 | | `docs/build-and-install.md` §4 |
+| named 1.1, named r12h1 or r12g2, other greetings | no published value; each name or text gives its own sha256 | | `docs/build-and-install.md` §4 |
 
 ### DIS firmware strings
 
@@ -532,6 +533,7 @@ The wrapper firmware string of 1.x files stays `RT09CR2_3.00.03_260929` (`fwupda
 | 1.0, 1.1, 1.x | R09 honest-data images on h1; 1.x means both |
 | full, tier1 | 1.0 profiles: full = Tier 1 + T2-2 + T2-3 (published); tier1 = Tier 1 only (tests) |
 | named 1.1 | 1.1 advertising a custom name |
+| named r12h1, named r12g2 | the same R12 build advertising a custom name |
 | r12g1, r12g2 | R12 greeting images: first tap (superseded), long press (current) |
 | mod1, mod2 | early test-ladder images: one dead byte, a version mark |
 | RL1.xx | version tag in the DIS firmware string of 1.x builds |
@@ -653,7 +655,7 @@ Linux `$XDG_STATE_HOME/colmi-ring-updater` or `~/.local/state/colmi-ring-updater
 |---|---|---|
 | identify | `ringcheck.py --phase I --session-stdin` | as `ringcheck.py` (section 3) |
 | preread, check | `ringcheck.py --phase A --model M --session-stdin` | as `ringcheck.py` |
-| build | `build.py M --stock <work>/stock.bin [--name=TEXT or --greeting=TEXT] --out <work>/out(2) --events` | 0 ok, 1 refused, 2 args |
+| build | `build.py M --stock <work>/stock.bin [--greeting=TEXT] [--name=TEXT] --out <work>/out(2) --events` | 0 ok, 1 refused, 2 args |
 | dryrun, install | `ringupdate.py --model M --session-stdin` (install starts detached) | as `ringupdate.py` (section 3) |
 
 The session is the first stdin line; events are JSON lines on stdout (`ringlink.EVENT_TYPES`). The runner decides by

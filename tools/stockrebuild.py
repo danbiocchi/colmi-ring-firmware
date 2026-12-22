@@ -140,8 +140,8 @@ def revert_to_stock(model, inflash):
     """Undo our edits, newest first, all or nothing per layer (plan 5.1 step 4).
     `inflash` = header + payload exactly as read from flash (not_ready cleared).
     1. knownbuilds.identify(model, inflash); None -> StockError("identify").
-    2. A family: put the slot default back (knownbuilds.with_text); must equal the parent's in-flash sha256, else
-       StockError(<family key>).
+    2. A family: put the default of each of its text slots back in one step (knownbuilds.with_defaults); must equal
+       the parent's in-flash sha256, else StockError(<family key>).
     3. Then for each Layer from the current build down: every edit of the layer must be in its new state (a patch
        line's new bytes present; a hook = a BL to append_start or above), else StockError("layer:<build>"); put the
        old bytes back, cut the payload at cut_end, set payload_len, recompute the Realtek digest; the result's sha256
@@ -155,12 +155,12 @@ def revert_to_stock(model, inflash):
         raise StockError("identify", f"not a build this program knows ({what})")
     build, chain = match.build, [match.build.key]
     b = bytearray(inflash)
-    if build.text is not None:                                     # D6 step 2 again, checked here on its own
-        slot = knownbuilds.TEXT_SLOTS[model]
-        b = bytearray(knownbuilds.with_text(b, slot, slot.default))
+    if build.texts:                                                # D6 step 2 again, checked here on its own
+        b = bytearray(knownbuilds.with_defaults(model, b, build.texts))
         build = knownbuilds.by_key(model, build.parent)
         if _sha(b) != build.inflash_sha256:
-            raise StockError(match.build.key, f"putting the default {slot.kind} back does not give {build.key}")
+            raise StockError(match.build.key, f"putting the default {' and '.join(match.build.texts)} back does not "
+                                              f"give {build.key}")
         chain.append(build.key)
     while build.key != "stock":
         layer = knownbuilds.LAYERS[model][build.key]

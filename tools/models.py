@@ -1,7 +1,8 @@
 """models.py -- the two rings this project updates, as data: identity strings, names, image layout, limits, time
-limits and the published stock sha256 values. No logic, no I/O, no Bluetooth: ringlink, ringupdate, ringcheck,
-sysble, stockrebuild, knownbuilds and the updater read every ring fact from here, and test_models.py pins each value
-against the tools that already use it (build.py, fwbuild.py, r12update.py, r12read.py, fwupdate.py, r09_find.py).
+limits and the published stock sha256 values, plus the pure name rules (name_key, claimed_model, name_problem). No I/O,
+no Bluetooth: ringlink, ringupdate, ringcheck, sysble, stockrebuild, knownbuilds and the updater read every ring fact
+from here, and test_models.py pins each value against the tools that already use it (build.py, fwbuild.py,
+r12update.py, r12read.py, fwupdate.py, r09_find.py).
 
     import models
     m = models.MODELS["r09"]          # or models.R09 / models.R12
@@ -99,11 +100,14 @@ HOST_BATTERY_MIN = 30                                     # percent when the com
 PLAN_FRESH_SECONDS = 20 * 60                              # install starts within 20 min of the pre-read
 OS_FLOOR = MappingProxyType({"windows": 22000, "macos": (11, 0), "linux": (5, 62)})   # Windows build, macOS, BlueZ
 
+# ---- advertising: the scan response's manufacturer data = FE E7 + 6 address bytes, MSB first (docs/07-ble.md 4.2).
+# Both models send exactly this (seen on a real R12 on 2026-12-22): it says "a ring", never which one.
+RING_ADV_COMPANY = 0x1234
+RING_ADV_PREFIX = bytes.fromhex("fee7")
+
 # ---- names (S3, S4, S6; E4)
 RINGLIKE = re.compile(r"COLMI|\bR[01]\d_|\bR[01]\d\b", re.I)      # any name that may be a ring (r12update U16)
-CUSTOM_NAME_LEN = (1, 15)                                 # printable ASCII 0x20-0x7e (build_named.py)
-CUSTOM_NAME_REFUSED = re.compile("|".join(re.escape(s) for s in ("R09", "R12", "COLMI R1", "RING 2", "COLMI Ring")),
-                                 re.I)                    # names that imitate a model (refusal list item 15)
+STOCK_LIKE = re.compile(r"COLMI R1|COLMI Ring|RING 2", re.I)      # in no custom name, either model (E4)
 GREETING_DEFAULT, GREETING_MAX = "HELLO", 16              # characters; the set is build_r12greet.SEG7
 KEY_RE = re.compile(r"[0-9A-F]{4}")                       # a ring key: last two address bytes, upper-case hex
 
@@ -122,7 +126,10 @@ class Model:
     mirror: str                   # never in this model's hardware, firmware or image (C3, E5)
     name_re: object               # fullmatch: a stock name of this model; group "key" = the name's key if any
     like_re: object               # search: a name that claims this model (r12update R09_NAME / R12_NAME)
-    adv_company: object           # manufacturer data company id carrying the address (R09), or None
+    other_re: object              # search: the other model's number, in no custom name of this model (E4)
+    name_len: tuple               # characters of a custom name: 1 to the name slot's length - 1 (E4)
+    name_is_format: bool          # the name slot is a format text itself, so a custom name may hold no % (E4)
+    adv_company: int              # manufacturer data company id carrying the address
     adv_prefix: bytes             # manufacturer data value: prefix + 6 address bytes, MSB first
     wrapper_fw: str               # wrapper string at 0x10 of every image of this model (E5)
     wrapper_hw: str               # wrapper string at 0x30
@@ -143,7 +150,9 @@ R09 = Model(
     family="RT09", mirror="RT11",
     name_re=re.compile(r"COLMI Ring 2|R09_(?P<key>[0-9A-Fa-f]{4})"),       # r09_find.STOCK_NAME
     like_re=re.compile(r"R09|RING\s*2\b", re.I),
-    adv_company=0x1234, adv_prefix=bytes.fromhex("fee7"),                  # docs/07-ble.md 4.2
+    other_re=re.compile(r"R12|RT11", re.I),                                # RT11: the image gate (E5) refuses it
+    name_len=(1, 15), name_is_format=False,                                # build_named.SLOT, 16 bytes
+    adv_company=RING_ADV_COMPANY, adv_prefix=RING_ADV_PREFIX,
     wrapper_fw="RT09CR2_3.00.03_260929", wrapper_hw="RT09CR2_V3.0",
     stock_file_sha256="eb1641f23b2987a2f0ef8c4aaa1eafaac1098f3186cc9972bdc14a40f83d573d",
     stock_inflash_sha256="ff92f06aff04b7f1d164f813b3e3ea5b48654a2a14169a875dfdb2c9fbff7b07",
@@ -161,7 +170,9 @@ R12 = Model(
     family="RT11", mirror="RT09",
     name_re=re.compile(r"(?:COLMI )?R12_(?P<key>[0-9A-F]{4})", re.I),     # r12update.R12_NAME
     like_re=re.compile(r"(?:COLMI )?R12_([0-9A-F]{4})", re.I),
-    adv_company=None, adv_prefix=b"",                     # unknown until real-ring test T1 records it
+    other_re=re.compile(r"R09|RT09", re.I),                               # RT09: the image gate (E5) refuses it
+    name_len=(1, 19), name_is_format=True,                                # build_r12named.SLOT, 20 bytes
+    adv_company=RING_ADV_COMPANY, adv_prefix=RING_ADV_PREFIX,
     wrapper_fw="RT11CR_1.00.08_250514", wrapper_hw="RT11CR_V1.0",
     stock_file_sha256="3223c2a33c9b313e53c03902ff72d9e80c21107076d5502ac09386392cf8fe28",
     stock_inflash_sha256="751316f5ef4863e4c101f608ac154e2a8096f69acfc1927f6eb20a6a4d3fc9e7",
@@ -172,3 +183,49 @@ R12 = Model(
 )
 
 MODELS = MappingProxyType({R09.key: R09, R12.key: R12})
+
+
+# ---- what an advertised name says (S3), and which names a ring may be given (E4). Pure functions.
+def name_key(name):
+    """(model, key) a name claims: R09_XXXX -> ("r09", "XXXX"), (COLMI )R12_XXXX -> ("r12", "XXXX"),
+    "COLMI Ring 2" -> ("r09", None), anything else -> (None, None). Keys upper-case."""
+    for m in MODELS.values():
+        hit = m.name_re.fullmatch(name or "")
+        if hit:
+            key = hit.group("key")
+            return m.key, key.upper() if key else None
+    return None, None
+
+
+def claimed_model(name):
+    """The model a name claims: a stock name first, else the first model whose like_re finds it (r12update U16)."""
+    model = name_key(name)[0]
+    if model or not name:
+        return model
+    return next((m.key for m in MODELS.values() if m.like_re.search(name)), None)
+
+
+def name_problem(model_key, name):
+    """E4. Why `name` cannot be the custom name of a `model_key` ring, or None. The only copy of the rule (build.py,
+    the name builders and the updater call it). KeyError for an unknown model.
+      "length"   not name_len characters                "chars"   not printable ASCII 0x20-0x7e
+      "percent"  a % where the slot is a format text    "blank"   only spaces
+      "model"    a stock name of any model (any case), "COLMI R1", "COLMI Ring" or "RING 2" in it, the other model's
+                 number, or a name the scan would read as the other model. A ring may carry its own number
+                 ("Blue R12" on an R12)."""
+    m = MODELS[model_key]
+    if not isinstance(name, str):
+        return "chars"
+    if not m.name_len[0] <= len(name) <= m.name_len[1]:
+        return "length"
+    if not all(0x20 <= ord(c) < 0x7F for c in name):
+        return "chars"
+    if m.name_is_format and "%" in name:
+        return "percent"
+    if not name.strip(" "):
+        return "blank"
+    stock = any(re.fullmatch(x.name_re.pattern, name, re.I) for x in MODELS.values())       # in any case
+    if (stock or STOCK_LIKE.search(name) or m.other_re.search(name)
+            or claimed_model(name) not in (None, model_key)):
+        return "model"
+    return None

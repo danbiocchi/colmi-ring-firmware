@@ -129,7 +129,12 @@ jobs:
           python -I -B updater/make_manifest.py --version 0.0.0 --commit "$GITHUB_SHA"
           --repo "$GITHUB_REPOSITORY" --flavor release --out updater/build/updater_manifest.json
 
+      - name: Virtual display for the window's mutants
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb
+
       - name: Mutation tests
         run: |
           python -I -B tools/mutate_ringupdate.py --jobs 4
-          python -I -B updater/mutate_runner.py --jobs 4
+          xvfb-run -a python -I -B updater/mutate_runner.py --jobs 4

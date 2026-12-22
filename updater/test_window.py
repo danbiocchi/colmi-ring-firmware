@@ -13,7 +13,7 @@ import sys
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(HERE)
+ROOT = os.environ.get("M5_REPO_ROOT") or os.path.dirname(HERE)   # mutate_runner: a copy
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 sys.path.insert(0, HERE)
 import fakebleak                                                 # noqa: E402
@@ -346,7 +346,7 @@ def test_details_install():
     check(enabled(button(app, "install")), "details: Install enabled when the runner enables it")
     press(app, root, "install")
     check(fr.names().count("install") == 1, "Install calls runner.install")
-    for name in ("details_name_error", "details_not_charging", "details_unsupported", "details_unexpected"):
+    for name in ("details_name_error", "details_r12_errors", "details_not_charging", "details_unsupported", "details_unexpected"):
         show(app, fr, root, v[name])
         check(not enabled(button(app, "install")), f"{name}: Install greyed")
         if button(app, "install") is not None:
@@ -359,22 +359,22 @@ def test_details_install():
     check(not enabled(button(app, "install")), "selected choice disabled: Install greyed")
     # Typing a name greys Install until the runner has checked the text.
     show(app, fr, root, v["details_r09"])
-    app.roles["text"].insert("end", "Ann")
+    app.roles["text_name"].insert("end", "Ann")
     root.update()
     check(not enabled(button(app, "install")), "typing greys Install")
     deadline = time.monotonic() + 2
     while "set_text" not in fr.names() and time.monotonic() < deadline:
         root.update()
-    check(("set_text", "Ann") in fr.calls, f"set_text sent after typing: {fr.calls[-2:]}")
-    show(app, fr, root, fakerunner.details("r09", text_kind="name", text="Ann"))
-    check(app.roles["text"].get() == "Ann", "entry keeps the text")
+    check(("set_text", "name", "Ann") in fr.calls, f"set_text sent after typing: {fr.calls[-2:]}")
+    show(app, fr, root, fakerunner.details("r09", fields=fakerunner.fields("v11", {"name": "Ann"})))
+    check(app.roles["text_name"].get() == "Ann", "entry keeps the text")
     # A choice clicked right after typing: the text goes to the old choice first, and Install is not left grey.
     fr.calls.clear()
-    app.roles["text"].insert("end", "a")
+    app.roles["text_name"].insert("end", "a")
     app.roles["choice_h1"].invoke()
     pump(app, root, 1)
     got = [c for c in fr.calls if c[0] in ("set_text", "choose_target")]
-    check(got == [("set_text", "Anna"), ("choose_target", "h1")], f"typed text first, then the choice: {got}")
+    check(got == [("set_text", "name", "Anna"), ("choose_target", "h1")], f"typed text first, then the choice: {got}")
     show(app, fr, root, fakerunner.details("r09", selected="h1"))
     check(enabled(button(app, "install")), "choice clicked while typing: Install follows the new choice")
     # The line under the name field, and a refused ring without a time or a choice.
@@ -392,6 +392,111 @@ def test_details_install():
     show(app, fr, root, v["details_unexpected"])
     press(app, root, "check_again")
     check("check_again" in fr.names(), "Check again on Screen 2")
+    # Fields that are not the choice's own, or an error the runner forgot to act on: the window refuses.
+    for wrong in ((), fakerunner.fields("r12h1") * 2, tuple(reversed(fakerunner.fields("r12g2"))),
+                  fakerunner.fields("r12g2", errors={"name": M("text.name_blank")}),
+                  fakerunner.fields("r12g2", errors={"greeting": M("text.greeting_blank")})):
+        show(app, fr, root, fakerunner.details("r12", selected="r12g2", fields=wrong))
+        check(not enabled(button(app, "install")), f"wrong fields: Install greyed {wrong}")
+    app.destroy()
+
+
+def _wait_calls(root, fr, n, seconds=2):
+    deadline = time.monotonic() + seconds
+    while fr.names().count("set_text") < n and time.monotonic() < deadline:
+        root.update()
+
+
+def test_two_fields():
+    """r12g2: a greeting and a name, each with its own text, error, note, timer, focus and cursor."""
+    root, fr, app = make()
+    v = sample_views()
+
+    def r12g2(given=None, **kw):
+        return fakerunner.details("r12", selected="r12g2", fields=fakerunner.fields("r12g2", given, **kw))
+    show(app, fr, root, v["details_r12_texts"])
+    greeting, name = app.roles["text_greeting"], app.roles["text_name"]
+    check(greeting.get() == "HELLO" and name.get() == "", f"the fields: {greeting.get()!r} {name.get()!r}")
+    check(greeting.tk_focusNext() is name, "Tab goes from the greeting to the name")
+    check(greeting.winfo_y() < name.winfo_y() and greeting.winfo_x() == name.winfo_x() < 200,
+          "the greeting is above the name, both next to their labels")
+    shown = texts_of(root)
+    check(all(W.say(t) in shown for t in ("field.greeting", "field.name", "note.greeting_maybe", "note.name_removed")),
+          "each field has its label and its note")
+    show(app, fr, root, v["details_r12_errors"])
+    shown = texts_of(root)
+    check(W.say("text.greeting_chars", chars="K") in shown and
+          W.say("text.name_model", refused="R09, RT09", factory="R12_12AB") in shown, "each field has its own error")
+    # Each field has its own timer: typing in the second never drops or delays the first, and Install waits for both.
+    show(app, fr, root, r12g2())
+    check(enabled(button(app, "install")), "two fields: Install enabled")
+    fr.calls.clear()
+    app.roles["text_greeting"].insert("end", "1")
+    root.update()
+    app.roles["text_name"].insert("end", "Blue")
+    root.update()
+    check(not enabled(button(app, "install")), "two fields: typing greys Install")
+    _wait_calls(root, fr, 2)
+    check(sorted(c for c in fr.calls if c[0] == "set_text") == [("set_text", "greeting", "HELLO1"),
+                                                                ("set_text", "name", "Blue")], f"both sent: {fr.calls}")
+    show(app, fr, root, r12g2({"greeting": "HELLO1", "name": "Blue"}))
+    check(enabled(button(app, "install")), "both checked: Install enabled")
+    # The runner's answer for one field while the other is still being typed: nothing typed is lost, Install waits.
+    W.TEXT_DEBOUNCE_MS, normal = 60000, W.TEXT_DEBOUNCE_MS
+    try:
+        app.roles["text_name"].insert("end", " R12")
+        root.update()
+        W.TEXT_DEBOUNCE_MS = 1
+        app.roles["text_greeting"].delete(0, "end")
+        app.roles["text_greeting"].insert("end", "HI")
+        fr.calls.clear()
+        _wait_calls(root, fr, 1)
+        check([c for c in fr.calls if c[0] == "set_text"] == [("set_text", "greeting", "HI")],
+              f"only the greeting is sent: {fr.calls}")
+        show(app, fr, root, r12g2({"greeting": "HI", "name": "Blue"}))
+        check(app.roles["text_name"].get() == "Blue R12" and app.roles["text_greeting"].get() == "HI",
+              "the name typed meanwhile stays")
+        check(not enabled(button(app, "install")), "a name not sent yet: Install stays grey")
+        button(app, "install").invoke()
+        app._install()
+        check("install" not in fr.names(), "a name not sent yet: Install does nothing")
+        app.roles["choice_r12h1"].invoke()
+        pump(app, root, 1)
+        got = [c for c in fr.calls if c[0] in ("set_text", "choose_target")]
+        check(got[-2:] == [("set_text", "name", "Blue R12"), ("choose_target", "r12h1")],
+              f"another choice: the name goes first: {got}")
+        show(app, fr, root, fakerunner.details("r12", fields=fakerunner.fields("r12h1", {"name": "Blue R12"})))
+        check(app.roles["text_name"].get() == "Blue R12" and "text_greeting" not in app.roles and
+              enabled(button(app, "install")), "r12h1: the name field alone, Install follows")
+        # A screen that comes and goes takes unsent text and its timers with it.
+        app.roles["text_name"].insert("end", "x")
+        W.TEXT_DEBOUNCE_MS = 60000
+        app.roles["text_name"].insert("end", "y")
+        show(app, fr, root, v["find"])
+        check(not app._text_pending and not app._text_afters, "leaving the screen drops the timers")
+        show(app, fr, root, r12g2())
+        check(app.roles["text_name"].get() == "" and enabled(button(app, "install")), "the next ring starts clean")
+    finally:
+        W.TEXT_DEBOUNCE_MS = normal
+    # Focus and cursor stay in the field being typed in when the view is drawn again.
+    for kind, at in (("name", 2), ("greeting", 3)):
+        show(app, fr, root, r12g2({"greeting": "HELLO", "name": "Blue"}))
+        e = app.roles["text_" + kind]
+        e.focus_force()
+        root.update()
+        if root.focus_get() is not e:
+            print("note: this desktop gives the test window no focus; the focus checks were left out")
+            break
+        e.icursor(at)
+        show(app, fr, root, r12g2({"greeting": "HELLO", "name": "Blue"}, notes={"name": M("note.name_removed")}))
+        e2 = app.roles["text_" + kind]
+        check(e2 is not e and root.focus_get() is e2 and e2.index("insert") == at, f"{kind}: focus and cursor stay")
+    # Both fields and every line fit the window at its smallest size without being cut at the side.
+    for name in ("details_r12_texts", "details_r12_longest", "details_r12_errors"):
+        show(app, fr, root, v[name])
+        root.update()
+        check(root.winfo_reqwidth() <= W.MIN_SIZE[0], f"{name}: {root.winfo_reqwidth()} pixels wide")
+        check(root.winfo_height() >= min(root.winfo_reqheight(), root.winfo_screenheight() - 80), f"{name}: height")
     app.destroy()
 
 
@@ -399,7 +504,7 @@ def test_targets():
     root, fr, app = make()
     for model, labels in (("r09", ("choice.v11", "choice.h1", "choice.stock_r09")),
                           ("r12", ("choice.r12h1", "choice.r12g2", "choice.stock_r12"))):
-        extra = R.Choice("u1" if model == "r09" else "r12g1", M("choice.h1"), False, None, True, None)
+        extra = R.Choice("u1" if model == "r09" else "r12g1", M("choice.h1"), False, (), True, None)
         view = fakerunner.details(model, choices=fakerunner._choices(model) + (extra,))
         show(app, fr, root, view)
         radios = [w for w in all_widgets(root) if w.winfo_class() == "TRadiobutton"]
@@ -412,11 +517,14 @@ def test_targets():
         check(fr.calls[-1] == ("choose_target", R.BASE_CHOICES[model][1]), f"{model}: choose_target")
     show(app, fr, root, sample_views()["details_r09"])
     check(any(_text(w) == W.say("field.name") for w in all_widgets(root)), "R09 1.1: name field")
-    show(app, fr, root, sample_views()["details_r12_greeting"])
+    check("text_greeting" not in app.roles, "R09 1.1: no greeting field")
+    show(app, fr, root, sample_views()["details_r12_texts"])
     check(any(_text(w) == W.say("field.greeting") for w in all_widgets(root)), "R12 r12g2: greeting field")
-    check(app.roles["text"].get() == "HELLO", "greeting default shown")
+    check(app.roles["text_greeting"].get() == "HELLO", "greeting default shown")
     show(app, fr, root, sample_views()["details_r12"])
-    check("text" not in app.roles, "r12h1 selected: no text field")
+    check("text_name" in app.roles and "text_greeting" not in app.roles, "r12h1 selected: a name field only")
+    show(app, fr, root, fakerunner.details("r12", selected="stock"))
+    check("text_name" not in app.roles and enabled(button(app, "install")), "stock selected: no text field")
     app.destroy()
 
 
@@ -692,11 +800,15 @@ def test_choice_labels():
     """decision 2: a choice whose label or text field is not its build's is dropped (it could name another build)."""
     root, fr, app = make()
     ch = list(fakerunner._choices("r09"))
-    ch[1] = R.Choice("h1", M("choice.v11"), False, None, True, None)            # h1 shown as "1.1"
-    ch[2] = R.Choice("stock", M("choice.stock_r09"), False, "name", True, None) # stock with a name field
+    ch[1] = R.Choice("h1", M("choice.v11"), False, (), True, None)              # h1 shown as "1.1"
+    ch[2] = R.Choice("stock", M("choice.stock_r09"), False, ("name",), True, None)  # stock with a name field
     show(app, fr, root, fakerunner.details("r09", choices=tuple(ch), selected="h1"))
     check("choice_h1" not in app.roles and "choice_stock" not in app.roles, "mislabelled choices shown")
     check(not enabled(button(app, "install")), "mislabelled choice selected: Install enabled")
+    ch = list(fakerunner._choices("r12"))
+    ch[1] = R.Choice("r12g2", M("choice.r12g2"), False, ("name", "greeting"), True, None)
+    show(app, fr, root, fakerunner.details("r12", choices=tuple(ch), selected="r12g2"))
+    check("choice_r12g2" not in app.roles and not enabled(button(app, "install")), "fields in another order shown")
     app.destroy()
 
 
@@ -705,6 +817,10 @@ def test_list_unknown():
     show(app, fr, root, sample_views()["list"])
     rows = [t for t in texts_of(root) if t.startswith("COLMI R1")]
     check(rows and W.say("list.unknown") in rows[0] and "ends in  " not in rows[0], f"unknown row: {rows}")
+    shown = texts_of(root)
+    for want in ("Blue Band   address ends in EE:03   signal -61", "(no name)   address ends in EE:04   signal -66",
+                 "R12_EE01   R12   address ends in EE:01   signal -52", "COLMI R1   address ends in unknown   signal -80"):
+        check(want in shown, f"list row {want!r}")
     app.destroy()
 
 
@@ -835,6 +951,13 @@ def test_unknown_system():
 
 
 def main():
+    only = [a for a in sys.argv[1:] if a.startswith("test_")]    # mutate_runner: a few of them
+    if only:
+        for name in only:
+            globals()[name]()
+        fakebleak.assert_clean()
+        print(f"test_window: {CHECKS[0] - len(FAILS)}/{CHECKS[0]} checks passed ({', '.join(only)})")
+        return 1 if FAILS else 0
     test_static()
     test_import_blocker()
     for system_name in ("windows", "macos", "linux"):
@@ -842,6 +965,7 @@ def main():
     test_no_stop_during_send()
     test_close_refused_during_send()
     test_details_install()
+    test_two_fields()
     test_targets()
     test_confirm()
     test_results()

@@ -14,6 +14,7 @@ and a pin of every table value (TABLE_SHA256).
 import dataclasses
 import hashlib
 import io
+import operator
 import os
 import re
 import shutil
@@ -68,7 +69,8 @@ STOCK_PAYLOAD = 0x2000
 STOCK_END = EXE + STOCK_PAYLOAD
 SLOT_ADDR = EXE + 0x400
 NAME_DEFAULT = b"SYN Ring 2" + bytes(6)
-GREET_DEFAULT = K.TEXT_SLOTS["r12"].default                # 4 blank, HELLO, 11 blank, 5 blank
+GREET_DEFAULT = K.text_slot("r12", "greeting").default     # 4 blank, HELLO, 11 blank, 5 blank
+FMT_DEFAULT = K.text_slot("r12", "name").default           # the R12's name slot: a format text, 20 bytes
 
 
 def filler(n, seed):
@@ -211,7 +213,7 @@ class World:
         builds = [self.build("stock", None), self.build("a1", "stock", offered=False), self.build("b1", "a1"),
                   self.build("c1", "b1"),
                   K.Build("syn", "c1-text", "c1 with a text", None, None, None, self.end("c1"), FW, True, True, "c1",
-                          self.kind)]
+                          (self.kind,))]
         layers = []
         for key, cut, app in (("a1", STOCK_END, STOCK_END), ("b1", self.end("a1"), self.end("a1")),
                               ("c1", None, None)):
@@ -226,7 +228,7 @@ class World:
             stock_header_digest=self.images["stock"][0x174:0x194].hex(), stock_file_len=len(self.stock_file),
             stock_end=STOCK_END)
         return ({"syn": {b.key: b for b in builds}}, {"syn": {l.build: l for l in layers}},
-                {"syn": K.TextSlot("syn", self.kind, SLOT_ADDR, self.default)}, {"syn": model})
+                {"syn": (K.TextSlot("syn", self.kind, SLOT_ADDR, self.default),)}, {"syn": model})
 
     @contextmanager
     def active(self, known=None, layers=None, slots=None, mdl=None):
@@ -295,17 +297,17 @@ def test_layers_and_chain(w):
     inf, chain = S.revert_to_stock("syn", w.images["c1"])
     check(inf == w.images["stock"] and K.inflash_form(stock_file) == inf,
           f"[{w.kind}] revert_to_stock gives the stock in-flash image; inflash_form(stock file) round-trips")
-    check(K.identify("syn", w.images["b1"]).build.key == "b1" and K.identify("syn", w.images["b1"]).text is None,
+    check(K.identify("syn", w.images["b1"]).build.key == "b1" and not K.identify("syn", w.images["b1"]).texts,
           f"[{w.kind}] D6 step 1: an exact build is identified by its in-flash sha256")
 
 
 def test_family(w):
     """D6 step 2 and the text undo: a valid text other than the default lands on the family's parent."""
-    slot = K.TEXT_SLOTS["syn"]
+    slot = K.TEXT_SLOTS["syn"][0]
     text = b"My ring" + bytes(9) if w.kind == "name" else bytes(4) + bytes([0x76, 0x77]) + bytes(14) + bytes(5)
     img = K.with_text(w.images["c1"], slot, text)
     m = K.identify("syn", img)
-    check(m is not None and m.build.key == "c1-text" and m.text == text,
+    check(m is not None and m.build.key == "c1-text" and dict(m.texts) == {w.kind: text},
           f"[{w.kind}] D6 step 2: a custom {w.kind} on c1 is the family c1-text, with the ring's text")
     out, chain = S.stock_from_ring("syn", img)
     check(out == w.stock_file and chain == ("c1-text", "c1", "b1", "a1", "stock"),
@@ -323,7 +325,7 @@ def test_family(w):
     other = corrupt(img, EXE + 0x40)
     check(K.identify("syn", other) is None, f"[{w.kind}] D6: a custom text plus any other change is not recognised")
     saved = K.identify
-    K.identify = lambda model, inflash: K.Match(K.KNOWN["syn"]["c1-text"], text)       # a wrong identify
+    K.identify = lambda model, inflash: K.Match(K.KNOWN["syn"]["c1-text"], {w.kind: text})     # wrong
     try:
         e = raises(lambda: S.stock_from_ring("syn", other), S.StockError, "c1-text")
     finally:
@@ -499,7 +501,7 @@ def test_identify_refusals(w):
         check(K.identify("syn", img) is None and raises(lambda: S.stock_from_ring("syn", img), S.StockError,
                                                         "identify") is not None,
               f"[{w.kind}] {what}: not recognised, StockError(identify)")
-    named = K.with_text(w.images["c1"], K.TEXT_SLOTS["syn"], b"Name" + bytes(12) if w.kind == "name"
+    named = K.with_text(w.images["c1"], K.TEXT_SLOTS["syn"][0], b"Name" + bytes(12) if w.kind == "name"
                         else bytes(4) + b"\x06" + bytes(20))
     for what, img in (("cut short by 4 bytes", named[:-4]), ("4 bytes longer", named + bytes(4))):
         b = bytearray(img)
@@ -525,7 +527,7 @@ def test_header(w):
           and K.identify_by_header("syn", FW, c1[:HDR]).build.key == "c1",
           f"[{w.kind}] C7: the header digest names stock and c1 exactly")
     text = b"Other" + bytes(11) if w.kind == "name" else bytes(4) + b"\x3f" + bytes(20)
-    fam = K.with_text(c1, K.TEXT_SLOTS["syn"], text)
+    fam = K.with_text(c1, K.TEXT_SLOTS["syn"][0], text)
     with w.active():
         h = K.identify_by_header("syn", FW, fam[:HDR])
         check(h.build is None and h.guess is not None and h.guess.key == "c1-text",
@@ -579,9 +581,25 @@ def test_self_check(w):
                                                                 inflash_sha256="2" * 64, header_digest="3" * 64,
                                                                 offered=False)}),
         ("an offered build missing from OFFER_ORDER", {**good, "a1": rep(good["a1"], offered=True)}),
+        ("a family of a kind without a slot", {**good, "c1-text": rep(good["c1-text"], texts=("other",))}),
+        ("texts that are not a tuple", {**good, "c1-text": rep(good["c1-text"], texts=[w.kind])}),
+        ("two families with the same parent and texts", {**good, "c1-2": rep(good["c1-text"], key="c1-2",
+                                                                             guess_label="c1 with some text")}),
+        ("a guess label on an exact build", {**good, "c1": rep(good["c1"], guess_label="c1?")}),
     ]
     for what, table in mutants:
         with w.active(known={"syn": table}):
+            check(raises(lambda: K.self_check(bp), AssertionError) is not None, f"[{w.kind}] A4 refuses {what}")
+    slot = t[2]["syn"][0]
+    bad_slots = [("no slot", ()), ("a slot that is not in a tuple", slot), ("a slot of another model", (rep(
+        slot, model="r09"),)), ("the same kind twice", (slot, rep(slot, address=SLOT_ADDR + 0x40))),
+        ("a slot in the header", (rep(slot, address=BASE + 0x10),)),
+        ("a slot past the parent's payload", (rep(slot, address=w.end("c1") - 4),))]
+    if w.kind == "name":
+        bad_slots += [("a name slot longer than models.name_len", (rep(slot, default=NAME_DEFAULT + bytes(4)),)),
+                      ("a format-text name slot models does not know", (rep(slot, default=b"%s" + bytes(14)),))]
+    for what, slots in bad_slots:
+        with w.active(slots={"syn": slots}):
             check(raises(lambda: K.self_check(bp), AssertionError) is not None, f"[{w.kind}] A4 refuses {what}")
     low = STOCK_END - 4                                 # a1 ends below the stock end; b1's layer agrees with it
     lay = t[1]["syn"]
@@ -620,7 +638,7 @@ def test_real_check_script(w):
     text = b"Real ring" + bytes(7) if w.kind == "name" else bytes(4) + b"\x3f\x06" + bytes(19)
     other = bytearray(w.stock_file)
     other[0x40] = 0x58                                   # wrapper padding: same in-flash bytes, another file
-    files = {"app": (os.path.join(rec, "app.bin"), K.with_text(w.images["c1"], w.tables()[2]["syn"], text)),
+    files = {"app": (os.path.join(rec, "app.bin"), K.with_text(w.images["c1"], w.tables()[2]["syn"][0], text)),
              "c1": (os.path.join(w.root, "c1.bin"), w.images["c1"]), "stock": (os.path.join(w.root, "s.bin"),
                                                                              w.stock_file),
              "other": (os.path.join(w.root, "o.bin"), bytes(other)),
@@ -664,13 +682,196 @@ def run_synthetic(kind):
         w.close()
 
 
+# ------------------------------------------------------------------------------------------------ tests: two text slots
+class TwoSlots(World):
+    """The R12's case: a name slot (a format text) in every build, a greeting slot only in c1's appended bytes.
+    Families: b1-named on b1; c1-text, c1-named and c1-text-named on c1."""
+
+    def __init__(self):
+        super().__init__("name")
+        self.kind, self.default = "two slots", FMT_DEFAULT
+        self.images = {"stock": stock_inflash(self.default)}
+        a1 = Spec("a1", "stock", lines=[(EXE + 0x500, 2)], hooks=[EXE + 0x600], blob=0x40)
+        b1 = Spec("b1", "a1", lines=[(EXE + 0x700, 4)], hooks=[EXE + 0x800], blob=0x30)
+        c1 = Spec("c1", "b1", lines=[(EXE + 0xA00, 6)], hooks=[EXE + 0xA40], blob=0x60)
+        self.specs = {}
+        for spec in (a1, b1, c1):
+            self.images[spec.key] = forward(self.images[spec.parent], spec)
+            self.specs[spec.key] = spec
+        self.greet_addr = self.end("b1") + 0x20
+        b = bytearray(self.images["c1"])
+        put(b, self.greet_addr, GREET_DEFAULT)
+        self.images["c1"] = finish(b)
+        self.write_patches()
+        self.stock_file = file_form(self.images["stock"])
+
+    def tables(self):
+        known, layers, _slots, mdl = super().tables()
+        builds = {k: b for k, b in known["syn"].items() if not b.texts}
+        for key, parent, texts, guess in (("b1-named", "b1", ("name",), None), ("c1-text", "c1", ("greeting",), None),
+                                          ("c1-named", "c1", ("name",), None),
+                                          ("c1-text-named", "c1", ("name", "greeting"), "c1 with a name or greeting")):
+            builds[key] = K.Build("syn", key, f"label {key}", None, None, None, self.end(parent), FW, True, True,
+                                  parent, texts, guess)
+        lay = dict(layers["syn"])
+        lay["c1"] = dataclasses.replace(lay["c1"], cut_end=self.end("b1"), append_start=self.end("b1"))
+        slots = (K.TextSlot("syn", "name", SLOT_ADDR, FMT_DEFAULT),
+                 K.TextSlot("syn", "greeting", self.greet_addr, GREET_DEFAULT))
+        model = dataclasses.replace(mdl["syn"], name_len=models.R12.name_len, name_is_format=True)
+        return {"syn": builds}, {"syn": lay}, {"syn": slots}, {"syn": model}
+
+
+NAME20, CELLS = b"Blue R12" + bytes(12), bytes(4) + bytes([0x76, 0x30]) + bytes(14) + bytes(5)
+
+
+def test_two_slots(w):
+    """D6 / D9 with two slots: every combination, nothing outside the exact rule."""
+    name, greet = K.TEXT_SLOTS["syn"]
+    b1, c1 = w.images["b1"], w.images["c1"]
+    combos = [("b1-named", "b1", b1, {"name": NAME20}), ("c1-named", "c1", c1, {"name": NAME20}),
+              ("c1-text", "c1", c1, {"greeting": CELLS}),
+              ("c1-text-named", "c1", c1, {"name": NAME20, "greeting": CELLS})]
+    slot = {"name": name, "greeting": greet}
+    for key, parent, img, texts in combos:
+        built = K.with_texts(img, [(slot[k], t) for k, t in texts.items()])
+        m = K.identify("syn", built)
+        check(m is not None and m.build.key == key and dict(m.texts) == texts,
+              f"[two slots] D6: {' and '.join(texts)} on {parent} is {key}, with exactly those texts")
+        check(m is not None and raises(lambda: operator.setitem(m.texts, "name", b""), TypeError) is not None
+              and isinstance(hash(m), int), f"[two slots] {key}: Match.texts is read only")
+        out, chain = S.stock_from_ring("syn", built)
+        rest = ("c1", "b1", "a1", "stock") if parent == "c1" else ("b1", "a1", "stock")
+        check(out == w.stock_file and chain == (key, *rest),
+              f"[two slots] D9: {' > '.join(chain)}, stock file byte for byte")
+        check(K.identify("syn", corrupt(built, EXE + 0x40, digest=False)) is None,
+              f"[two slots] D5: {key} with a wrong digest is not recognised")
+        check(K.identify("syn", corrupt(built, EXE + 0x40)) is None,
+              f"[two slots] D6: {key} with any other byte changed is not recognised")
+        h = K.identify_by_header("syn", FW, built[:HDR])
+        want = "b1-named" if parent == "b1" else "c1-text-named"
+        check(h.build is None and h.guess is not None and h.guess.key == want,
+              f"[two slots] C7: the header of {key} is a guess ({want})")
+    both = K.with_texts(c1, ((name, NAME20), (greet, CELLS)))
+    bad = [("a name with a %", {"name": b"50% off" + bytes(13)}),
+           ("an unprintable name", {"name": b"A\x01" + bytes(18)}),
+           ("a blank greeting", {"greeting": bytes(25)}), ("a name of 20 characters", {"name": b"n" * 20}),
+           ("another format text", {"name": b"%s%02X" + bytes(14)}),
+           ("a good name and an invalid greeting", {"name": NAME20, "greeting": bytes(4) + b"\x80" + bytes(20)}),
+           ("a good greeting and an invalid name", {"name": b"%d" + bytes(18), "greeting": CELLS})]
+    for what, texts in bad:
+        built = K.with_texts(c1, [(slot[k], t) for k, t in texts.items()])
+        check(K.identify("syn", built) is None and raises(lambda: S.stock_from_ring("syn", built), S.StockError,
+                                                          "identify") is not None,
+              f"[two slots] D6: {what} is not recognised")
+    for key in ("stock", "a1"):
+        check(K.identify("syn", K.with_text(w.images[key], name, NAME20)) is None,
+              f"[two slots] D6: a named {key} has no family: not recognised")
+    check(raises(lambda: K.with_text(b1, greet, CELLS), ValueError) is not None
+          and K.with_defaults("syn", both, ("name", "greeting")) == c1
+          and K.with_defaults("syn", both, ("greeting",)) == K.with_text(c1, name, NAME20)
+          and raises(lambda: K.with_defaults("syn", b1, ("greeting",)), ValueError) is not None,
+          "[two slots] b1 has no greeting slot (ValueError); with_defaults puts back exactly the kinds asked for")
+    saved = K.identify
+    for key, texts in (("c1-named", {"name": NAME20}), ("c1-text", {"greeting": CELLS})):
+        K.identify = lambda model, inflash: K.Match(K.KNOWN["syn"][key], texts)          # one changed slot missed
+        try:
+            e = raises(lambda: S.stock_from_ring("syn", both), S.StockError, key)
+        finally:
+            K.identify = saved
+        check(e is not None, f"[two slots] D9: undoing only {key}'s text of an image with both changed stops there")
+    good = w.tables()[0]["syn"]
+    without = {k: b for k, b in good.items() if k != "c1-text-named"}
+    with w.active(known={"syn": without}):
+        check(K.identify("syn", both) is None and K.identify_by_header("syn", FW, both[:HDR]) == K.HeaderMatch(),
+              "[two slots] both changed, no family of both kinds: not recognised; no guess between two equals")
+
+
+def test_two_slots_check(w):
+    """A4 with two slots."""
+    good, rep = w.tables()[0]["syn"], dataclasses.replace
+    name, greet = w.tables()[2]["syn"]
+    absent = os.path.join(w.root, "absent.py")
+    with w.active():
+        check(raises(lambda: K.self_check(absent), AssertionError) is None, "[two slots] A4: the table passes")
+    top = good["c1-text-named"]
+    for what, table in (
+            ("a family of a slot its parent does not have", {**good, "b1-text": rep(good["b1-named"], key="b1-text",
+                                                                                   texts=("greeting",))}),
+            ("texts in another order than the slots", {**good, "c1-text-named": rep(top, texts=("greeting", "name"))}),
+            ("a guess for three families without its own label", {**good, "c1-text-named": rep(top, guess_label=None)}),
+            ("a guess label that is just the label", {**good, "c1-text-named": rep(top, guess_label=top.label)})):
+        with w.active(known={"syn": table}):
+            check(raises(lambda: K.self_check(absent), AssertionError) is not None, f"[two slots] A4 refuses {what}")
+    with w.active(slots={"syn": (name, rep(greet, address=SLOT_ADDR + 19))}):
+        check(raises(lambda: K.self_check(absent), AssertionError) is not None,
+              "[two slots] A4 refuses overlapping slots")
+    mdl = w.tables()[3]["syn"]
+    for field, val in (("name_len", (1, 20)), ("name_len", (0, 19)), ("name_is_format", False)):
+        with w.active(mdl={"syn": rep(mdl, **{field: val})}):
+            check(raises(lambda: K.self_check(absent), AssertionError) is not None,
+                  f"[two slots] A4 refuses models {field} {val!r} against the 20-byte format slot")
+
+
+def run_two_slots():
+    w = TwoSlots()
+    try:
+        with w.active():
+            test_two_slots(w)
+        test_two_slots_check(w)
+    finally:
+        w.close()
+
+
+def test_real_families():
+    """The R12's text families as the table has them, and what a guess says."""
+    fam = {k: b for k, b in K.KNOWN["r12"].items() if b.texts}
+    check({k: (b.parent, b.texts, b.label) for k, b in fam.items()} == {
+        "r12h1-named": ("r12h1", ("name",), "r12h1 with a custom name"),
+        "r12g2-text": ("r12g2", ("greeting",), "r12g2 with a greeting"),
+        "r12g2-named": ("r12g2", ("name",), "r12g2 with a custom name"),
+        "r12g2-text-named": ("r12g2", ("name", "greeting"), "r12g2 with a custom name and greeting")},
+          "R12 families: parent, texts and label of all four", fam)
+    greet, h1, g1 = K.text_slot("r12", "greeting"), K.by_key("r12", "r12h1"), K.by_key("r12", "r12g1")
+    check(greet.address >= max(h1.end, g1.end), "the greeting slot lies past r12h1 and r12g1 (skipped there)")
+    for key, want, shown in (("r12h1", "r12h1-named", "r12h1 with a custom name"),
+                             ("r12g2", "r12g2-text-named", "r12g2 with a custom name or greeting"),
+                             ("r12u1", None, None), ("r12g1", None, None), ("stock", None, None)):
+        b = K.by_key("r12", key)
+        h = K.identify_by_header("r12", b.dis_firmware, header_of(b.end))
+        got = h.guess
+        check(h.build is None and (got.key if got else None) == want
+              and ((got.guess_label or got.label) if got else None) == shown,
+              f"C7: an unknown digest at {key}'s end is {'a guess: ' + shown if want else 'no guess'}")
+
+
+def header_of(end):
+    """A sound 0x400-byte header for a payload that ends at `end`, with a digest no build has."""
+    b = bytearray(HDR)
+    b[0] = models.IC_TYPE
+    struct.pack_into("<H", b, 4, models.IMAGE_ID)
+    struct.pack_into("<I", b, models.EXE_BASE_OFF, EXE)
+    struct.pack_into("<I", b, models.IMAGE_BASE_OFF, BASE)
+    struct.pack_into("<I", b, models.PAYLOAD_LEN_OFF, end - EXE)
+    b[models.DIGEST_OFF:models.DIGEST_OFF + 32] = b"\x5a" * 32
+    return bytes(b)
+
+
 # ------------------------------------------------------------------------------------------------ tests: pure helpers
 def test_helpers():
-    name, greet = K.TEXT_SLOTS["r09"], K.TEXT_SLOTS["r12"]
+    name, name12, greet = K.text_slot("r09", "name"), K.text_slot("r12", "name"), K.text_slot("r12", "greeting")
     for text, ok in ((b"A" + bytes(15), True), (b"x" * 15 + b"\0", True), (b"y" * 16, False), (bytes(16), False),
                      (b"\x01" + bytes(15), False), (b"AB\0C" + bytes(12), False), (b"A" + bytes(14), False),
                      ("A", False)):
         check(K.text_valid(name, text) is ok, f"text_valid name {text!r}: {ok}")
+    check(K.text_valid(name, b"50% off" + bytes(9)), "text_valid R09 name: a % is fine (its slot is no format text)")
+    for text, ok in ((b"Blue R12" + bytes(12), True), (b"x" * 19 + b"\0", True), (b"y" * 20, False), (bytes(20), False),
+                     (b"50% off" + bytes(13), False), (b"%" + bytes(19), False), (b"%%" + bytes(18), False),
+                     (b"A\0%" + bytes(17), False), (name12.default, False), (b"A" + bytes(18), False),
+                     (b"caf\xe9" + bytes(16), False)):
+        check(K.text_valid(name12, text) is ok, f"text_valid R12 name {text!r}: {ok}")
+    check(raises(lambda: K.text_slot("r09", "greeting"), KeyError) is not None
+          and raises(lambda: K.text_slot("r99", "name"), KeyError) is not None,
+          "text_slot: KeyError for a slot or a model that is not known")
     hello = greet.default
     for what, text, ok in (("HELLO", hello, True), ("blank", bytes(25), False),
                            ("a cell no 7-segment character makes", hello[:5] + b"\x80" + hello[6:], False),
@@ -698,6 +899,16 @@ def test_helpers():
                      ValueError) is not None
           and raises(lambda: K.with_text(st[:-1], slot, NAME_DEFAULT), ValueError) is not None,
           "with_text refuses a wrong-length text, a slot past the payload or in the header and an unsound image")
+    two = K.TextSlot("syn", "greeting", SLOT_ADDR + 0x40, bytes(25))
+    zed, cells = b"Zed" + bytes(13), bytes(4) + b"\x06" + bytes(20)
+    both = K.with_texts(st, ((slot, zed), (two, cells)))
+    check(both == K.with_text(K.with_text(st, two, cells), slot, zed) and K.digest_ok(both),
+          "with_texts writes several slots in one step, the digest once: the same bytes as one after the other")
+    for what, pairs in (("two slots that overlap", ((slot, zed), (dataclasses.replace(two, address=SLOT_ADDR + 8),
+                                                                 cells))),
+                        ("the same slot twice", ((slot, zed), (slot, zed))), ("no slot at all", ()),
+                        ("a second text of the wrong length", ((slot, zed), (two, cells[:-1])))):
+        check(raises(lambda: K.with_texts(st, pairs), ValueError) is not None, f"with_texts refuses {what}")
     img = bytearray(0x1000)
     put(img, EXE + 0x10, fwbuild.bl_encode(EXE + 0x10, BASE + 0x900))
     put(img, EXE + 0x20, fwbuild.bl_encode(EXE + 0x20, BASE + 0x1000))
@@ -711,7 +922,8 @@ def test_helpers():
 
 # ------------------------------------------------------------------------------------------------ tests: real table
 R09_PROVEN = {"stock", "u1", "h1", "v10", "v10-named", "v11", "v11-named"}
-R12_PROVEN = {"stock", "r12u1", "r12h1", "r12g1", "r12g2", "r12g2-orig", "r12g2-text"}
+R12_PROVEN = {"stock", "r12u1", "r12h1", "r12h1-named", "r12g1", "r12g2", "r12g2-orig", "r12g2-text", "r12g2-named",
+              "r12g2-text-named"}
 V11_NOTE = ("# code-proven: update path byte-identical to 1.0 (tools/check_update_path.py); release only after "
             "real-ring test T5")
 # research 2 (rebuild.py check-repo): edits per layer and BL hooks among them
@@ -740,8 +952,10 @@ def test_real_table():
           "owner switches: V11_PROVEN_RECEIVER True with the code-proof note (T5 before release), "
           "R12G2_PROVEN_RECEIVER True citing the install record; the proof tool is in tools/")
     check([b.key for b in K.offered("r09")] == ["v11", "v11-named", "h1", "stock"]
-          and [b.key for b in K.offered("r12")] == ["r12h1", "r12g2", "r12g2-text", "stock"],
-          "offered (decision 2): R09 1.1, 1.1 named, h1, stock; R12 r12h1, r12g2, r12g2 with a greeting, stock")
+          and [b.key for b in K.offered("r12")] == ["r12h1", "r12h1-named", "r12g2", "r12g2-text", "r12g2-named",
+                                                      "r12g2-text-named", "stock"],
+          "offered (decision 2): R09 1.1, 1.1 named, h1, stock; R12 r12h1, r12g2, their named / greeting forms, stock")
+    test_real_families()
     for model, m in models.MODELS.items():
         check(K.identify_by_header(model, m.firmware[0], bytes(HDR)) == K.HeaderMatch(),
               f"C7 {model}: an all-zero header is not recognised")
@@ -750,7 +964,7 @@ def test_real_table():
 # every value of the table that a real file proves: sha256 values, ends, DIS strings, parents, layers, text slots
 # (not labels or the owner switches). Change it only together with the table, after check_stockrebuild_real.py on
 # the real read-backs and build files prints "row ok" and MATCH for every one.
-TABLE_SHA256 = "16aff32e53876cdcd9579fe01a935ce7dfd1f8ac68b837274dcb704e8171018c"
+TABLE_SHA256 = "055bc11ee42f5d8ac6d314e818ad71b75e61982a9727408787e2e26b4924433e"
 
 
 def table_fingerprint():
@@ -759,14 +973,13 @@ def table_fingerprint():
         for k in sorted(K.KNOWN[m]):
             b = K.KNOWN[m][k]
             rows.append(("build", m, k, b.file_sha256, b.inflash_sha256, b.header_digest, b.end, b.dis_firmware,
-                         b.parent, b.text))
+                         b.parent, b.texts))
         for k in sorted(K.LAYERS[m]):
             lay = K.LAYERS[m][k]
             rows.append(("layer", m, k, lay.parent, tuple((p, tuple(sorted(s))) for p, s in lay.patches),
                          tuple((a, o.hex(), n.hex() if n is not None else None) for a, o, n in lay.edits),
                          lay.cut_end, lay.append_start))
-        slot = K.TEXT_SLOTS[m]
-        rows.append(("slot", m, slot.kind, slot.address, slot.default.hex()))
+        rows += [("slot", m, slot.kind, slot.address, slot.default.hex()) for slot in K.TEXT_SLOTS[m]]
     return hashlib.sha256(repr(rows).encode()).hexdigest()
 
 
@@ -793,6 +1006,11 @@ def a4_only():
             test_self_check(w)
         finally:
             w.close()
+    w = TwoSlots()
+    try:
+        test_two_slots_check(w)
+    finally:
+        w.close()
     check(raises(K.self_check, AssertionError) is None, "A4: the real table passes self_check")
 
 
@@ -814,7 +1032,7 @@ def test_install_record():
     path = os.path.join(K.ROOT, "docs", "ring-install-record.md")
     with open(path, encoding="utf-8") as f:
         text = f.read()
-    exact = [(m, b) for m in K.KNOWN for b in K.KNOWN[m].values() if b.text is None]
+    exact = [(m, b) for m in K.KNOWN for b in K.KNOWN[m].values() if not b.texts]
     prefixes = sorted(set(re.findall(r"`([0-9a-f]{8,64})\u2026`", text)))
     bad = []
     for p in prefixes:
@@ -830,7 +1048,8 @@ def test_install_record():
 
 
 def test_builder_pins():
-    import build_h1, build_r12fix, build_v1, build_v11, build_named, build_r12greet, build_r12greet2
+    import build_h1, build_r12fix, build_v1, build_v11, build_named, build_r12greet
+    import build_r12greet2, build_r12named
     L09, L12 = K.LAYERS["r09"], K.LAYERS["r12"]
 
     def files(layer):
@@ -854,8 +1073,18 @@ def test_builder_pins():
     check([n for n, _ in files(L09["v11"])] == v11, f"build_v11.PATCH_DIR: the 1.1 layer is its {len(v11)} files")
     check(L09["v11"].edits == tuple((a, build_v11.TAG_OLD, build_v11.TAG_NEW) for a in build_v11.TAG_SLOTS),
           "build_v11.TAG_SLOTS / TAG_OLD / TAG_NEW: the 1.1 layer's in-code edits")
-    check((K.TEXT_SLOTS["r09"].address, len(K.TEXT_SLOTS["r09"].default)) == (build_named.SLOT, build_named.SLOT_LEN)
-          and K.TEXT_SLOTS["r09"].default == b"COLMI Ring 2" + bytes(4), "build_named.SLOT: the R09 name slot")
+    name09, name12 = K.text_slot("r09", "name"), K.text_slot("r12", "name")
+    check((name09.address, len(name09.default)) == (build_named.SLOT, build_named.SLOT_LEN)
+          and name09.default == b"COLMI Ring 2" + bytes(4), "build_named.SLOT: the R09 name slot")
+    check((name12.address, len(name12.default), name12.default) == (build_r12named.SLOT, build_r12named.SLOT_LEN,
+                                                                   build_r12named.SLOT_OLD)
+          and name12.address == 0x82D430 and name12.default == b"%s%01X%01X%01X%01X\0\0",
+          "build_r12named.SLOT / SLOT_OLD: the R12 name slot (the format text of the stock name)")
+    check({k: K.by_key("r12", v).parent for k, v in build_r12named.FAMILY.items()}
+          == {"r12h1": "r12h1", "r12g2": "r12g2", "r12g2-text": "r12g2"}
+          and all(K.by_key("r12", v).texts == ("name",) + tuple(t for t in K.by_key("r12", k).texts)
+                  for k, v in build_r12named.FAMILY.items()),
+          "build_r12named.FAMILY: each input's build with the name added, nothing else")
     ea, hb, hbo = build_r12greet.EDIT_A, build_r12greet.HOOK_B, build_r12greet.HOOK_B_OLD
     check(L12["r12g1"].edits == (ea, (hb, hbo, None))
           and L12["r12g2"].edits == ((build_r12greet2.HOOK_C, build_r12greet2.HOOK_C_OLD, None), ea, (hb, hbo, None))
@@ -863,7 +1092,7 @@ def test_builder_pins():
           "build_r12greet EDIT_A / HOOK_B and build_r12greet2 HOOK_C: the r12g layers")
     check(build_r12greet.H1_END == L12["r12g2"].append_start == L12["r12g1"].cut_end,
           "build_r12greet.H1_END = the r12g layers' append start and cut end")
-    check(K.TEXT_SLOTS["r12"].default == build_r12greet.encode_greeting("HELLO")
+    check(GREET_DEFAULT == build_r12greet.encode_greeting("HELLO")
           and set(build_r12greet.SEG7.values()) == K.SEG7_VALUES
           and build_r12greet.GREETING_CELLS == models.GREETING_MAX,
           "build_r12greet: the greeting slot default is HELLO and SEG7_VALUES is its SEG7 set")
@@ -882,6 +1111,7 @@ def main():
         return 1 if fails or not sys.flags.optimize else 0
     for kind in ("name", "greeting"):
         run_synthetic(kind)
+    run_two_slots()
     test_helpers()
     test_real_table()
     test_import_check()

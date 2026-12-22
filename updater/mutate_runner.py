@@ -5,6 +5,7 @@
 Each mutant weakens one gate or changes one transition in a COPY of updater/ (temp folder; the repo is never
 edited), then runs the tests named for it against the copy (M5_REPO_ROOT points the copy's tests at the real tools,
 read only). A mutant dies when a test fails or hangs past its limit. No Bluetooth: the tests use fakebleak only.
+--list prints the names and checks that every mutant's old text still occurs exactly once (exit 2 if not).
 --jobs N runs N mutants (and N baseline test sets) at once, each in its own copy (default 1).
 """
 import concurrent.futures
@@ -20,23 +21,29 @@ ROOT = os.path.dirname(HERE)
 PY = sys.executable
 LIMIT = 900                                                 # seconds per mutant (a hang counts as killed)
 
-R, J, RC, SC, T = "ringupdater/runner.py", "ringupdater/journal.py", "ringupdater/records.py", \
-    "ringupdater/startcheck.py", "ringupdater/texts.py"
+R, J, RC, SC, T, W = "ringupdater/runner.py", "ringupdater/journal.py", "ringupdater/records.py", \
+    "ringupdater/startcheck.py", "ringupdater/texts.py", "ringupdater/window.py"
 PURE = [("test_runner.py", ["test_pure", "test_gates", "test_decide_tables"])]
+WIN = [("test_window.py", ["test_two_fields", "test_details_install"])]      # needs a display
 
 # (name, file, old text, new text, tests); or (name, file, [(old, new), ...], None, tests). Every old text
 # must occur exactly once.
 MUTANTS = [
     # ---- texts and choices (E4)
-    ("E4 name length", R, "if not lo <= len(text) <= hi:", "if not lo <= len(text) <= hi + 1:", PURE),
-    ("E4 name chars", R, "if not all(0x20 <= ord(c) < 0x7F for c in text):", "if False:", PURE),
-    ("E4 name imitates a model", R, "if models.CUSTOM_NAME_REFUSED.search(text):", "if False:", PURE),
+    ("E4 name length", R, "            return msg(NAME_WHY[why], most=models.MODELS[model].name_len[1])",
+     "            return None", PURE),
+    ("E4 name chars, percent and blank", R, "        return msg(NAME_WHY[why]) if why is not None else None",
+     "        return None", PURE),
+    ("E4 name imitates a model", R, "            return msg(NAME_WHY[why], refused=words, factory=factory)",
+     "            return None", PURE),
+    ("E4 the other model's name rule", R, "why = models.name_problem(model, text) if text else None",
+     "why = models.name_problem(\"r09\", text) if text else None", PURE),
+    ("E4 a text the model does not take", R, "    if given:\n        raise ValueError(\"a text this model's",
+     "    if False:\n        raise ValueError(\"a text this model's", PURE),
     ("E4 greeting length", R, "if not 1 <= len(text) <= models.GREETING_MAX:",
      "if not 0 <= len(text) <= models.GREETING_MAX:", PURE),
     ("E4 greeting chars", R, "        if bad:                                                                           # E4",
      "        if False:", PURE),
-    ("E4 name blank", R, [("        if not text.strip(\" \"):                                                           # E4\n            return msg(\"text.name_blank\")",
-                           "        if False:\n            return msg(\"text.name_blank\")")], None, PURE),
     ("E4 greeting blank", R, [("        if not text.strip(\" \"):                                                           # E4\n            return msg(\"text.greeting_blank\")",
                                "        if False:\n            return msg(\"text.greeting_blank\")")], None, PURE),
     # ---- battery, grey reasons
@@ -66,7 +73,9 @@ MUTANTS = [
     ("D8", R, "    if not match.build.proven_receiver:                                                   # D8",
      "    if False:", PURE),
     ("D10 gate", R, "if not battery_ok(battery, tick_on_charger):", "if False:", PURE),
-    ("E6 already runs", R, "if tb.text is None and tb.inflash_sha256 == _sha(inflash):", "if False:", PURE),
+    ("E6 already runs", R, "if not tb.texts and tb.inflash_sha256 == _sha(inflash):", "if False:", PURE),
+    ("E6 already runs with the same texts", R, "if match.build.key == target and dict(match.texts) == want:", "if False:",
+     PURE),
     ("D9 sha", R, "if _sha(stock) != _stock_build(model).file_sha256 or not chain or chain[-1] != \"stock\":",
      "if not chain:", PURE),
     ("D9 exception", R, "    except Exception:                                       # StockError or any doubt: nothing is sent\n        return stop(\"result.stock_unproven\")",
@@ -78,7 +87,15 @@ MUTANTS = [
      "if sha != tb.file_sha256:", PURE),
     ("E4 twice", R, "if not isinstance(out2_file, (bytes, bytearray)) or bytes(out_file) != bytes(out2_file):",
      "if False:", PURE),
-    ("E4 exact text", R, "if not text or match.text != slot_text(model, tb.text, text):", "if not text:", PURE),
+    ("E4 exact texts", R, "if dict(match.texts) != slot_texts(model, target, texts):",
+     "if not slot_texts(model, target, texts):", PURE),
+    ("E4 exact texts without the name", R, "if dict(match.texts) != slot_texts(model, target, texts):",
+     "if dict(match.texts, name=0) != dict(slot_texts(model, target, texts), name=0):", PURE),
+    ("E4 exact texts without the greeting", R, "if dict(match.texts) != slot_texts(model, target, texts):",
+     "if dict(match.texts, greeting=0) != dict(slot_texts(model, target, texts), greeting=0):", PURE),
+    ("E4 parent of a named R12", R, "\"r12g2-named\": \"r12g2\",\n", "\"r12g2-named\": \"r12h1\",\n", PURE),
+    ("the r12named step", R, "\"r12g2-named\": \"r12named\",", "\"r12g2-named\": \"r12g2\",",
+     [("test_runner.py", ["test_build_codes"])]),
     ("E4 revert chain", R, "if len(chain) < 2 or chain[1] != TEXT_PARENT[target] or chain[-1] != \"stock\" \\",
      "if chain[-1] != \"stock\" \\", PURE),
     ("E4 revert stock sha", R, "                or _sha(back) != _stock_build(model).inflash_sha256:",
@@ -172,13 +189,13 @@ MUTANTS = [
      "        pass", [("test_runner.py", ["test_review2"])]),
     ("D10 offered tick only", R, "\"ring_on_charger\" in c[\"ticks\"] & ticks)", "\"ring_on_charger\" in ticks)",
      [("test_runner.py", ["test_review2"])]),
-    ("S3 name before step 3", R, "                    records.add_known_name(self.paths, self.settings, text)",
+    ("S3 name before step 3", R, "                    records.add_known_name(self.paths, self.settings, new_name)",
      "                    pass", [("test_runner.py", ["test_e2e"])]),
     # ---- review 3 (each mutant restores the behaviour before the second 1.0.0 draft at one point)
-    ("greeting by its cells", R, "return \"r12g2\" if is_default_greeting(text) else \"r12g2-text\"",
-     "return \"r12g2\" if (text or models.GREETING_DEFAULT) == models.GREETING_DEFAULT else \"r12g2-text\"",
+    ("greeting by its cells", R, "own = \"greeting\" in takes and not is_default_greeting(texts.get(\"greeting\"))",
+     "own = \"greeting\" in takes and (texts.get(\"greeting\") or \"HELLO\") != \"HELLO\"",
      [("test_runner.py", ["test_review3"])]),
-    ("a text choice stays open", R, "same = running is not None and base not in TEXT_CHOICE and",
+    ("a text choice stays open", R, "same = running is not None and base not in BASE_TEXTS and",
      "same = running is not None and", [("test_runner.py", ["test_review3"])]),
     ("Try again only for the same ring", R, "or keep[:2] != (self.ring[\"key\"], self.ring[\"model\"]):", "or False:",
      [("test_runner.py", ["test_review3"])]),
@@ -190,6 +207,20 @@ MUTANTS = [
     ("identity check starts empty", R,
      "        self.choice, self.texts, self.text_errors, self.keep = None, {}, {}, None      # another ring may answer",
      "        pass", [("test_runner.py", ["test_review3"])]),
+    # ---- several text fields
+    ("a guess says only what is known", R, "sure = not several or bool(name and is_stock_name(name))", "sure = True",
+     [("test_runner.py", ["test_review3"])]),
+    ("a text only for the choice's own fields", R, "if kind not in BASE_TEXTS.get(self.choice, ()) or not",
+     "if not", [("test_runner.py", ["test_fields"])]),
+    ("an error in any field", R, "err = next((f.error for f in fields if f.error is not None), None)",
+     "err = fields[0].error if fields else None", [("test_runner.py", ["test_fields"])]),
+    ("two fields: a timer each", W, "        self._stop_timer(kind)                                   # its own",
+     "        for k in list(self._text_afters):\n            self._stop_timer(k)  # its own", WIN),
+    ("two fields: Install waits for both", W, "        self._text_pending.discard(kind)", "        self._text_pending.clear()",
+     WIN),
+    ("two fields: a text typed meanwhile stays", W, "if f.kind in keep and f.kind in self._text_pending else f.text",
+     "if False else f.text", WIN),
+    ("a field with an error in the window", W, "and all(f.error is None for f in v.fields)", "and True", WIN),
     # ---- journal
     ("classify unknown", J, "    return \"check_first\"                                    # 05_pending, unreadable, anything unknown (A5)",
      "    return \"free\"", [("test_journal.py", [])]),
@@ -341,23 +372,33 @@ def run_mutant(m):
         shutil.rmtree(dest, ignore_errors=True)
 
 
+def anchors_fit(todo):
+    """True if every old text of `todo` occurs exactly once in its file; the others are printed."""
+    good = True
+    for m in todo:
+        with open(os.path.join(HERE, *m[1].split("/")), encoding="utf-8") as f:
+            body = f.read()
+        for old, _new in pairs(m):
+            if body.count(old) != 1:
+                print(f"BAD MUTANT {m[0]!r}: text occurs {body.count(old)} times")
+                good = False
+    return good
+
+
 def main(argv):
     listing, jobs, only = parse(argv)
     if listing:
         for m in MUTANTS:
             print(m[0])
-        return 0
+        good = anchors_fit(MUTANTS)
+        print(f"mutate_runner: {len(MUTANTS)} mutants, {'every old text fits' if good else 'some do not fit'}")
+        return 0 if good else 2
     todo = [m for m in MUTANTS if not only or m[0] in only]
+    if not anchors_fit(todo):
+        return 2
     # the unmutated copy must pass first (else a "kill" proves nothing)
     base = tempfile.mkdtemp(prefix="m5-mutate-base-")
     copy_updater(base)
-    for m in todo:
-        with open(os.path.join(base, *m[1].split("/")), encoding="utf-8") as f:
-            body = f.read()
-        for old, _new in pairs(m):
-            if body.count(old) != 1:
-                print(f"BAD MUTANT {m[0]!r}: text occurs {body.count(old)} times")
-                return 2
     sets = []
     for m in todo:
         for t in m[4]:

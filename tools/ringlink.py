@@ -940,7 +940,7 @@ async def cli_find(seconds, model, not_address, address, expect_name, log):
     if name_twins(found, target, expect_name, not_address):
         raise CliRefused("twins", "another device also advertises the expected name; nothing was contacted")
     c = next(c for c in cands if getattr(c.handle, "address", None) == target)
-    if c.problem is not None:                             # S5: also the R09's scan-response address
+    if c.problem is not None:                             # S5: also the ring's scan-response address
         raise CliRefused("mismatch", "the ring's name, scan response and Bluetooth address do not agree; nothing was "
                          "contacted")
     return c.handle, c.name, c.rssi, target

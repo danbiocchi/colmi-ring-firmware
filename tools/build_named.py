@@ -16,6 +16,7 @@ is executed here.
 import argparse, hashlib, os, struct, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fwbuild
+import models
 from fwbuild import Image, WRAP, PAY
 from disasm import make_cs
 import toolrun
@@ -81,19 +82,15 @@ def main(argv=None):
         if SLOT <= w < SLOT + SLOT_LEN:
             refs.append(hex(o - WRAP + BASE))
     ok(not refs, f"no literal word points into the slot {refs}")
-    try:
-        nb = name.encode("ascii")
-    except UnicodeEncodeError:
-        nb = b""
-    good_name = bool(nb) and all(0x20 <= c < 0x7F for c in nb) and 1 <= len(nb) <= SLOT_LEN - 1     # E4
-    ok(good_name, f"name is 1-{SLOT_LEN - 1} printable ASCII characters ({len(name)} given; adv data allows 26, "
-       f"the name buffer 23)")
-    if good_name and not nb.strip(b" "):                                                           # E4
+    why = models.name_problem("r09", name)                                                         # E4
+    ok(why not in ("length", "chars"), f"name is 1-{SLOT_LEN - 1} printable ASCII characters ({len(name)} given; adv "
+       f"data allows 26, the name buffer 23)")
+    if why == "blank":                                                                             # E4
         ok(False, NAME_BLANK)
-        good_name = False
-    if not good_name:
+    if why not in (None, "model"):                  # "model": build.py refuses it for the updater; allowed here
         print("RESULT: FAIL, nothing written")
         return 1
+    nb = name.encode("ascii")
     new = nb + b"\0" * (SLOT_LEN - len(nb))
     img, _ = fwbuild.apply_patches(Image(v1), [(hex(SLOT), old, new, "name")])
     img.recompute()

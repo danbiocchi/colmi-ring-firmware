@@ -582,7 +582,17 @@ def part_b(tmp):
             (["r12", "--stock", junk, "--greeting", "A" * 17], "1-16 characters", "E4 a 17-character greeting"),
             (["r09", "--stock", junk, "--name", "   "], "not only spaces", "E4 a name of spaces only"),
             (["r12", "--stock", junk, "--greeting", "    "], "not only spaces", "E4 a greeting of spaces only"),
-            (["r12", "--stock", junk, "--greeting", " \t "], "not only spaces", "E4 a greeting of blanks and a tab")):
+            (["r12", "--stock", junk, "--greeting", " \t "], "not only spaces", "E4 a greeting of blanks and a tab"),
+            (["r12", "--stock", junk, "--name", "x" * 20], "--name must be 1-19", "E4 a 20-character R12 name"),
+            (["r12", "--stock", junk, "--name", ""], "--name must be 1-19", "E4 an empty R12 name"),
+            (["r12", "--stock", junk, "--name", "caf\u00e9"], "--name must be 1-19", "E4 a non-ASCII R12 name"),
+            (["r12", "--stock", junk, "--name", "50% off"], "must not hold a %", "E4 a % in an R12 name"),
+            (["r12", "--stock", junk, "--name", "   "], "not only spaces", "E4 an R12 name of spaces only"),
+            (["r12", "--stock", junk, "--name", "Blue R09"], "imitates another ring", "E4 an R12 named as an R09"),
+            (["r12", "--stock", junk, "--name", "COLMI R12_AB12"], "imitates another ring", "E4 a stock R12 name"),
+            (["r12", "--stock", junk, "--name", "Blue R12"], "is not the stock R12 file", "E1 after a good R12 name"),
+            (["r12", "--stock", junk, "--greeting", "WOW", "--name", "Blue R12"], "cannot be shown",
+             "E4 a bad greeting with a good name")):
         code, text, left = build_cli(tmp, args)
         check(code == 1 and want in text and not left, f"{what}: exit 1, nothing written ({want!r})")
     import build_r12greet
@@ -682,13 +692,14 @@ def part_b_chain(tmp):
                 "build_named.py": [b"named", b"named, other bytes"]}
         e = chain(B, root, stock, log, outs, "r09", name="Blue Band", strict=True)
         check(e is not None and e.code == "E4" and e.kind == "twice", "E4: two named builds that differ -> stop")
-        for name in ("My R09", "r12 ring", "colmi ring x", "Ring 2", "COLMI R1x"):
+        for name in ("My R12", "r12 ring", "colmi ring x", "Ring 2", "COLMI R1x", "R09_AB12"):
             e = chain(B, root, stock, [], {}, "r09", name=name, strict=True)
             check(e is not None and e.code == "E4" and e.kind == "name",
                   f"E4 updater mode: the name {name!r} imitates a model -> refused before any builder")
-        e = chain(B, root, stock, [], {"build_h1.py": [b"h1"], "build_v1.py": [b"v10"], "build_v11.py": [b"v11"],
-                                       "build_named.py": [b"n", b"n"]}, "r09", name="My R09", strict=False)
-        check(e is None, "CLI mode keeps today's name rule (1-15 printable ASCII): 'My R09' builds")
+        for name, strict in (("My R09", False), ("My R12", False), ("My R09", True)):
+            e = chain(B, root, stock, [], {"build_h1.py": [b"h1"], "build_v1.py": [b"v10"], "build_v11.py": [b"v11"],
+                                           "build_named.py": [b"n", b"n"]}, "r09", name=name, strict=strict)
+            check(e is None, f"R09 name {name!r} builds ({'updater: its own number' if strict else 'CLI: any name'})")
         log = []
         e = chain(B, root, stock, log, {"build_r12fix.py": [b"r12h1"], "build_r12greet2.py": [b"hello"]}, "r12",
                   greeting="HELLO")
@@ -705,11 +716,42 @@ def part_b_chain(tmp):
         e = chain(B, root, stock, [], {"build_r12fix.py": [b"r12h1"], "build_r12greet2.py": [b"hi", b"ho"]}, "r12",
                   greeting="HI 2026")
         check(e is not None and e.code == "E4", "E4: two greeting builds that differ -> stop")
+        part_b_r12named(B, root, stock)
         part_b_original(B, root, stock)
         part_b_e2(B, root, stock)
         part_b_events(B, tmp, stock)
     check(B.PUBLISHED["r12g2"] == "645edac22c60ca365b636d02bf4571a3d08674a5459416d35a54761f862f1f57",
           "PUBLISHED holds r12g2 with HELLO (645edac2...)")
+
+
+def part_b_r12named(B, root, stock):
+    """build.py r12 --name: r12h1 -> [r12g2] -> the named copy of the last one, built twice."""
+    h1, g2, nm = "build_r12fix.py", "build_r12greet2.py", "build_r12named.py"
+    for greeting, tags, src, out in (
+            (None, {}, B.R12_H1, "r12/named/images/RT11CR_1.00.08_250514-r12h1-named.bin"),
+            ("HELLO", {g2: [b"hello"]}, B.R12_G2, "r12/named/images/RT11CR_1.00.08_250514-r12g2-named.bin"),
+            ("HI 2026", {g2: [b"hi", b"hi"]}, B.R12_G2, "r12/named/images/RT11CR_1.00.08_250514-r12g2-named.bin")):
+        log, want = [], [h1] + [g2] * len(tags.get(g2, ())) + [nm, nm]
+        e = chain(B, root, stock, log, {h1: [b"r12h1"], **tags, nm: [b"n", b"n"]}, "r12", greeting=greeting,
+                  name="-Blue-", strict=True)
+        named = [a for n, a in log if n == nm]
+        check(e is None and len(named) == 2 and all("--name=-Blue-" in a and a[a.index("--in") + 1]
+                                                    == os.path.join(root, src) for a in named)
+              and named[0][-1].replace("\\", "/").endswith(out) and named[1][-1] != named[0][-1],
+              f"r12 --name with greeting {greeting!r}: the last image is the input, --name= joined, {out}, twice")
+        check([n for n, _ in log] == want, f"r12 --name with greeting {greeting!r}: the builders in order ({len(log)})")
+    for tags, code, what in (([b"n", b"other"], "E4", "two named builds that differ"), ([1], "E2", "a failing builder"),
+                             ([None], "E2", "a builder that writes nothing")):
+        e = chain(B, root, stock, [], {h1: [b"r12h1"], nm: tags}, "r12", greeting=None, name="Blue R12")
+        check(e is not None and e.code == code, f"r12 --name: {what} -> {code}")
+    e = chain(B, root, stock, [], {h1: [b"r12h1 changed"], nm: [b"n", b"n"]}, "r12", greeting=None, name="Blue R12")
+    check(e is not None and e.code == "E3", "E3: r12h1 that differs stops before the named copy")
+    for name in ("x" * 20, "", "50% off", "  ", "Blue R09", "R12_AB12", "Ring 2", "My RT09"):
+        for strict in (True, False):
+            log = []
+            e = chain(B, root, stock, log, {}, "r12", greeting=None, name=name, strict=strict)
+            check(e is not None and (e.code, e.kind) == ("E4", "name") and not log,
+                  f"E4 R12 name {name!r} ({'updater' if strict else 'CLI'}) -> refused before any builder")
 
 
 def part_b_original(B, root, stock):
@@ -809,9 +851,15 @@ def part_b_events(B, tmp, stock):
           and ev[2][1]["published"] == "differs" and ev[3][1]["code"] == "E3" and ev[4][1] == {"code": 1,
                                                                                               "name": "refused"},
           "--events on an E3 stop: built (differs), refused E3, exit 1")
-    code, ev, _ = main_events(B, ["r09", "--stock", stock, "--name", "My R09", "--out", root], {})
+    code, ev, _ = main_events(B, ["r09", "--stock", stock, "--name", "My R12", "--out", root], {})
     check(code == 1 and [(t, f.get("code")) for t, f in ev] == [("hello", None), ("refused", "E4"), ("exit", 1)],
           "--events (the updater) refuses a name that imitates a model: refused E4, exit 1")
+    code, ev, text = main_events(B, ["r12", "--stock", stock, "--name", "Blue R12", "--out", root],
+                                 {"build_r12fix.py": [b"r12h1"], "build_r12named.py": [b"n", b"n"]})
+    check(code == 0 and text == "" and [f["name"] for t, f in ev if t == "step"] == ["r12h1", "r12named"]
+          and [(f["step"], f["file"], f["published"]) for t, f in ev if t == "built"][1]
+          == ("r12named", "r12/named/images/RT11CR_1.00.08_250514-r12h1-named.bin", "none"),
+          "--events r12 --name: steps r12h1, r12named; the named image has no published value")
     import knownbuilds
     orig, secret = knownbuilds.by_key("r12", "r12g2-orig"), hashlib.sha256(image(b"orig")).hexdigest()
     with patched(knownbuilds, by_file=lambda m, s: orig if (m, s) == ("r12", secret) else knownbuilds.by_file(m, s)):

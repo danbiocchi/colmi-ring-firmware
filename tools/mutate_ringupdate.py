@@ -383,7 +383,7 @@ MUTATIONS = [
     ("A5 a lock file that cannot be opened crashes", L,
      '        raise JournalError(f"the journal lock cannot be opened ({type(ex).__name__})") from None',
      "        raise"),
-    ("S5 command line: the R09 scan response not compared", L,
+    ("S5 command line: the ring's scan response not compared", L,
      "    if c.problem is not None:                             # S5", "    if False:  # S5"),
     ("C3 identify: the name's model not applied", C, "    if model is None and cand.model is not None:          # C3",
      "    if False:  # C3"),

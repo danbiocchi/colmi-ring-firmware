@@ -40,6 +40,7 @@ TEXT_DEBOUNCE_MS = 350            # name / greeting typed: send set_text this lo
 SHUTDOWN_POLL_MS = 100
 ONCE_MS = 3000                    # a pressed button comes back after this if nothing changed
 SHUTDOWN_MAX_MS = 7000            # runner.shutdown returns within 5 s; the window gives it a little more
+TEXT_WIDTH = 22                   # characters a name or greeting field shows (the longest: 19, an R12 name)
 WRAP = 600                        # label wrap length (pixels)
 MIN_SIZE = (720, 560)
 SEND_STEPS = (3,)                 # I16: the install child runs; no close, no Stop
@@ -123,9 +124,9 @@ class App:
         self.destroyed = False
         self.about = None
         self.last_progress = None
-        self._text_var = None
-        self._text_after = None
-        self._text_pending = False
+        self._text_vars = {}                                     # text kind -> StringVar of its field on screen
+        self._text_afters = {}                                   # text kind -> its debounce timer
+        self._text_pending = set()                               # kinds typed in and not sent to the runner yet
         self._notice_after = None
         self._bar_kind = None                                    # None | "notice" | "ask" | "refused"
         self._shutdown_done = threading.Event()
@@ -194,7 +195,9 @@ class App:
             self._clear_bar()
         self.screen, self.view = screen, view
         if screen != "details":
-            self._text_var, self._text_pending = None, False
+            for kind in tuple(self._text_afters):
+                self._stop_timer(kind)
+            self._text_vars, self._text_pending = {}, set()
 
     def _fit(self):
         """Grow the window to its content (never past the screen); never shrink it under the person."""
@@ -363,8 +366,10 @@ class App:
             fr = ttk.Frame(b)
             fr.pack(fill="x", pady=2)
             unknown = say("list.unknown")
-            text = say("list.row", name=row.name, model=model_label(row.model) or unknown,
-                       key2=key2(row.key) or unknown, rssi=unknown if row.rssi is None else row.rssi)
+            model = model_label(row.model)                       # a custom name does not tell the model: no word for it
+            text = say("list.row" if model else "list.row_no_model", name=row.name or say("list.no_name"),
+                       key2=key2(row.key) or unknown, rssi=unknown if row.rssi is None else row.rssi,
+                       **({"model": model} if model else {}))
             ttk.Label(fr, text=text).pack(side="left")
             if row.can_hide:
                 self._button(fr, "btn.not_mine", self._once(lambda r=row.row: self.runner.mark_not_mine(r)),
@@ -381,23 +386,30 @@ class App:
     # ---- Screen 2
     def _offered(self, v):
         """decision 2: exactly the runner's base choices for this model, in that order, each with the label and text
-        field of its own build; anything else is dropped."""
+        fields of its own build; anything else is dropped."""
         allowed = R.BASE_CHOICES.get(v.model, ())
         by = {c.build: c for c in v.choices if c.build in allowed
               and getattr(c.label, "id", None) == R.CHOICE_TEXT_ID.get((v.model, c.build))
-              and c.text_kind == R.TEXT_CHOICE.get(c.build, (None,))[0]}
+              and c.text_kinds == R.BASE_TEXTS.get(c.build, ())}
         return [by[k] for k in allowed if k in by]
 
     def install_allowed(self, v):
         """Screen 2 Install: the runner enables it and the window finds nothing against it."""
         offered = {c.build: c for c in self._offered(v)}
         chosen = offered.get(v.selected)
-        return bool(v.install_enabled and v.install_reason is None and v.text_error is None and chosen is not None
-                    and chosen.enabled and v.model in models.MODELS and not self.damaged)                # A3
+        return bool(v.install_enabled and v.install_reason is None and chosen is not None and chosen.enabled
+                    and self._fields_ok(v) and v.model in models.MODELS and not self.damaged)            # A3
+
+    @staticmethod
+    def _fields_ok(v):
+        """E4: exactly the selected choice's fields, none with an error."""
+        return (tuple(f.kind for f in v.fields) == R.BASE_TEXTS.get(v.selected, ())
+                and all(f.error is None for f in v.fields))
 
     def _show_details(self, v):
-        keep = self._entry_state() if self.screen == "details" else None
+        keep = self._entry_state() if self.screen == "details" else {}
         self._clear("details", v)
+        self._text_vars = {}
         b = self.body
         self._label(b, say("details.title"), "Head.TLabel", pady=(0, 8))
         if v.notice is not None:
@@ -411,7 +423,7 @@ class App:
             battery = say("details.battery_charging" if charging else "details.battery_not_charging", percent=pct)
         firmware = render(v.firmware_label)
         rows = (("details.model", model_label(v.model) or say("details.not_supported"), None),
-                ("details.name", say("details.name_value", name=v.name, key2=key2(v.key)), None),
+                ("details.name", say("details.name_value", name=v.name or say("list.no_name"), key2=key2(v.key)), None),
                 ("details.hardware", v.hardware, say("details.supported" if v.hardware_ok else "details.not_supported")),
                 ("details.firmware", firmware, v.firmware if v.firmware and v.firmware != firmware else None),
                 ("details.battery", battery, None))
@@ -427,8 +439,7 @@ class App:
         if offered:
             self._label(b, say("details.choose"), "Bold.TLabel", pady=(14, 4))
             self._choices(b, v, offered, keep)
-        if v.text_error is not None:
-            self._label(b, render(v.text_error), "Problem.TLabel", pady=(4, 0))
+        self._text_pending &= set(self._text_vars)               # a field that is gone has nothing left to send
         if v.model in models.MODELS and offered:
             self._label(b, say("details.time", minutes=v.minutes), pady=(12, 0))
         row = ttk.Frame(b)
@@ -442,9 +453,10 @@ class App:
             self._button(row, "btn.check_again", self._once(self.runner.check_again), role="check_again")
         if v.install_reason is not None:
             self._label(b, render(v.install_reason), "Muted.TLabel", pady=(8, 0))
-        if keep and keep[2] and "text" in self.roles:
-            self._text_entry.focus_set()
-            self._text_entry.icursor(keep[1])
+        for kind, (_text, cursor, focused) in keep.items():
+            if focused and "text_" + kind in self.roles:
+                self.roles["text_" + kind].focus_set()
+                self.roles["text_" + kind].icursor(cursor)
 
     def _choices(self, parent, v, offered, keep):
         self._choice_var = tk.StringVar(master=self.root, value=v.selected or "")
@@ -457,59 +469,69 @@ class App:
                 rb.state(["disabled"])
             rb.pack(side="left")
             self.roles["choice_" + c.build] = rb
-            if c.text_kind in ("name", "greeting") and c.build == v.selected:
-                self._text_field(fr, v, c.text_kind, keep)
-                if v.text_note is not None:
-                    ttk.Label(parent, text=render(v.text_note), style="Muted.TLabel", wraplength=WRAP).pack(
-                        anchor="w", padx=(32, 0))
+            if c.build == v.selected and v.fields:
+                self._text_fields(parent, v, keep)
             if c.reason is not None:
                 ttk.Label(parent, text=render(c.reason), style="Muted.TLabel", wraplength=WRAP).pack(
                     anchor="w", padx=(32, 0))
 
     def _choose(self, build):
         """A text typed just before belongs to the old choice: send it first, so it is neither lost nor misapplied."""
-        if self._text_pending:
-            if self._text_after is not None:
-                self.root.after_cancel(self._text_after)
-                self._afters.discard(self._text_after)
-            self._send_text()
+        for kind in [k for k in self._text_vars if k in self._text_pending]:
+            self._stop_timer(kind)
+            self._send_text(kind)
         self.runner.choose_target(build)
 
-    def _text_field(self, parent, v, kind, keep):
-        ttk.Label(parent, text=say("field." + kind)).pack(side="left", padx=(18, 6))
-        value = keep[0] if keep and self._text_pending else v.text
-        self._text_var = tk.StringVar(master=self.root, value=value)
-        e = ttk.Entry(parent, textvariable=self._text_var, width=18)
-        e.pack(side="left")
-        self._text_entry = e
-        self.roles["text"] = e
-        self._text_var.trace_add("write", lambda *_: self._text_changed())
+    def _text_fields(self, parent, v, keep):
+        """The selected choice's fields, one per row in the runner's order (also the Tab order), each with its own
+        error and note under it. A field typed in and not sent yet keeps what was typed, whatever the view says."""
+        grid = ttk.Frame(parent)
+        grid.pack(anchor="w", padx=(32, 0), pady=(2, 4))
+        grid.columnconfigure(2, weight=1)                        # a long line widens this empty column, not the labels
+        for i, f in enumerate(v.fields):
+            ttk.Label(grid, text=say("field." + f.kind)).grid(row=3 * i, column=0, sticky="w", padx=(0, 8), pady=(2, 0))
+            value = keep[f.kind][0] if f.kind in keep and f.kind in self._text_pending else f.text
+            var = self._text_vars[f.kind] = tk.StringVar(master=self.root, value=value)
+            e = ttk.Entry(grid, textvariable=var, width=TEXT_WIDTH)
+            e.grid(row=3 * i, column=1, sticky="w", pady=(2, 0))
+            self.roles["text_" + f.kind] = e
+            var.trace_add("write", lambda *_, k=f.kind: self._text_changed(k))
+            for j, (m, style) in enumerate(((f.error, "Problem.TLabel"), (f.note, "Muted.TLabel")), 1):
+                if m is not None:
+                    ttk.Label(grid, text=render(m), style=style, wraplength=WRAP).grid(
+                        row=3 * i + j, column=0, columnspan=3, sticky="w")
 
     def _entry_state(self):
-        e = self.roles.get("text")
-        if e is None or self._text_var is None:
-            return None
-        try:
-            return (self._text_var.get(), e.index("insert"), self.root.focus_get() is e)
-        except tk.TclError:
-            return None
+        """{kind: (text, cursor, focused)} of the fields on screen."""
+        out = {}
+        for kind, var in self._text_vars.items():
+            e = self.roles.get("text_" + kind)
+            try:
+                out[kind] = (var.get(), e.index("insert"), self.root.focus_get() is e)
+            except (AttributeError, tk.TclError):
+                continue
+        return out
 
-    def _text_changed(self):
-        self._text_pending = True
-        if self._text_after is not None:
-            self.root.after_cancel(self._text_after)
-            self._afters.discard(self._text_after)
-        self._text_after = self._after(TEXT_DEBOUNCE_MS, self._send_text)
+    def _stop_timer(self, kind):
+        timer = self._text_afters.pop(kind, None)
+        if timer is not None:
+            self.root.after_cancel(timer)
+            self._afters.discard(timer)
+
+    def _text_changed(self, kind):
+        self._text_pending.add(kind)
+        self._stop_timer(kind)                                   # its own timer: the other field's keeps running
+        self._text_afters[kind] = self._after(TEXT_DEBOUNCE_MS, lambda: self._send_text(kind))
         inst = self.roles.get("install")
         if inst is not None:
             inst.state(["disabled"])                             # E4: no Install on a text the runner has not checked
 
-    def _send_text(self):
-        self._text_after = None
-        if self._text_var is None or self.screen != "details":
+    def _send_text(self, kind):
+        self._text_afters.pop(kind, None)
+        if kind not in self._text_vars or self.screen != "details":
             return
-        self._text_pending = False
-        self.runner.set_text(self._text_var.get())
+        self._text_pending.discard(kind)
+        self.runner.set_text(kind, self._text_vars[kind].get())
 
     def _install(self):
         if self.screen == "details" and self.install_allowed(self.view) and not self._text_pending:

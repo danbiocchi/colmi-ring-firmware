@@ -2,8 +2,9 @@
 
     python build.py r09 --stock PATH/RT09CR2_3.00.03_260929.bin [--name "My R09"]
         h1 (hardening) -> 1.0 (real data only) -> 1.1 (SpO2 sign fix, sleep / HR fixes) [-> named 1.1]
-    python build.py r12 --stock PATH/RT11CR_1.00.08_250514.bin [--greeting [TEXT]]
+    python build.py r12 --stock PATH/RT11CR_1.00.08_250514.bin [--greeting [TEXT]] [--name "Blue R12"]
         r12h1 (hardening) [-> r12g2: r12h1 + a scrolling greeting on a long press, default text HELLO]
+        [-> named copy of the last one: r12h1, or r12g2 with --greeting]
     options: --out DIR (output folder instead of out/), --events (JSON lines on stdout, for the updater)
 
 Each step is its own builder in tools/, started as its own process, with its own checks; a step that fails stops the
@@ -30,6 +31,8 @@ R09_V11 = os.path.join(R09_IMG, "RT09CR2_3.00.03_260929-v1.1.bin")
 R09_NAMED = os.path.join(R09_IMG, "RT09CR2_3.00.03_260929-v1.1-named.bin")
 R12_H1 = os.path.join("r12", "r6", "images", "RT11CR_1.00.08_250514-r12h1-security.bin")
 R12_G2 = os.path.join("r12", "greet2", "images", "RT11CR_1.00.08_250514-r12g2-longpress.bin")
+R12_H1_NAMED = os.path.join("r12", "named", "images", "RT11CR_1.00.08_250514-r12h1-named.bin")
+R12_G2_NAMED = os.path.join("r12", "named", "images", "RT11CR_1.00.08_250514-r12g2-named.bin")
 
 # E3: published sha256 of each step's image (the same inputs always give the same bytes); r12g2 with HELLO only
 PUBLISHED = {
@@ -153,17 +156,23 @@ def check_stock(rep, path, want, what):
     rep.say(f"stock   {os.path.basename(path)}  sha256 {s}  ok")
 
 
-def check_name(name, strict):
-    """E4: 1-15 printable ASCII, not only spaces (the builder's own rule, build_named); for the updater (strict) also
-    no name that imitates a model (refusal list 15)."""
-    lo, hi = models.CUSTOM_NAME_LEN
-    if not (lo <= len(name) <= hi and all(0x20 <= ord(c) < 0x7F for c in name)):
-        raise Stop("E4", "name", f"--name must be {lo}-{hi} printable ASCII characters")
-    if not name.strip(" "):
+def check_name(model, name, strict):
+    """E4: models.name_problem, before any builder runs. A name that imitates another ring (refusal list 15) is
+    refused for the updater (strict) and always on an R12; the R09's command line still builds it."""
+    why = models.name_problem(model, name)
+    if why is None or (why == "model" and model == "r09" and not strict):
+        return
+    lo, hi = models.MODELS[model].name_len
+    if why == "blank":
         import build_named
-        raise Stop("E4", "name", build_named.NAME_BLANK)
-    if strict and models.CUSTOM_NAME_REFUSED.search(name):
-        raise Stop("E4", "name", "the name imitates a ring model (R09, R12, COLMI R1, RING 2, COLMI Ring)")
+        text = build_named.NAME_BLANK
+    else:
+        text = {"length": f"--name must be {lo}-{hi} printable ASCII characters",
+                "chars": f"--name must be {lo}-{hi} printable ASCII characters",
+                "percent": "--name must not hold a % on this ring",
+                "model": "the name imitates another ring (a stock name, COLMI R1, COLMI Ring, RING 2, or the other "
+                         f"model: {'R12' if model == 'r09' else 'R09'})"}[why]
+    raise Stop("E4", "name", text)
 
 
 def check_greeting(text):
@@ -178,7 +187,7 @@ def check_greeting(text):
 
 def build_r09(rep, root, stock, name, verbose, strict):
     if name is not None:
-        check_name(name, strict)
+        check_name("r09", name, strict)
     check_stock(rep, stock, R09_STOCK_SHA, "R09")
     h1, v10, v11, named = (os.path.join(root, p) for p in (R09_H1, R09_V10, R09_V11, R09_NAMED))
     os.makedirs(os.path.dirname(h1), exist_ok=True)
@@ -208,9 +217,11 @@ ORIGINAL_GREETING = ("this is the R12's original greeting text: that exact build
                      "choose another text")
 
 
-def build_r12(rep, root, stock, greeting, verbose, strict=False):
+def build_r12(rep, root, stock, greeting, verbose, strict=False, name=None):
     if greeting is not None:
         check_greeting(greeting)
+    if name is not None:
+        check_name("r12", name, strict)
     check_stock(rep, stock, R12_STOCK_SHA, "R12")
     h1, g2 = os.path.join(root, R12_H1), os.path.join(root, R12_G2)
     os.makedirs(os.path.dirname(h1), exist_ok=True)
@@ -227,6 +238,14 @@ def build_r12(rep, root, stock, greeting, verbose, strict=False):
             raise Stop("E4", "greeting", ORIGINAL_GREETING)
         if want is None:
             build_twice(rep, root, "r12g2", g2, args)
+    if name is not None:                                                  # a named copy of the last image built
+        src, named = (h1, R12_H1_NAMED) if greeting is None else (g2, R12_G2_NAMED)
+        named = os.path.join(root, named)
+        rep.emit("step", name="r12named")
+        args = ["build_r12named.py", f"--name={name}", "--in", src]       # one value even if it starts with -
+        run(rep, "r12named", args + ["--out", named], verbose, named)
+        report(rep, root, "r12named", named, None, f"({'r12h1' if greeting is None else 'r12g2'} advertising {name!r})")
+        build_twice(rep, root, "r12named", named, args)
 
 
 def main():
@@ -240,6 +259,8 @@ def main():
     a2.add_argument("--greeting", nargs="?", const=PUBLISHED_GREETING, metavar="TEXT",
                     help="also build r12g2: a scrolling greeting on a long press (default text HELLO; 1-16 "
                          "characters a 7-segment cell can show)")
+    a2.add_argument("--name", help="also build a copy of the last image (r12h1, or r12g2 with --greeting) that "
+                                   "advertises this name (1-19 printable ASCII, no %%)")
     for p in (a9, a2):
         p.add_argument("--out", metavar="DIR", help="output folder (default out/); never inside a data or firmware "
                                                     "folder")
@@ -259,7 +280,7 @@ def main():
             if a.ring == "r09":
                 build_r09(rep, root, stock, a.name, a.verbose, a.events)
             else:
-                build_r12(rep, root, stock, a.greeting, a.verbose, a.events)
+                build_r12(rep, root, stock, a.greeting, a.verbose, a.events, a.name)
         except OSError as e:                        # E2: a file or folder could not be read or written
             raise Stop("E2", "files", f"a file could not be read or written ({e}); the build stopped") from None
     except Stop as e:

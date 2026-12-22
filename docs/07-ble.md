@@ -236,6 +236,9 @@ The scan response is the extra packet a phone gets when it actively scans the ri
                             Manufacturer data: company id 0x1234 (placeholder), FE E7, then the MAC MSB first
 ```
 
+The R12 sends the same manufacturer data (seen on a real R12 on 2026-12-22). It says "a ring", not which model: read
+the hardware string for that.
+
 ### 4.3 Name modes ("O_" modes) (confirmed; corrected by the verifier)
 
 In the code below, `XXXX` means `_%01X%01X%01X%01X` over the nibbles of the two lowest MAC bytes (from

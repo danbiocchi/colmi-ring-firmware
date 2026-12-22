@@ -116,8 +116,8 @@ runner.CLOCK = FastClock()
 
 
 # ------------------------------------------------------------------------------------------ harness
-def tgt_file(model, key, text=None):
-    return faketool.target_file(model, key, text)
+def tgt_file(model, key, texts_=None):
+    return faketool.target_file(model, key, texts_)
 
 
 def sha(b):
@@ -184,14 +184,15 @@ class H:
         self.r.find()
         return self.wait(runner.DetailsView, runner.FindView, runner.ListView)
 
-    def sequence(self, choice=None, text=None, ticks=None, timeout=300):
+    def sequence(self, choice=None, given=None, ticks=None, timeout=300):
+        """Find, pick `choice`, type `given` = {kind: text}, Install, confirm; the result view."""
         v = self.details()
         assert isinstance(v, runner.DetailsView), v
         if choice and choice != v.selected and choice in [c.build for c in v.choices if c.enabled]:
             self.r.choose_target(choice)
             v = self.wait(runner.DetailsView)
-        if text is not None:
-            self.r.set_text(text)
+        for kind, text in (given or {}).items():
+            self.r.set_text(kind, text)
             v = self.wait(runner.DetailsView)
         self.detailsview = v
         if not v.install_enabled:
@@ -226,15 +227,26 @@ def outcome(v):
     return getattr(v, "outcome", type(v).__name__)
 
 
+def texts_of(v):
+    """{kind: text} of a DetailsView's fields."""
+    return {f.kind: f.text for f in v.fields}
+
+
+def note_ids(v):
+    return {f.kind: f.note.id if f.note else None for f in v.fields}
+
+
 # ------------------------------------------------------------------------------------------ scripts
 def ident_events(model, build, *, hw=None, fw=None, supported=True, shown_only=False, battery=(84, True),
-                 header=True, guess=None):
+                 header=True, guess=None, name=None):
     m = models.MODELS[model]
     fw = fw or faketool.KNOWN[model][build].dis_firmware
-    ev = [{"type": "candidates", "rows": [{"name": f"{model.upper()}_{KEY}", "model": model, "key": KEY,
+    claims = models.claimed_model(name) if name else model               # a custom name does not tell the model
+    name = name or f"{model.upper()}_{KEY}"
+    ev = [{"type": "candidates", "rows": [{"name": name, "model": claims, "key": KEY,
                                             "rssi": -50, "ring_like": True, "candidate": True, "problem": None,
                                             "mark": "cd" * 32}]},
-          {"type": "ring", "model": model, "key": KEY, "name": f"{model.upper()}_{KEY}", "rssi": -50, "ref": REF},
+          {"type": "ring", "model": claims, "key": KEY, "name": name, "rssi": -50, "ref": REF},
           {"type": "identity", "hardware": hw or m.hardware, "firmware": fw, "model": model,
            "supported": supported, "shown_only": shown_only}]
     if supported:
@@ -254,10 +266,10 @@ def src(folder, name, data):
     return p
 
 
-def happy(folder, model, running, target, text=None, *, battery=(84, True), check_to="target"):
+def happy(folder, model, running, target, given=None, *, battery=(84, True), check_to="target"):
     """A script where every child succeeds: target installed and read back."""
     run_inf = faketool.inflash_of(tgt_file(model, running))
-    tfile = tgt_file(model, target, text)
+    tfile = tgt_file(model, target, given)
     new_inf = faketool.inflash_of(tfile)
     after = {"target": new_inf, "old": run_inf, "other": faketool.inflash_of(faketool.FILES[model]["u1" if model ==
                                                                                                    "r09" else "r12u1"])}[check_to]
@@ -284,12 +296,15 @@ def happy(folder, model, running, target, text=None, *, battery=(84, True), chec
 DEFAULT_TARGET = {"r09": "h1", "r12": "r12h1"}
 
 
-def scripted(model="r12", running="stock", target=None, text=None, mods=None, *, choice=None, prior=None,
+BASE_OF = {k: k.split("-")[0] for k in runner.TEXT_PARENT}       # v11-named -> v11, r12g2-text-named -> r12g2, ...
+
+
+def scripted(model="r12", running="stock", target=None, given=None, mods=None, *, choice=None, prior=None,
              system="windows", check_to="target", battery=(84, True)):
     """Run one scripted sequence with `mods` = {kind: [entry]} replacing the happy entries. Returns (H, view)."""
     target = target or DEFAULT_TARGET[model]
     folder = tempfile.mkdtemp(dir=TMPBASE)
-    sc = happy(folder, model, running, target, text, battery=battery, check_to=check_to)
+    sc = happy(folder, model, running, target, given, battery=battery, check_to=check_to)
     sc.update(mods or {})
     if prior is not None:
         paths = records.paths(records.this_system(), env={"LOCALAPPDATA": folder, "HOME": folder})
@@ -299,8 +314,8 @@ def scripted(model="r12", running="stock", target=None, text=None, mods=None, *,
             rec["state"] = prior[3] if prior[3:] else prior[0]
             ringlink.journal_save(journal.path_for(paths, KEY), rec)
     h = H(model, running, system=system, script=sc, root=folder)
-    v = h.sequence(choice=choice or (target if target in runner.BASE_CHOICES[model] else
-                                     {"v11-named": "v11", "r12g2-text": "r12g2"}.get(target)), text=text)
+    v = h.sequence(choice=choice or (target if target in runner.BASE_CHOICES[model] else BASE_OF.get(target)),
+                   given=given)
     return h, v
 
 
@@ -314,14 +329,26 @@ def test_pure():
     check(runner.child_args("install", "r12") == ("ringupdate.py", ["--model", "r12", "--session-stdin"]), "install")
     check(runner.child_args("dryrun", "r09") == ("ringupdate.py", ["--model", "r09", "--session-stdin"]), "dryrun")
     w = os.path.abspath(TMPBASE)
-    t, a = runner.child_args("build", "r09", work=w, text_kind="name", text="-My ring", out="out2")
+    t, a = runner.child_args("build", "r09", work=w, texts={"name": "-My ring"}, out="out2")
     check(t == "build.py" and a == ["r09", "--stock", os.path.join(w, "stock.bin"), "--name=-My ring", "--out",
                                     os.path.join(w, "out2"), "--events"], "build argv joined text form")
+    for given, want in (({"name": "Blue R12"}, ["--name=Blue R12"]), ({"greeting": "HI"}, ["--greeting=HI"]),
+                        ({"name": "-Blue R12", "greeting": "HELLO"}, ["--greeting=HELLO", "--name=-Blue R12"]),
+                        ({}, []), (None, [])):
+        a = runner.child_args("build", "r12", work=w, texts=given)[1]
+        check(a == ["r12", "--stock", os.path.join(w, "stock.bin")] + want + ["--out", os.path.join(w, "out"),
+                                                                              "--events"], f"build argv {given}: {a}")
     for bad in (dict(kind="flash"), dict(kind="build", model="r09", work="rel"), dict(kind="build", model="r09",
-                work=w, out="x"), dict(kind="build", model="r12", work=w, text_kind="name", text="A"),
-                dict(kind="build", model="r09", work=w, text_kind="name", text="R09 x"),
+                work=w, out="x"), dict(kind="build", model="r09", work=w, texts={"greeting": "HI"}),
+                dict(kind="build", model="r09", work=w, texts={"name": "R12 x"}),
+                dict(kind="build", model="r12", work=w, texts={"name": "R09 x"}),
+                dict(kind="build", model="r12", work=w, texts={"name": "50%"}),
+                dict(kind="build", model="r12", work=w, texts={"greeting": "HI", "name": ""}),
+                dict(kind="build", model="r12", work=w, texts={"greeting": "", "name": "A"}),
+                dict(kind="build", model="r12", work=w, texts={"greeting": "HI", "name": "A", "other": "x"}),
+                dict(kind="build", model="r12", work=w, texts={"name": None}),
                 dict(kind="preread", model="r13"), dict(kind="identify", model="r09"),
-                dict(kind="check", model="r09", text="x")):
+                dict(kind="identify", texts={}), dict(kind="check", model="r09", texts={"name": "x"})):
         kind = bad.pop("kind")
         model = bad.pop("model", None)
         try:
@@ -351,33 +378,83 @@ def test_pure():
                  "{" + " " * 70000 + "}"):
         check(runner.parse_event(line) is None, f"parse refuses {line[:20]!r}")
     # target_key and texts
-    check(runner.target_key("r09", "v11", "") == "v11" and runner.target_key("r09", "v11", "Bob") == "v11-named",
-          "v11 target")
-    check(runner.target_key("r12", "r12g2", "HELLO") == "r12g2" and
-          runner.target_key("r12", "r12g2", "HI") == "r12g2-text", "r12g2 target")
+    for model, base, given, want in (
+            ("r09", "v11", {}, "v11"), ("r09", "v11", {"name": ""}, "v11"),
+            ("r09", "v11", {"name": "Bob"}, "v11-named"),
+            ("r09", "h1", {"name": "Bob"}, "h1"), ("r09", "stock", {"name": "Bob"}, "stock"),
+            ("r12", "r12h1", {}, "r12h1"), ("r12", "r12h1", {"name": "Bob"}, "r12h1-named"),
+            ("r12", "r12h1", {"greeting": "HI"}, "r12h1"), ("r12", "r12g2", {}, "r12g2"),
+            ("r12", "r12g2", {"greeting": "HELLO", "name": ""}, "r12g2"),
+            ("r12", "r12g2", {"greeting": "HI"}, "r12g2-text"),
+            ("r12", "r12g2", {"greeting": "HELLO", "name": "Bob"}, "r12g2-named"),
+            ("r12", "r12g2", {"greeting": "HELL0", "name": "Bob"}, "r12g2-named"),
+            ("r12", "r12g2", {"greeting": "HI", "name": "Bob"}, "r12g2-text-named"),
+            ("r12", "stock", {"greeting": "HI", "name": "Bob"}, "stock")):
+        got = runner.target_key(model, base, given)
+        check(got == want, f"target {model} {base} {given}: {got}")
+        made = runner.build_texts(got, dict(runner.TEXT_DEFAULT, **given))
+        kinds = {"v11-named": {"name"}, "r12h1-named": {"name"}, "r12g2": {"greeting"}, "r12g2-text": {"greeting"},
+                 "r12g2-named": {"greeting", "name"}, "r12g2-text-named": {"greeting", "name"}}.get(got, set())
+        check(set(made) == kinds and all(made[k] == (given[k] if k in given and given[k] != "HELL0" else "HELLO")
+                                         for k in made), f"build texts of {got}: {made}")
+    # the tables: every target the program can build has a step, a parent like knownbuilds', and only offered builds
+    for model, bases in runner.BASE_CHOICES.items():
+        for base in bases:
+            for name in ("", "Bob"):
+                for greeting in ("HELLO", "HI"):
+                    k = runner.target_key(model, base, {"name": name, "greeting": greeting})
+                    b = knownbuilds.KNOWN[model][k]
+                    check(b.offered and (k == "stock" or k in runner.BUILD_STEP), f"{k}: offered, with a build step")
+                    check(runner.TEXT_PARENT.get(k) == (b.parent if b.texts else None), f"{k}: E4 parent")
+                    check(set(b.texts) <= set(runner.BASE_TEXTS.get(base, ())), f"{k}: its texts have fields")
     try:
-        runner.target_key("r09", "r12h1", "")
+        runner.target_key("r09", "r12h1", {})
         check(False, "target_key refuses another model's build")
     except ValueError:
         check(True, "")
-    check(runner.text_problem("name", "") is None and runner.text_problem("name", "My Ring") is None, "name ok")
-    check(runner.text_problem("name", "x" * 16).id == "text.name_length", "name too long")
-    check(runner.text_problem("name", "caf\u00e9").id == "text.name_chars", "name non-ASCII")
-    check(runner.text_problem("name", "my colmi ring").id == "text.name_model", "name imitates a model")
-    check(runner.text_problem("greeting", "").id == "text.greeting_length", "greeting empty")
-    check(runner.text_problem("greeting", "x" * 17).id == "text.greeting_length", "greeting too long")
-    check(runner.text_problem("greeting", "HI 2026") is None, "greeting ok")
-    check(runner.text_problem("name", "   ").id == "text.name_blank", "name of spaces only")
-    check(runner.text_problem("name", " A ") is None, "name with spaces around a letter ok")
-    check(runner.text_problem("greeting", "    ").id == "text.greeting_blank", "greeting of spaces only")
-    check(runner.text_problem("greeting", " -- ") is None, "greeting with a visible sign ok")
-    p = runner.text_problem("greeting", "HELLO!w")
+    for model, most, other in (("r09", 15, "R12"), ("r12", 19, "R09")):
+        for name, want in (("", None), ("My Ring", None), (" A ", None), ("x" * most, None),
+                           ("x" * (most + 1), "text.name_length"), ("caf\u00e9", "text.name_chars"),
+                           ("a\tb", "text.name_chars"), ("   ", "text.name_blank"),
+                           ("my colmi ring", "text.name_model"),
+                           ("Colmi R1", "text.name_model"), ("Ring 2", "text.name_model"),
+                           ("Blue " + other, "text.name_model"), ("Blue " + model.upper(), None),
+                           (model.upper() + "_12ab", "text.name_model"), (other + "_12AB", "text.name_model"),
+                           ("50%", "text.name_percent" if model == "r12" else None)):
+            p = runner.text_problem("name", name, model)
+            check((p.id if p else None) == want, f"{model} name {name!r}: {p}")
+            check(p is None or "{" not in texts.render(p), f"{model} name {name!r}: the message renders")
+            if want == "text.name_length":
+                check(dict(p.fields) == {"most": most}, f"{model}: the message says 1 to {most}")
+        words, factory = runner.NAME_REFUSED[model]
+        for w3 in words.split(", ") + ["COLMI R1", "COLMI Ring", "RING 2", factory]:
+            check(models.name_problem(model, w3) == "model", f"{model}: the message's word {w3} is refused")
+    for args in (("greeting", "HI", "r09"), ("other", "HI", "r12"), ("name", None, "r12"), ("name", "A", None)):
+        try:
+            runner.text_problem(*args)
+            check(False, f"text_problem refuses {args}")
+        except ValueError:
+            check(True, "")
+    check(runner.text_problem("greeting", "", "r12").id == "text.greeting_length", "greeting empty")
+    check(runner.text_problem("greeting", "x" * 17, "r12").id == "text.greeting_length", "greeting too long")
+    check(runner.text_problem("greeting", "HI 2026", "r12") is None, "greeting ok")
+    check(runner.text_problem("greeting", "    ", "r12").id == "text.greeting_blank", "greeting of spaces only")
+    check(runner.text_problem("greeting", " -- ", "r12") is None, "greeting with a visible sign ok")
+    p = runner.text_problem("greeting", "HELLO!w", "r12")
     check(p.id == "text.greeting_chars" and dict(p.fields)["chars"] == "!w", "greeting bad characters named")
     import build_r12greet
     check(set(build_r12greet.SEG7) == set(runner.SEG7_CHARS) and build_r12greet.SEG7 == runner._SEG7_MAP,
           "SEG7 copy equals build_r12greet.SEG7")
     for t in ("HELLO", "Hi 2026", "a-b_c", "0123456789"):
         check(runner.slot_text("r12", "greeting", t) == build_r12greet.encode_greeting(t), f"greeting bytes {t}")
+    check(runner.slot_text("r09", "name", "Bob") == b"Bob".ljust(16, b"\0") and
+          runner.slot_text("r12", "name", "Blue R12") == b"Blue R12".ljust(20, b"\0"), "name bytes")
+    for model, kind, text in (("r09", "name", "x" * 16), ("r12", "name", "x" * 20), ("r09", "greeting", "HI")):
+        try:
+            runner.slot_text(model, kind, text)
+            check(False, f"slot_text refuses {model} {kind} {text}")
+        except ValueError:
+            check(True, "")
     # V6 / V7
     tg, od = {"inflash_sha256": "a" * 64}, {"inflash_sha256": "b" * 64}
     check(runner.verdict("a" * 64, tg, od) == "new" and runner.verdict("b" * 64, tg, od) == "old" and
@@ -437,7 +514,7 @@ def test_gates():
         inf = faketool.inflash_of(tgt_file(model, run_key))
         ev = {"inflash_sha256": sha(inf)}
         fw = faketool.KNOWN[model][run_key].dis_firmware
-        kw = dict(image_event=ev, firmware=fw, battery=(84, True), tick_on_charger=False, target=target, text=None)
+        kw = dict(image_event=ev, firmware=fw, battery=(84, True), tick_on_charger=False, target=target, texts={})
         got = runner.preread_gates(model, inf, **kw)
         check(isinstance(got, tuple) and got[2][-1] == "stock", f"{model} gates pass")
         check(runner.preread_gates(model, inf, **dict(kw, image_event={"inflash_sha256": "0" * 64})).outcome ==
@@ -473,7 +550,7 @@ def test_gates():
     try:
         got = runner.preread_gates("r09", inf, image_event={"inflash_sha256": sha(inf)},
                                    firmware=models.R09.firmware[2], battery=(84, True), tick_on_charger=False,
-                                   target="h1", text=None)
+                                   target="h1", texts={})
     finally:
         knownbuilds.KNOWN = saved_known
     check(got.outcome == "result.not_proven", "D8")
@@ -488,24 +565,53 @@ def test_gates():
           "result.build_failed", "E8 re-hash")
     check(runner.build_gates("r09", "h1", built, f, None, faketool.inflash_of(f), None).outcome ==
           "result.already_runs", "E6 running")
-    nf = tgt_file("r09", "v11-named", "Bob")
+    bob, alice = {"name": "Bob"}, {"name": "Alice"}
+    nf = tgt_file("r09", "v11-named", bob)
     nb = {"sha256": sha(nf), "published": "none"}
-    check(isinstance(runner.build_gates("r09", "v11-named", nb, nf, nf, run_inf, "Bob"), dict), "E4 passes")
-    check(runner.build_gates("r09", "v11-named", nb, nf, None, run_inf, "Bob").outcome == "result.build_failed",
+    check(isinstance(runner.build_gates("r09", "v11-named", nb, nf, nf, run_inf, bob), dict), "E4 passes")
+    check(runner.build_gates("r09", "v11-named", nb, nf, None, run_inf, bob).outcome == "result.build_failed",
           "E4 second build missing")
     nf2 = bytearray(nf)
     nf2[0x300] ^= 1
-    check(runner.build_gates("r09", "v11-named", nb, nf, bytes(nf2), run_inf, "Bob").outcome ==
+    check(runner.build_gates("r09", "v11-named", nb, nf, bytes(nf2), run_inf, bob).outcome ==
           "result.build_failed", "E4 twice differ")
-    check(runner.build_gates("r09", "v11-named", nb, nf, nf, run_inf, "Alice").outcome == "result.build_failed",
+    check(runner.build_gates("r09", "v11-named", nb, nf, nf, run_inf, alice).outcome == "result.build_failed",
           "E4 exactly the requested text")
+    # two texts: each one must be exactly the one asked for, and the build exactly the family of both
+    r12_inf = faketool.inflash_of(tgt_file("r12", "stock"))
+    both = {"greeting": "HI 2026", "name": "Blue R12"}
+    for target, given in (("r12h1-named", {"name": "Blue R12"}), ("r12g2-named", {"greeting": "HELLO",
+                                                                                   "name": "Blue R12"}),
+                          ("r12g2-text-named", both)):
+        f2 = tgt_file("r12", target, given)
+        b2 = {"sha256": sha(f2), "published": "none"}
+        got = runner.build_gates("r12", target, b2, f2, f2, r12_inf, given)
+        check(isinstance(got, dict) and got["build"] == target, f"E4 {target} passes: {got}")
+        for k in knownbuilds.KNOWN["r12"][target].texts:
+            for other in ({k: "HO"}, {k: ""}):
+                got = runner.build_gates("r12", target, b2, f2, f2, r12_inf, dict(given, **other))
+                check(getattr(got, "outcome", None) == "result.build_failed", f"E4 {target}: another {k}: {got}")
+        got = runner.build_gates("r12", target, b2, f2, f2, r12_inf, None)
+        check(getattr(got, "outcome", None) == "result.build_failed", f"E4 {target}: no texts: {got}")
+    for target, made in (("r12g2-named", "r12g2-text-named"), ("r12g2-text", "r12g2-text-named"),
+                         ("r12g2-text-named", "r12g2-text"), ("r12g2-text-named", "r12g2-named")):
+        f2 = tgt_file("r12", made, both)
+        got = runner.build_gates("r12", target, {"sha256": sha(f2), "published": "none"}, f2, f2, r12_inf, both)
+        check(getattr(got, "outcome", None) == "result.build_failed", f"E4: {made} is not {target}: {got}")
+    # E6 before anything is built: the ring runs exactly these texts, or only one of them
+    f2 = faketool.inflash_of(tgt_file("r12", "r12g2-text-named", both))
+    for given, want in ((both, "result.already_runs"), (dict(both, name="Blue Two"), None),
+                        (dict(both, greeting="HO"), None), (dict(both, name=""), "result.name_refused")):
+        got = runner.preread_gates("r12", f2, image_event={"inflash_sha256": sha(f2)}, firmware=models.R12.firmware[0],
+                                   battery=(84, True), tick_on_charger=False, target="r12g2-text-named", texts=given)
+        check(getattr(got, "outcome", None) == want, f"E6 with two texts {given}: {getattr(got, 'outcome', got)}")
     real = faketool.stockrebuild.revert_to_stock
     faketool.stockrebuild.revert_to_stock = lambda m, i: (faketool.inflash_of(faketool.FILES["r09"]["stock"]),
                                                           ("v11-named", "v10", "stock"))
-    check(runner.build_gates("r09", "v11-named", nb, nf, nf, run_inf, "Bob").outcome == "result.build_failed",
+    check(runner.build_gates("r09", "v11-named", nb, nf, nf, run_inf, bob).outcome == "result.build_failed",
           "E4 revert chain[1]")
     faketool.stockrebuild.revert_to_stock = lambda m, i: (b"x", ("v11-named", "v11", "stock"))
-    check(runner.build_gates("r09", "v11-named", nb, nf, nf, run_inf, "Bob").outcome == "result.build_failed",
+    check(runner.build_gates("r09", "v11-named", nb, nf, nf, run_inf, bob).outcome == "result.build_failed",
           "E4 revert ends at stock")
     faketool.stockrebuild.revert_to_stock = real
     check(runner.build_gates("r09", "v10", {"sha256": sha(tgt_file("r09", "v10")), "published": "match"},
@@ -703,7 +809,10 @@ def test_details_only():
         v = h.details()
         check(isinstance(v, runner.DetailsView), f"details {model} {hw} {fw}")
         if want is None:
-            check(v.install_enabled and v.choices and v.firmware_label.id == "fw.build", f"details {model} {build}")
+            same = v.selected == build                    # r12h1 on r12h1: it stays picked, for a name (as 1.1 does)
+            check(v.install_enabled is not same and (v.install_reason.id if same else v.install_reason) ==
+                  ("grey.same" if same else None) and v.choices and v.firmware_label.id == "fw.build",
+                  f"details {model} {build}: {v.selected} {v.install_reason}")
             check(v.key == KEY and "AA:BB" not in repr(v), "details show the key only")
             log = faketool.read_world(h.world)["rings"][0].get("ota_log", [])
             check(not any(x.startswith(("write", "ota")) for x in log if "de5b" in x.lower()),
@@ -716,13 +825,13 @@ def test_details_only():
         h.close()
 
 
-def e2e(model, running, choice, text, want_build, label):
+def e2e(model, running, choice, given, want_build, label):
     tmp = tempfile.mkdtemp(dir=TMPBASE)
     after = faketool.KNOWN[model][want_build].dis_firmware
     h = H(model, rings=[faketool.ring_spec(tmp, model, running, firmware_after=after)], root=tmp)
-    v = h.sequence(choice=choice, text=text)
+    v = h.sequence(choice=choice, given=given)
     check(outcome(v) == "result.done", f"{label}: done ({outcome(v)})")
-    want = sha(faketool.inflash_of(tgt_file(model, want_build, text)))
+    want = sha(faketool.inflash_of(tgt_file(model, want_build, given)))
     check(h.ring_sha() == want, f"{label}: the ring holds the target")
     check(h.journal().state == "new", f"{label}: journal new")
     check(h.work_empty(), f"{label}: work folder deleted at the end")
@@ -732,7 +841,6 @@ def e2e(model, running, choice, text, want_build, label):
     check(any(e.type == "progress" and e.progress.unit == "frame" for e in h.seen), f"{label}: send progress")
     check(any(e.type == "controls" and not e.view.can_close for e in h.seen), f"{label}: close refused in step 3")
     texts.render(v.what)
-    h.ring_text = text
     return h
 
 
@@ -741,13 +849,13 @@ def test_e2e():
     h.close()
     h = e2e("r12", "r12h1", "stock", None, "stock", "R12 Original COLMI")
     h.close()
-    h = e2e("r09", "stock", "v11", "Bob Ring 7", "v11-named", "R09 1.1 with a name")
+    h = e2e("r09", "stock", "v11", {"name": "Bob Ring 7"}, "v11-named", "R09 1.1 with a name")
     check("Bob Ring 7" in records.load_settings(h.paths).known_names, "S3: the custom name is remembered")
     privacy(h, ("Bob Ring 7",))
     h.close()
     h = e2e("r12", "stock", "r12h1", None, "r12h1", "R12 r12h1")
     h.close()
-    h = e2e("r12", "r12h1", "r12g2", "HI 2026", "r12g2-text", "R12 r12g2 with a greeting")
+    h = e2e("r12", "r12h1", "r12g2", {"greeting": "HI 2026"}, "r12g2-text", "R12 r12g2 with a greeting")
     privacy(h, ("HI 2026",))
     # the same ring again: r12g2-text with that text is what it runs now
     v = h.details()
@@ -756,8 +864,147 @@ def test_e2e():
     if not QUICK:
         h = e2e("r09", "stock", "h1", None, "h1", "R09 h1")
         h.close()
-        h = e2e("r12", "r12h1", "r12g2", "HELLO", "r12g2", "R12 r12g2 HELLO")
+        h = e2e("r12", "r12h1", "r12g2", {"greeting": "HELLO"}, "r12g2", "R12 r12g2 HELLO")
         h.close()
+
+
+def _again(h, choice, given, want_build, want_name, label):
+    """One more whole sequence on the same ring of `h`; it then runs `want_build` and advertises `want_name`."""
+    if h.r.screen == "result":
+        h.r.finish()                                      # a new update: the texts of the last one are not kept
+        h.wait(runner.FindView)
+    v = h.sequence(choice=choice, given=given)
+    check(outcome(v) == "result.done", f"{label}: done ({outcome(v)})")
+    check(h.ring_sha() == sha(faketool.inflash_of(tgt_file("r12", want_build, given))), f"{label}: the ring holds it")
+    check(h.ring()["name"] == want_name, f"{label}: the ring advertises {h.ring()['name']!r}")
+    check(h.journal().state == "new", f"{label}: journal new")
+    return v
+
+
+def _named_r12(running, given, **kw):
+    tmp = tempfile.mkdtemp(dir=TMPBASE)
+    return H("r12", rings=[faketool.ring_spec(tmp, "r12", running, texts=given, **kw)], root=tmp)
+
+
+def test_e2e_r12_texts():
+    """An R12 with its own name (and greeting): found without its model in the name, recognised, updated with new
+    texts, found again under the new name, and put back to stock (real tools, fake Bluetooth)."""
+    old, new = {"greeting": "GOOD DAY", "name": "Blue Band"}, {"greeting": "HI 2026", "name": "Blue R12 on my hand"}
+    h = _named_r12("r12g2-text-named", old)
+    v = h.details()
+    check(isinstance(v, runner.DetailsView) and v.model == "r12" and v.key == KEY and v.name == "Blue Band",
+          f"an R12 with its own name is found and is an R12: {v}")
+    check(v.firmware_label == runner.Message("fw.guess", (("current", "r12g2 with a custom name or greeting"),)),
+          f"it is recognised: {v.firmware_label}")
+    check(v.selected == "r12h1" and texts_of(v) == {"name": ""} and note_ids(v) == {"name": "note.name_removed"},
+          f"r12h1 has a name field, with its note: {v.fields}")
+    h.r.choose_target("r12g2")
+    v = h.wait(runner.DetailsView)
+    check(texts_of(v) == {"greeting": "HELLO", "name": ""} and list(texts_of(v)) == ["greeting", "name"] and
+          note_ids(v) == {"greeting": "note.greeting_maybe", "name": "note.name_removed"} and v.install_enabled,
+          f"r12g2 has both fields, each with its note: {v.fields}")
+    h.r.back()
+    h.wait(runner.FindView)
+    _again(h, "r12g2", new, "r12g2-text-named", "Blue R12 on my hand", "both texts changed")
+    check(h.confirm.now == runner.Message("confirm.now", (("current", "r12g2 with a custom name or greeting"),)),
+          f"the confirm dialog says no more than is known: {h.confirm.now}")
+    check(new["name"] in records.load_settings(h.paths).known_names, "S3: the new R12 name is remembered")
+    privacy(h, list(old.values()) + list(new.values()))
+    # the same texts again change nothing: stopped by E6 after the read, nothing built or sent
+    before, frames = h.ring_sha(), sum(e.type == "progress" and e.progress.step > 1 for e in h.seen)
+    v = h.sequence(choice="r12g2", given=new)
+    check(outcome(v) == "result.already_runs" and h.ring_sha() == before and
+          sum(e.type == "progress" and e.progress.step > 1 for e in h.seen) == frames, f"the same texts: {outcome(v)}")
+    # only the greeting: the name is typed again; then only the name: HELLO is the published greeting's
+    third = {"greeting": "HELLO", "name": "Blue Band"}
+    _again(h, "r12g2", third, "r12g2-named", "Blue Band", "HELLO with a name")
+    privacy(h, ("Blue Band",))
+    check("HELLO (default)" in h.r.copy_details(), "Copy details: the default greeting is named")
+    v = _again(h, "stock", None, "stock", "R12_EE01", "back to stock")
+    check(dict(v.what.fields)["target"] == "Original COLMI 1.00.08", "back to stock: the text")
+    v = h.details()
+    check(v.name == "R12_EE01" and v.firmware_label.id == "fw.build", f"stock again: {v.name} {v.firmware_label}")
+    h.close()
+    # r12h1 with a name
+    h = _named_r12("r12h1-named", {"name": "Blue R12"})
+    v = h.details()
+    check(v.model == "r12" and v.name == "Blue R12" and v.selected == "r12h1" and v.install_enabled and
+          v.firmware_label == runner.Message("fw.guess", (("current", "r12h1 with a custom name"),)) and
+          note_ids(v) == {"name": "note.name_removed"}, f"an R12 on r12h1 with a name: {v}")
+    _again(h, "r12h1", {"name": "Red R12"}, "r12h1-named", "Red R12", "r12h1 with another name")
+    privacy(h, ("Blue R12", "Red R12"))
+    _again(h, "r12h1", None, "r12h1", "R12_EE01", "an empty field drops the name")
+    v = h.details()
+    h.r.choose_target("r12h1")
+    v = h.wait(runner.DetailsView)
+    check(note_ids(v) == {"name": "note.name_add"} and v.install_reason.id == "grey.same", f"no name now: {v.fields}")
+    h.close()
+    if not QUICK:                                         # on the Mac the key comes from the scan response alone
+        h = _named_r12("r12h1-named", {"name": "Blue R12"}, address="AA:BB:CC:DD:EE:01")
+        w = faketool.read_world(h.world)
+        w["system"] = "macos"
+        faketool.write_world(h.world, w["rings"], system="macos")
+        _again(h, "stock", None, "stock", "R12_EE01", "r12h1 with a name, back to stock")
+        h.close()
+
+
+def test_list_names():
+    """Several rings: a ring with its own name, or none, is listed without a model and can be marked Not mine."""
+    tmp = tempfile.mkdtemp(dir=TMPBASE)
+    rings = [faketool.ring_spec(tmp, "r12", "r12h1-named", texts={"name": "Blue R12"}, address="AA:BB:CC:DD:EE:04"),
+             faketool.ring_spec(tmp, "r09", "v11-named", texts={"name": "Blue Band"}, address="AA:BB:CC:DD:EE:05"),
+             faketool.ring_spec(tmp, "r12", "stock")]
+    h = H("r12", rings=rings, root=tmp)
+    v = h.details()
+    got = {r.key: (r.name, r.model, r.can_hide) for r in v.rows}
+    check(got == {"EE04": ("Blue R12", None, True), "EE05": ("Blue Band", None, True),
+                  "EE01": ("R12_EE01", "r12", True)}, f"the list: {got}")
+    for key in ("EE04", "EE05"):
+        h.r.mark_not_mine(next(r.row for r in v.rows if r.key == key))
+        v = h.wait(runner.ListView)
+    v = h.details()
+    check(isinstance(v, runner.DetailsView) and v.key == KEY, f"the others are marked Not mine: {outcome(v)}")
+    h.close()
+
+
+def test_fields():
+    """Screen 2 with several fields: what is typed belongs to its kind and stays when the choice changes."""
+    folder = tempfile.mkdtemp(dir=TMPBASE)
+    h = H("r12", script=happy(folder, "r12", "r12u1", "r12h1"), root=folder)
+    v = h.details()
+
+    def do(method, *args):
+        getattr(h.r, method)(*args)
+        return h.wait(runner.DetailsView)
+    check(v.selected == "r12h1" and texts_of(v) == {"name": ""}, f"r12h1: {v.fields}")
+    v = do("set_text", "name", "Blue R12")
+    v = do("choose_target", "r12g2")
+    check(texts_of(v) == {"greeting": "HELLO", "name": "Blue R12"} and v.install_enabled, f"kept for r12g2: {v.fields}")
+    v = do("set_text", "greeting", "HI!")
+    check([f.error.id if f.error else None for f in v.fields] == ["text.greeting_chars", None] and
+          not v.install_enabled and v.install_reason.id == "text.greeting_chars", f"only its own error: {v.fields}")
+    v = do("choose_target", "r12h1")
+    check(texts_of(v) == {"name": "Blue R12"} and v.install_enabled, "r12h1 does not care about the greeting")
+    h.r.set_text("greeting", "HI")
+    h.r.set_text("other", "HI")
+    h.r.set_text("name", None)
+    check(not any(e.type == "screen" for e in drain(h)), "a text the choice has no field for is ignored")
+    v = do("set_text", "name", "Blue R09")
+    v = do("choose_target", "r12g2")
+    check([f.error.id if f.error else None for f in v.fields] == ["text.greeting_chars", "text.name_model"] and
+          not v.install_enabled, f"both errors: {v.fields}")
+    v = do("set_text", "greeting", "HI")
+    check(not v.install_enabled and v.install_reason.id == "text.name_model", "one error is enough")
+    v = do("choose_target", "stock")
+    check(v.fields == () and all(c.text_kinds == runner.BASE_TEXTS.get(c.build, ()) for c in v.choices), "stock: none")
+    h.close()
+    # Try again keeps both texts, for the same ring only
+    both = {"greeting": "HI 2026", "name": "Blue R12"}
+    h, v = scripted("r12", "stock", "r12g2-text-named", both, mods={"preread": [{"code": 16}]})
+    check(outcome(v) == "result.read_stopped", f"both texts: the read stops ({outcome(v)})")
+    v = h.details()
+    check(v.selected == "r12g2" and texts_of(v) == both and v.install_enabled, f"Try again keeps both: {v.fields}")
+    h.close()
 
 
 def privacy(h, secrets_):
@@ -930,16 +1177,24 @@ def test_build_codes():
         check(outcome(v) == want, f"build {name}: {outcome(v)}")
         check(h.journal().state == "stopped_before_02", f"build {name}: journal")
         h.close()
-    for name, opts, want, model, target, text in (
+    for name, opts, want, model, target, given in (
             ("E3 differs", {"corrupt": "h1"}, "result.build_failed", "r09", "h1", None),
-            ("E4 out2 differs", {"flip_out2": True}, "result.build_failed", "r09", "v11-named", "Bob"),
-            ("E4 greeting out2", {"flip_out2": True}, "result.build_failed", "r12", "r12g2-text", "HI 2026")):
+            ("E4 out2 differs", {"flip_out2": True}, "result.build_failed", "r09", "v11-named", {"name": "Bob"}),
+            ("E4 greeting out2", {"flip_out2": True}, "result.build_failed", "r12", "r12g2-text",
+             {"greeting": "HI 2026"}),
+            ("E4 named R12 out2", {"flip_out2": True}, "result.build_failed", "r12", "r12h1-named", {"name": "Bob"}),
+            ("E4 another name", {"swap": {"name": "Bab"}}, "result.build_failed", "r12", "r12g2-text-named",
+             {"greeting": "HI 2026", "name": "Bob"}),
+            ("E4 another greeting", {"swap": {"greeting": "HO 2026"}}, "result.build_failed", "r12",
+             "r12g2-text-named", {"greeting": "HI 2026", "name": "Bob"}),
+            ("both texts", {}, "result.done", "r12", "r12g2-text-named", {"greeting": "HI 2026", "name": "Bob"}),
+            ("a name with HELLO", {}, "result.done", "r12", "r12g2-named", {"name": "Bob", "greeting": "HELLO"})):
         running = "stock" if model == "r09" else "r12h1"
         folder = tempfile.mkdtemp(dir=TMPBASE)
-        sc = happy(folder, model, running, target, text)
+        sc = happy(folder, model, running, target, given)
         faketool.write_world(os.path.join(folder, "world.json"), [], build=opts)
         h = H(model, script=sc, root=folder, rings=None)
-        v = h.sequence(choice={"v11-named": "v11", "r12g2-text": "r12g2"}.get(target, target), text=text)
+        v = h.sequence(choice=BASE_OF.get(target, target), given=given)
         check(outcome(v) == want, f"build {name}: {outcome(v)}")
         h.close()
 
@@ -1418,17 +1673,20 @@ def test_confirm_rules():
     h.close()
     # already runs the choice
     folder = tempfile.mkdtemp(dir=TMPBASE)
-    h = H("r12", script=happy(folder, "r12", "r12h1", "r12h1"), root=folder)
+    h = H("r09", script=happy(folder, "r09", "h1", "h1"), root=folder)
     v = h.details()
-    c = next(c for c in v.choices if c.build == "r12h1")
-    check(c.enabled is False and c.reason.id == "grey.same" and v.selected != "r12h1",
+    c = next(c for c in v.choices if c.build == "h1")
+    check(c.enabled is False and c.reason.id == "grey.same" and v.selected != "h1",
           "already runs: that choice disabled, another selected")
-    h.r.choose_target("r12h1")
+    h.r.choose_target("h1")
     check(not any(e.type == "screen" for e in drain(h)), "already runs: the choice cannot be picked")
     h.close()
     # the same firmware with another name or greeting: the choice stays open, Install waits for a different text
-    for model, running, base, own, default in (("r09", "v11", "v11", "Nimbus", ""),
-                                               ("r12", "r12g2", "r12g2", "HI", "HELLO")):
+    for model, base, kind, own, default in (("r09", "v11", "name", "Nimbus", ""),
+                                            ("r12", "r12h1", "name", "Nimbus", ""),
+                                            ("r12", "r12g2", "greeting", "HI", "HELLO"),
+                                            ("r12", "r12g2", "name", "Nimbus", "")):
+        running = base
         folder = tempfile.mkdtemp(dir=TMPBASE)
         h = H(model, script=happy(folder, model, running, base), root=folder)
         v = h.details()
@@ -1437,12 +1695,13 @@ def test_confirm_rules():
             v = h.wait(runner.DetailsView)
         c = next(c for c in v.choices if c.build == base)
         check(c.enabled and c.reason is None, f"{model} runs {running}: {base} can be picked for another text")
-        check(v.text == default and not v.install_enabled and v.install_reason.id == "grey.same",
+        check(texts_of(v)[kind] == default and not v.install_enabled and v.install_reason.id == "grey.same",
               f"{model} runs {running}: Install is grey while the text is unchanged")
-        h.r.set_text(own)
+        h.r.set_text(kind, own)
         v = h.wait(runner.DetailsView)
-        check(v.install_enabled and v.text == own, f"{model} runs {running}: a different text can be installed")
-        h.r.set_text(default)
+        check(v.install_enabled and texts_of(v)[kind] == own,
+              f"{model} runs {running}: a different text can be installed")
+        h.r.set_text(kind, default)
         v = h.wait(runner.DetailsView)
         check(not v.install_enabled and v.install_reason.id == "grey.same", f"{model} runs {running}: and back to grey")
         h.close()
@@ -1693,55 +1952,82 @@ def _r3_greeting():
     # 1. The ring stores 7-segment cells: a greeting that gives the bytes of HELLO is HELLO (it used to pass Screen 2
     #    as another greeting and then always ended in "A safety check failed")
     for text in ("HELLO", "", "HELLO ", "HELL0", "HeLLO"):
-        check(runner.target_key("r12", "r12g2", text) == "r12g2", f"greeting {text!r} is the published r12g2")
+        check(runner.target_key("r12", "r12g2", {"greeting": text}) == "r12g2",
+              f"greeting {text!r} is the published r12g2")
     for text in ("HI", " HELLO", "HELLO 1", "hello", "\u20ac", "HELLO" + " " * 12):
-        check(runner.target_key("r12", "r12g2", text) == "r12g2-text", f"greeting {text!r} is a text build")
+        check(runner.target_key("r12", "r12g2", {"greeting": text}) == "r12g2-text",
+              f"greeting {text!r} is a text build")
     folder = tempfile.mkdtemp(dir=TMPBASE)
     h = H("r12", script=happy(folder, "r12", "r12g2", "r12g2"), root=folder)
     if h.details().selected != "r12g2":
         h.r.choose_target("r12g2")
         h.wait(runner.DetailsView)
-    h.r.set_text("HELLO ")
+    h.r.set_text("greeting", "HELLO ")
     v = h.wait(runner.DetailsView)
     check(not v.install_enabled and v.install_reason.id == "grey.same", "r12g2 runs HELLO: 'HELLO ' changes nothing")
     h.close()
-    h, v = scripted("r12", "r12h1", "r12g2", "HELL0")
+    h, v = scripted("r12", "r12h1", "r12g2", {"greeting": "HELL0"})
     check(outcome(v) == "result.done", f"r12h1 -> r12g2 with 'HELL0': {outcome(v)}")
+    h.close()
+    h, v = scripted("r12", "r12h1", "r12g2-named", {"greeting": "HELL0", "name": "Bob"})
+    check(outcome(v) == "result.done", f"r12h1 -> r12g2 with 'HELL0' and a name: {outcome(v)}")
     h.close()
 
 
 def _r3_notes():
-    # 2. The line under the text field
-    for kind, text, running, want in (
-            ("name", "", "v11", "note.name_add"), ("name", "", "v11-named", "note.name_removed"),
-            ("name", "", "v10-named", "note.name_removed"), ("name", "", "stock", None), ("name", "", None, None),
-            ("name", "Nimbus", "v11-named", None), ("greeting", "HELLO", "r12g2", "note.greeting_change"),
-            ("greeting", "HELLO", "r12g2-text", "note.greeting_replaced"),
-            ("greeting", "HELLO", "r12g2-orig", "note.greeting_replaced"), ("greeting", "HI", "r12g2-text", None),
-            ("greeting", "HELLO", "r12h1", None), (None, "", "v11", None)):
-        got = runner.text_note(kind, text, running)
-        check((got.id if got else None) == want, f"text note {kind} {text!r} on {running}: {got}")
+    # 2. The line under each text field: only what the header and the advertised name settle is said as a fact
+    r09, r12 = knownbuilds.KNOWN["r09"], knownbuilds.KNOWN["r12"]
+    any_of = r12["r12g2-text-named"]                      # the guess for r12g2 with a name, a greeting or both
+    for kind, text, base, exact, guess, name, want in (
+            ("name", "", "v11", r09["v11"], None, "COLMI Ring 2", "note.name_add"),
+            ("name", "", "v11", None, r09["v11-named"], "Blue Band", "note.name_removed"),
+            ("name", "", "v11", None, r09["v10-named"], "Blue Band", "note.name_removed"),
+            ("name", "", "v11", None, r09["v11-named"], "", "note.name_removed"),
+            ("name", "", "v11", None, r09["v11-named"], "R09_EE01", None),
+            ("name", "", "v11", r09["stock"], None, "COLMI Ring 2", None), ("name", "", "v11", None, None, "", None),
+            ("name", "Nimbus", "v11", None, r09["v11-named"], "Blue Band", None),
+            ("name", "", "r12h1", r12["r12h1"], None, "R12_EE01", "note.name_add"),
+            ("name", "", "r12g2", r12["r12h1"], None, "R12_EE01", None),
+            ("name", "", "r12h1", None, r12["r12h1-named"], "Blue R12", "note.name_removed"),
+            ("name", "", "r12g2", None, r12["r12h1-named"], "Blue R12", "note.name_removed"),
+            ("name", "", "r12g2", r12["r12g2"], None, "R12_EE01", "note.name_add"),
+            ("name", "", "r12g2", None, any_of, "Blue R12", "note.name_removed"),
+            ("name", "", "r12g2", None, any_of, "COLMI R12_EE01", None),
+            ("name", "", "r12g2", None, any_of, "", "note.name_maybe"),
+            ("greeting", "HELLO", "r12g2", r12["r12g2"], None, "R12_EE01", "note.greeting_change"),
+            ("greeting", "HELL0", "r12g2", r12["r12g2"], None, "R12_EE01", "note.greeting_change"),
+            ("greeting", "HELLO", "r12g2", r12["r12g2-orig"], None, "R12_EE01", "note.greeting_replaced"),
+            ("greeting", "HELLO", "r12g2", None, any_of, "COLMI R12_EE01", "note.greeting_replaced"),
+            ("greeting", "HELLO", "r12g2", None, any_of, "Blue R12", "note.greeting_maybe"),
+            ("greeting", "HELLO", "r12g2", None, any_of, "", "note.greeting_maybe"),
+            ("greeting", "HI", "r12g2", None, any_of, "Blue R12", None),
+            ("greeting", "HELLO", "r12g2", r12["r12h1"], None, "R12_EE01", None),
+            ("greeting", "HELLO", "r12g2", None, r12["r12h1-named"], "Blue R12", None)):
+        got = runner.text_note(kind, text, base, exact=exact, guess=guess, name=name)
+        check((got.id if got else None) == want,
+              f"text note {kind} {text!r} on {(exact or guess or r09['stock']).key} {name!r}: {got}")
+        check(got is None or "{" not in texts.render(got), "the note renders")
     folder = tempfile.mkdtemp(dir=TMPBASE)
     sc = happy(folder, "r09", "v11", "v11")
-    sc["identify"][0]["events"] = ident_events("r09", "v11", guess="v11-named")
+    sc["identify"][0]["events"] = ident_events("r09", "v11", guess="v11-named", name="Blue Band")
     h = H("r09", script=sc, root=folder)
     v = h.details()
-    check(v.selected == "v11" and v.text == "" and v.text_note is not None and v.text_note.id == "note.name_removed",
-          f"a ring with a custom name: the empty field says what it does ({v.text_note})")
+    check(v.selected == "v11" and texts_of(v) == {"name": ""} and note_ids(v) == {"name": "note.name_removed"},
+          f"a ring with a custom name: the empty field says what it does ({v.fields})")
     h.close()
 
 
 def _r3_keep():
     # 3. Try again after a stop: the same ring keeps the choice and the name; another ring, or Finish, does not
-    h, v = scripted("r09", "stock", "v11-named", "Nimbus", mods={"preread": [{"code": 16}]})
+    h, v = scripted("r09", "stock", "v11-named", {"name": "Nimbus"}, mods={"preread": [{"code": 16}]})
     check(outcome(v) == "result.read_stopped", f"keep: the read stops ({outcome(v)})")
     v = h.details()
-    check(v.selected == "v11" and v.text == "Nimbus" and v.install_enabled,
-          f"Try again keeps {v.selected} {v.text!r}")
+    check(v.selected == "v11" and texts_of(v) == {"name": "Nimbus"} and v.install_enabled,
+          f"Try again keeps {v.selected} {v.fields}")
     h.r.back()
     h.wait(runner.FindView)
     v = h.details()
-    check(v.selected == "v11" and v.text == "", "Back and Find my ring start fresh")
+    check(v.selected == "v11" and texts_of(v) == {"name": ""}, "Back and Find my ring start fresh")
     h.close()
     h, v = scripted("r09", "stock", "h1", mods={"preread": [{"code": 16}]})
     v = h.details()
@@ -1752,18 +2038,18 @@ def _r3_keep():
     sc["preread"] = [{"code": 16}]
     sc["identify"] = [sc["identify"][0], {"code": 10, "events": [refused("S4", "none")]}, sc["identify"][0]]
     h = H("r09", script=sc, root=folder)
-    h.sequence(text="Nimbus")
+    h.sequence(given={"name": "Nimbus"})
     check(isinstance(h.details(), runner.FindView), "Try again: no ring found")
-    check(h.details().text == "Nimbus", "Find my ring after that still keeps the name")
+    check(texts_of(h.details()) == {"name": "Nimbus"}, "Find my ring after that still keeps the name")
     h.close()
     folder = tempfile.mkdtemp(dir=TMPBASE)
     sc = happy(folder, "r09", "stock", "v11")
     sc["preread"] = [{"code": 16}]
     sc["identify"] = [sc["identify"][0], _other_ring(sc["identify"][0])]
     h = H("r09", script=sc, root=folder)
-    h.sequence(text="Nimbus")
+    h.sequence(given={"name": "Nimbus"})
     v = h.details()
-    check(v.key == "EE02" and v.text == "", f"another ring does not get the name ({v.key} {v.text!r})")
+    check(v.key == "EE02" and texts_of(v) == {"name": ""}, f"another ring does not get the name ({v.key} {v.fields})")
     h.close()
 
 
@@ -1826,11 +2112,12 @@ def _r3_identity_reset():
     h.details()
     h.r.choose_target("v11")
     h.wait(runner.DetailsView)
-    h.r.set_text("Nimbus")
-    check(h.wait(runner.DetailsView).text == "Nimbus", "the first ring's field holds the name")
+    h.r.set_text("name", "Nimbus")
+    check(texts_of(h.wait(runner.DetailsView)) == {"name": "Nimbus"}, "the first ring's field holds the name")
     h.r.check_again()
     v = h.wait(runner.DetailsView)
-    check(v.key == "EE02" and v.text == "", f"identity check: another ring starts empty ({v.key} {v.text!r})")
+    check(v.key == "EE02" and texts_of(v) == {"name": ""},
+          f"identity check: another ring starts empty ({v.key} {v.fields})")
     h.close()
 
 
@@ -1883,7 +2170,7 @@ def _r3_hidden_ring():
 def _r3_default_greeting_details():
     # 9. HELLO in another spelling installs the published r12g2: Copy details says so, not "custom greeting"
     for text, want in (("HeLLO", True), ("HELL0", True), ("HI", False)):
-        h, v = scripted("r12", "r12h1", "r12g2" if want else "r12g2-text", text)
+        h, v = scripted("r12", "r12h1", "r12g2" if want else "r12g2-text", {"greeting": text})
         got = h.r.copy_details()
         check(outcome(v) == "result.done" and ("custom greeting" not in got) is want and
               ("HELLO (default)" in got) is want, f"Copy details for {text!r}: {outcome(v)}")
@@ -1940,6 +2227,7 @@ def test_no_bleak_in_window_process():
 def main():
     t0 = time.time()
     tests = [test_pure, test_gates, test_decide_tables, test_no_bleak_in_window_process, test_details_only, test_e2e,
+             test_e2e_r12_texts, test_list_names, test_fields,
              test_identify_codes, test_preread_codes, test_build_codes, test_dryrun_codes, test_install_codes,
              test_check_codes, test_crash_restart, test_child_crash, test_stop, test_unexpected_blocks,
              test_confirm_rules, test_start_paths, test_tamper, test_a5_race, test_review2, test_review3]

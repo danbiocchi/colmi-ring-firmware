@@ -1,10 +1,13 @@
 """sysble.py -- the per-system Bluetooth layer: active scan, ring candidates, the one-ring selection (S1-S6), Not-mine
 tokens and the MTU read (I6). bleak is imported only inside scan(); select_one() and the token functions are pure.
-Never prints or returns a full address: Candidate keeps the OS handle and the R09 scan-response address in memory
+Never prints or returns a full address: Candidate keeps the OS handle and the scan-response address in memory
 only (repr hides them). Owner: M4. Interfaces: scratch interfaces.md section 3.3.
 
 Systems: "windows" and "linux" give the device address; "macos" gives a CoreBluetooth UUID per Mac, so the key there
-comes from the R09 scan response or the name suffix only (S5).
+comes from the ring's scan response or the name suffix only (S5).
+
+The scan-response data (company models.RING_ADV_COMPANY, FE E7 + the address) is the same on an R09 and an R12. It says
+"a ring" and gives the address; the model comes from the name, or stays None until the hardware string is read (C3).
 """
 import asyncio
 import hashlib
@@ -46,12 +49,12 @@ class Candidate:
     handle: object = field(repr=False, compare=False)    # OS device object (bleak BLEDevice); this sequence only
     name: str = ""                                        # advertised local name ("" if none)
     rssi: object = None                                   # int | None
-    model: object = None                                  # "r09" | "r12" | None: from the name or the R09 data
+    model: object = None                                  # "r09" | "r12" | None: what the name claims, else None
     key: object = None                                    # agreed ring key (4 upper hex) or None
     os_key: object = None                                 # last two bytes of the OS address (None on macOS)
-    adv_addr: object = field(default=None, repr=False)    # bytes(6) | None: R09 scan response, MSB first
-    ring_like: bool = False                               # models.RINGLIKE name, R09 data, or a known name
-    candidate: bool = False                               # S3: a stock name, an R12 name, a known name, R09 data
+    adv_addr: object = field(default=None, repr=False)    # bytes(6) | None: from the scan response, MSB first
+    ring_like: bool = False                               # models.RINGLIKE name, ring data, or a known name
+    candidate: bool = False                               # S3: a stock name, a known name, or whole ring data
     problem: object = None                                # None | "mismatch" | "no_key" (S5)
 
 
@@ -74,28 +77,14 @@ def _system(system_name):
 
 
 # ---------------------------------------------------------------------------------------------- names and data (S3)
-def name_key(name):
-    """(model, key) a name claims: R09_XXXX -> ("r09", "XXXX"), (COLMI )R12_XXXX -> ("r12", "XXXX"),
-    "COLMI Ring 2" -> ("r09", None), anything else -> (None, None). Keys upper-case."""
-    for m in models.MODELS.values():
-        hit = m.name_re.fullmatch(name or "")
-        if hit:
-            key = hit.group("key")
-            return m.key, key.upper() if key else None
-    return None, None
-
-
-def _claimed_model(name):
-    """The model a name claims: a stock name first, else the first model whose like_re finds it (r12update U16)."""
-    model = name_key(name)[0]
-    if model or not name:
-        return model
-    return next((m.key for m in models.MODELS.values() if m.like_re.search(name)), None)
+name_key = models.name_key                                # (model, key) of a stock name, else (None, None)
+_claimed_model = models.claimed_model                     # the model a name claims, else None
 
 
 def _model_of(name, adv_addr):
-    """S3. The model a device claims: its name first, else "r09" for a well-formed R09 scan response."""
-    return _claimed_model(name) or ("r09" if adv_addr is not None else None)
+    """S3. The model the NAME claims, else None: the scan-response address (`adv_addr`) is never a model, both models
+    send it. A device of no claimed model is left to the hardware check (C3)."""
+    return _claimed_model(name)
 
 
 def _device_name(device, adv):
@@ -105,21 +94,22 @@ def _device_name(device, adv):
     return "" if not isinstance(name, str) or ADDR_NAME_RE.fullmatch(name) else name
 
 
-def _r09_data(manufacturer_data):
-    """The raw R09 manufacturer-data value (company 0x1234, starting FE E7) or None. Malformed values count too."""
-    value = (manufacturer_data or {}).get(models.R09.adv_company)
-    if isinstance(value, (bytes, bytearray)) and bytes(value).startswith(models.R09.adv_prefix):
+def _ring_data(manufacturer_data):
+    """The raw manufacturer-data value of a ring (company 0x1234, starting FE E7) or None. Malformed values count
+    too."""
+    value = (manufacturer_data or {}).get(models.RING_ADV_COMPANY)
+    if isinstance(value, (bytes, bytearray)) and bytes(value).startswith(models.RING_ADV_PREFIX):
         return bytes(value)
     return None
 
 
 def adv_address(manufacturer_data):
     """S3/S5. The 6 address bytes (MSB first) from bleak's manufacturer_data {company: bytes} when it holds exactly
-    company models.R09.adv_company with value adv_prefix + 6 bytes; else None."""
-    value = _r09_data(manufacturer_data)
-    if value is None or len(value) != len(models.R09.adv_prefix) + 6:
+    company models.RING_ADV_COMPANY with value models.RING_ADV_PREFIX + 6 bytes; else None."""
+    value = _ring_data(manufacturer_data)
+    if value is None or len(value) != len(models.RING_ADV_PREFIX) + 6:
         return None
-    return value[len(models.R09.adv_prefix):]
+    return value[len(models.RING_ADV_PREFIX):]
 
 
 def _mac_bytes(address):
@@ -134,7 +124,7 @@ def _key_of(six):
 
 
 def _problem(name, adv_addr, os_bytes, system_name):
-    """S5. None, "mismatch" (name suffix, R09 scan-response address and OS address disagree) or "no_key"."""
+    """S5. None, "mismatch" (name suffix, scan-response address and OS address disagree) or "no_key"."""
     name_k = name_key(name)[1]
     if system_name == "macos":
         adv_k = _key_of(adv_addr) if adv_addr else None
@@ -151,7 +141,7 @@ def _problem(name, adv_addr, os_bytes, system_name):
 
 
 def _ring_key(name, adv_addr, os_bytes, system_name):
-    """The agreed key: the OS address on Windows / Linux; on macOS the R09 scan-response address, else the name."""
+    """The agreed key: the OS address on Windows / Linux; on macOS the scan-response address, else the name."""
     if system_name != "macos":
         return _key_of(os_bytes) if os_bytes else None
     if adv_addr:
@@ -167,19 +157,19 @@ def _os_bytes(device, system_name):
 def _candidate(device, adv, known_names, system_name):
     """S3, S5. A Candidate from one bleak (BLEDevice, AdvertisementData) pair."""
     name = _device_name(device, adv)
-    raw = _r09_data(getattr(adv, "manufacturer_data", None))
+    raw = _ring_data(getattr(adv, "manufacturer_data", None))
     addr = adv_address(getattr(adv, "manufacturer_data", None))
     os_bytes = _os_bytes(device, system_name)
     known = name in known_names
-    model = _model_of(name, addr) or ("r09" if raw is not None else None)
+    model = _model_of(name, addr)
     problem = _problem(name, addr, os_bytes, system_name)
-    if raw is not None and addr is None:                  # R09 data that is not FE E7 + 6 bytes: fail closed
+    if raw is not None and addr is None:                  # ring data that is not FE E7 + 6 bytes: fail closed
         problem = "mismatch"
     return Candidate(
         handle=device, name=name, rssi=getattr(adv, "rssi", None), model=model,
         key=_ring_key(name, addr, os_bytes, system_name),
         os_key=_key_of(os_bytes) if os_bytes else None, adv_addr=addr,
-        ring_like=bool(name and models.RINGLIKE.search(name)) or model is not None or known,
+        ring_like=bool(name and models.RINGLIKE.search(name)) or model is not None or known or raw is not None,
         candidate=name_key(name)[0] is not None or known or addr is not None,
         problem=problem)
 
@@ -239,7 +229,7 @@ def handle_ref(cand, salt):
 
 
 def mark_token(cand, salt):
-    """64-hex Not-mine token sha256(salt + identity), identity = b"adv:" + R09 scan-response address, else
+    """64-hex Not-mine token sha256(salt + identity), identity = b"adv:" + the scan-response address, else
     b"os:" + OS address, else b"uuid:" + macOS UUID. A device seen without its usual source gets another token and
     so counts again (fail closed). `salt` = the persistent mark salt."""
     ident = b"adv:" + bytes(cand.adv_addr) if cand.adv_addr else _handle_ident(cand)
@@ -263,9 +253,9 @@ def select_one(cands, *, not_mine=frozenset(), mark_salt=b"", model=None, key=No
     """S4-S6 (and D1, I2, V2 when key/ref are given). The one device to contact, or ScanRefused:
       ring = ring-like devices whose mark_token is not in not_mine
       none -> S4 "none"; more than one -> S4 "many"; not a candidate -> S4 "not_candidate"
-      problem "mismatch" -> S5 "mismatch" (name suffix, R09 scan-response address and OS address disagree);
+      problem "mismatch" -> S5 "mismatch" (name suffix, scan-response address and OS address disagree);
       problem "no_key" -> S5 "no_key" (macOS: no source of the last two bytes)
-      model given and the device claims another model -> "other_ring" (code "D1"; ringupdate and the check
+      model given and the device's name claims another model -> "other_ring" (code "D1"; ringupdate and the check
       re-label it I2 / V2)
       key given and cand.key != key, or ref given and handle_ref(cand, handle_salt) != ref -> "other_ring"
       another device (Not-mine marked or not) advertising the same name -> S6 "twins", except the shared stock name

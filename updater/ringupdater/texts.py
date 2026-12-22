@@ -8,7 +8,7 @@ Interfaces: scratch interfaces2.md sections 2.3 and 2.6.
 
 Fields used in the strings: ring (texts.ring_label), model, key2 ("EE:01"), name, hardware, firmware, current,
 target, percent, minimum, minutes, read, done, total, seconds, step, chars, reason, need, found, version, commit,
-why, rssi.
+why, rssi, most (characters), refused (words), factory (a factory name).
 """
 import re
 from dataclasses import dataclass
@@ -69,6 +69,8 @@ TEXT = {
     "list.text": ("This program works with one ring at a time. Mark every ring that is not yours as Not mine, then "
                   "press Look again. The program never picks a ring by itself."),
     "list.row": "{name}   {model}   address ends in {key2}   signal {rssi}",
+    "list.row_no_model": "{name}   address ends in {key2}   signal {rssi}",
+    "list.no_name": "(no name)",
     "list.cannot_hide": "This device cannot be hidden. Take it away, then try again.",
     "list.unknown": "unknown",
     "wait.child": "An update is still being finished. Please wait.",
@@ -108,8 +110,10 @@ TEXT = {
     "field.greeting": "Greeting:",
     "note.name_add": "To give your ring a name, type it above.",
     "note.name_removed": "Your ring has a custom name. An empty field removes it. To keep it, type it again.",
+    "note.name_maybe": "If your ring has a custom name, an empty field removes it. To keep it, type it again.",
     "note.greeting_change": "To change the greeting, type a new one above.",
     "note.greeting_replaced": "Your ring has a greeting already. Installing replaces it with the text above.",
+    "note.greeting_maybe": "If your ring has its own greeting, installing replaces it with the text above.",
     "grey.hardware": ("This ring reports hardware {hardware}. This program supports the R09 (RT09CR2_V3.0) and the "
                       "R12 (RT11CR_V1.0) only."),
     "grey.factory_r09": ("This R09 has the older factory firmware 3.00.02. Update it once with the official COLMI "
@@ -127,10 +131,11 @@ TEXT = {
     "grey.unexpected": ("At the last check this ring ran firmware the program did not expect. No installs until a "
                         "check finds the old or the new firmware."),
     "grey.damaged": "This copy of the program is damaged or incomplete. Download it again from the Releases page.",
-    "text.name_length": "A ring name has 1 to 15 letters, digits or signs.",
+    "text.name_length": "A ring name has 1 to {most} letters, digits or signs.",
     "text.name_chars": "Use only plain letters, digits, spaces and common signs.",
-    "text.name_model": ("Choose a name that does not look like a ring model (R09, R12, COLMI R1, RING 2, "
-                        "COLMI Ring)."),
+    "text.name_percent": "A name for this ring cannot have a % sign.",
+    "text.name_model": ("This name looks like another ring. Leave out {refused}, COLMI R1, COLMI Ring and RING 2, and "
+                        "do not use a factory name like {factory}."),
     "text.greeting_length": "A greeting has 1 to 16 characters.",
     "text.greeting_chars": "The ring cannot show these characters: {chars}",
     "text.name_blank": "A ring name needs at least one letter, digit or sign, not only spaces.",
