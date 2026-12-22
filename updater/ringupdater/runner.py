@@ -1438,8 +1438,10 @@ class Runner:
         self.choice, self.texts = keep[2], keep[3]
         self.text_errors = {b: text_problem(TEXT_CHOICE[b][0], t) for b, t in self.texts.items() if b in TEXT_CHOICE}
 
-    def _tokens(self):
-        return [h.token for h in self.settings.not_mine]
+    def _tokens(self, but=None):
+        """The Not mine marks a child gets. `but` = the key of a ring that is being checked: its own mark is left out,
+        or the read-only check could never find it and would call a healthy ring lost."""
+        return [h.token for h in self.settings.not_mine if h.key != but]
 
     def _ring_from(self, res, salt, dec):
         ring, ident = res.last("ring"), res.last("identity") or {}
@@ -1693,7 +1695,7 @@ class Runner:
         seq_id = secrets.token_hex(16)                                                    # per confirm
         work = os.path.join(self.paths.work_dir, seq_id)
         name = text if kind == "name" and text else None
-        greeting = text if kind == "greeting" else None
+        greeting = (models.GREETING_DEFAULT if target == "r12g2" else text) if kind == "greeting" else None
         self.secrets = tuple(x for x in (name, greeting if greeting != models.GREETING_DEFAULT else None) if x)
         for x in self.secrets:
             self._add_secret(x)
@@ -1990,7 +1992,7 @@ class Runner:
             except records.FolderError:
                 return self._result("result.check_stopped", reason="reason.none")
             sess = session("check", model=model, key=key, handle_ref=ref, handle_salt=self.last["salt"],
-                           not_mine=self._tokens(), mark_salt=self.settings.mark_salt,
+                           not_mine=self._tokens(but=key), mark_salt=self.settings.mark_salt,
                            known_names=list(self.settings.known_names), expect=expect, target=target, old=old,
                            work=work, records=self.paths.records_dir)
             res = self._timed("check", lambda: self._run_child("check", model, sess, step=5))
@@ -2108,9 +2110,9 @@ class Runner:
         salt = secrets.token_hex(16)
         self.choice, self.texts, self.text_errors, self.keep = None, {}, {}, None      # another ring may answer
         self._show("find", self._find_view(busy=True))
-        sess = session("identify", handle_salt=salt, not_mine=self._tokens(), mark_salt=self.settings.mark_salt,
-                       known_names=list(self.settings.known_names), work=self.paths.work_dir,
-                       records=self.paths.records_dir)
+        sess = session("identify", handle_salt=salt, not_mine=self._tokens(but=key),
+                       mark_salt=self.settings.mark_salt, known_names=list(self.settings.known_names),
+                       work=self.paths.work_dir, records=self.paths.records_dir)
         res = self._run_child("identify", None, sess)
         dec = decide_identify(res, self.system)
         ring = res.last("ring") or {}
@@ -2132,7 +2134,7 @@ class Runner:
         except records.FolderError:
             return self._show("find", self._find_view(message=msg("find.internal")))
         sess = session("preread", model=model, key=key, handle_ref=self.ring["ref"], handle_salt=salt,
-                       not_mine=self._tokens(), mark_salt=self.settings.mark_salt,
+                       not_mine=self._tokens(but=key), mark_salt=self.settings.mark_salt,
                        known_names=list(self.settings.known_names),
                        expect={"hardware": self.ring["hardware"], "firmware": [self.ring["firmware"]]},
                        work=work, records=self.paths.records_dir)

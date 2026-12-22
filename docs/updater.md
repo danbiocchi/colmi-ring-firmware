@@ -94,7 +94,7 @@ model name (R09, R12, COLMI R1, RING 2, COLMI Ring, in capitals or not) is refus
 name. If your ring already has a custom name, type it again: an empty field removes it.
 
 **Greeting (R12, r12g2 only).** 1 to 16 characters that the ring's display can show. The default is HELLO. The program
-tells you which characters it cannot show. The field always starts with HELLO, also when your ring has another greeting.
+tells you which characters it cannot show. The field starts with HELLO, also when your ring has another greeting.
 
 ## What you need
 
@@ -267,7 +267,8 @@ Five steps with ticks, a bar and the time left ("Reading 812 of 2,478", "Sending
 - **Stop** is there in steps 1, 2 and 5. Those steps change nothing on the ring.
 - Step 3 (send) has no Stop, and the window refuses to close: "The update is being sent and will finish in about a
   minute. Please wait." If the program is ended anyway, the sending part finishes by itself.
-- In steps 4 and 5 you may close the window. The next time you start the program, press **Check my ring** first.
+- In steps 4 and 5 you may close the window. The next time you start the program, check that ring first: press
+  **Check my ring**. If that button is not there, press **Find my ring**, then **Check again**.
 
 ### The result
 
@@ -380,9 +381,10 @@ and before each important step of the send. When it starts again, it reads these
   ring never comes back, the yellow line stays.
 - **The update stopped while sending.** The ring still runs its old firmware and works normally. It holds the
   unfinished update until it restarts. On an R12, find the ring and press **Start again**: the same firmware is
-  selected, and the whole update runs again from the read, with a new confirm. After the program was closed, type your
-  own greeting again; the program does not store it. On an R09 this is not offered yet; the ring can be updated again
-  after it has restarted by itself, and nobody knows yet when that happens.
+  selected, and the whole update runs again from the read, with a new confirm. Look at the greeting first: after
+  **Back**, or after the program was closed, the field shows HELLO again and you type your own once more. The program
+  does not store it. On an R09 this is not offered yet; the ring can be updated again after it has restarted by
+  itself, and nobody knows yet when that happens.
 - **The last check found unexpected firmware.** No installs on that ring until a check finds the old or the new
   firmware.
 

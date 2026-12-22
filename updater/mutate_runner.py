@@ -186,6 +186,7 @@ MUTANTS = [
      [("test_runner.py", ["test_review3"])]),
     ("busy: no second ring", R, "other = j.cls == \"check_first\"", "other = True",
      [("test_runner.py", ["test_review3"])]),
+    ("a check finds its hidden ring", R, "if h.key != but]", "]", [("test_runner.py", ["test_review3"])]),
     ("identity check starts empty", R,
      "        self.choice, self.texts, self.text_errors, self.keep = None, {}, {}, None      # another ring may answer",
      "        pass", [("test_runner.py", ["test_review3"])]),

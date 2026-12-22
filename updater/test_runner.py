@@ -1834,6 +1834,63 @@ def _r3_identity_reset():
     h.close()
 
 
+def _r3_hidden_ring():
+    # 8. The unchecked ring marked Not mine to reach another ring: its check must still find it. It used to end in
+    #    "Your ring has not come back. It may not be starting up." for a healthy ring
+    tmp = tempfile.mkdtemp(dir=TMPBASE)
+    p0 = records.paths(records.this_system(), env={"LOCALAPPDATA": tmp, "HOME": tmp})
+    known = faketool.KNOWN["r12"]
+
+    def note(b):
+        f = tgt_file("r12", b)
+        return {"build": b, "file_sha256": sha(f), "inflash_sha256": sha(faketool.inflash_of(f)), "length": len(f),
+                "dis_firmware": known[b].dis_firmware}
+    old = {k: v for k, v in note("stock").items() if k != "file_sha256"}
+    journal.write(p0, KEY, "preparing", model="r12", sequence="1" * 32, old=old, target=note("r12h1"))
+    rec = ringlink.journal_load(journal.path_for(p0, KEY))
+    rec["state"] = "05_pending"
+    ringlink.journal_save(journal.path_for(p0, KEY), rec)
+    mine = faketool.ring_spec(tmp, "r12", "r12h1")
+    other = faketool.ring_spec(tmp, "r12", "stock", address="AA:BB:CC:DD:EE:02")
+    h = H("r12", rings=[mine, other], root=tmp)
+    v = h.details()
+    check(isinstance(v, runner.ListView) and len(v.rows) == 2, "hidden: both rings are listed")
+    h.r.mark_not_mine(next(r.row for r in v.rows if r.key == KEY))
+    h.wait(runner.ListView)
+    v = h.details()
+    check(isinstance(v, runner.DetailsView) and v.key == "EE02" and v.install_enabled,
+          "hidden: the other ring opens")
+    h.r.back()
+    check(h.wait(runner.FindView).main == "check_my_ring", "hidden: Screen 1 still asks for the check")
+    faketool.write_world(h.world, [mine])
+    check(isinstance(h.details(), runner.FindView), "hidden: Find my ring still leaves it out")
+    h.r.check_again()
+    v = _wait_or(h, runner.ResultView, 60)
+    check(v is not None and outcome(v) == "result.done" and h.journal().state == "new",
+          f"hidden: its check finds it ({outcome(v) if v else None}, {h.journal().state})")
+    with open(journal.path_for(h.paths, KEY), "w", encoding="utf-8") as f:       # the same with an unreadable note
+        f.write("{")
+    h.r.finish()
+    h.wait(runner.FindView)
+    h.r.check_again()
+    h.wait(runner.ProgressView, runner.ResultView)
+    v = _wait_or(h, runner.FindView, 60)
+    check(v is not None and h.journal().state == "old",
+          f"hidden: the identity check finds it too ({h.journal().state})")
+    h.close()
+
+
+def _r3_default_greeting_details():
+    # 9. HELLO in another spelling installs the published r12g2: Copy details says so, not "custom greeting"
+    for text, want in (("HeLLO", True), ("HELL0", True), ("HI", False)):
+        h, v = scripted("r12", "r12h1", "r12g2" if want else "r12g2-text", text)
+        got = h.r.copy_details()
+        check(outcome(v) == "result.done" and ("custom greeting" not in got) is want and
+              ("HELLO (default)" in got) is want, f"Copy details for {text!r}: {outcome(v)}")
+        check(want or "HI" not in got.split(), "Copy details: a custom greeting is not shown")
+        h.close()
+
+
 def _r3_refused_view():
     # 7. A refused ring: say what was read, not "not supported" and "not read"
     for model, hw, fw, ok in (("r09", None, "RT09CR2_3.00.02_260916", True),
@@ -1854,7 +1911,7 @@ def _r3_refused_view():
 def test_review3():
     """Review 3 (before the second 1.0.0 draft): each part failed on the runner before it."""
     for part in (_r3_greeting, _r3_notes, _r3_keep, _r3_start_again, _r3_other_ring, _r3_identity_reset,
-                 _r3_refused_view):
+                 _r3_hidden_ring, _r3_default_greeting_details, _r3_refused_view):
         try:
             part()
         except Exception as ex:                           # the other parts still run

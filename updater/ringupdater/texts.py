@@ -187,7 +187,7 @@ TEXT = {
     "progress.left": "About {minutes} min left",
     "close.refused": "The update is being sent and will finish in about a minute. Please wait.",
     "close.ask": "Stop and close? Nothing has been sent to your ring yet.",
-    "close.check": "You can close the program now. The next time you start it, press Check my ring first.",
+    "close.check": "You can close the program now. The next time you start it, check this ring first.",
 
     # ---- result panel: labels and "Is my ring OK?"
     "result.what_label": "What happened",
