@@ -9,6 +9,7 @@ exits 0. TEST ONLY, never bundled.
 
 --docs renders only the pictures of the guide and the README: one made-up R09 from the first screen to the result.
 """
+import dataclasses
 import os
 import struct
 import sys
@@ -161,14 +162,19 @@ def main(argv):
         return 0
 
     views = sample_views("windows")
-    if docs:
+    if docs:                                                     # as the program shows it (M8 rehearsal)
+        choices = tuple(dataclasses.replace(c, enabled=False, reason=M("grey.same")) if c.build == "stock" else c
+                        for c in views["details_r09"].choices)
+        ring = fakerunner.details("r09", choices=choices,
+                                  firmware_label=M("fw.build", current="Original COLMI 3.00.03"))
         root, fr, app = session("windows", [
             ("1-find", views["find"], ()),
-            ("2-your-ring", views["details_r09"], ())], size="760x560")
+            ("2-your-ring", ring, ())], size="760x560")
         if app.roles["install"].instate(["disabled"]):
             print("window_shots: Install is greyed out on the picture of Screen 2")
             return 1
-        fr.emit(views["confirm_windows"])
+        fr.emit(fakerunner.confirm("r09", title=M("confirm.title", target="1.1, honest data", model="R09",
+                                                  key2="EE:01")))
         app._poll()
         for var in app.ticks.values():
             var.set(True)
@@ -177,7 +183,7 @@ def main(argv):
         fr.emit(fakerunner.progress_view(3, "r09"))
         fr.progress(fakerunner.PROGRESS[3])
         shoot(app, "4-updating")
-        fr.emit(fakerunner.result("result.done", target="1.1"))
+        fr.emit(fakerunner.result("result.done", target="1.1, honest data"))
         shoot(app, "5-done")
         app.destroy()
         return finish()

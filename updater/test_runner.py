@@ -1425,6 +1425,26 @@ def test_confirm_rules():
     h.r.choose_target("r12h1")
     check(not any(e.type == "screen" for e in drain(h)), "already runs: the choice cannot be picked")
     h.close()
+    # the same firmware with another name or greeting: the choice stays open, Install waits for a different text
+    for model, running, base, own, default in (("r09", "v11", "v11", "Nimbus", ""),
+                                               ("r12", "r12g2", "r12g2", "HI", "HELLO")):
+        folder = tempfile.mkdtemp(dir=TMPBASE)
+        h = H(model, script=happy(folder, model, running, base), root=folder)
+        v = h.details()
+        if v.selected != base:
+            h.r.choose_target(base)
+            v = h.wait(runner.DetailsView)
+        c = next(c for c in v.choices if c.build == base)
+        check(c.enabled and c.reason is None, f"{model} runs {running}: {base} can be picked for another text")
+        check(v.text == default and not v.install_enabled and v.install_reason.id == "grey.same",
+              f"{model} runs {running}: Install is grey while the text is unchanged")
+        h.r.set_text(own)
+        v = h.wait(runner.DetailsView)
+        check(v.install_enabled and v.text == own, f"{model} runs {running}: a different text can be installed")
+        h.r.set_text(default)
+        v = h.wait(runner.DetailsView)
+        check(not v.install_enabled and v.install_reason.id == "grey.same", f"{model} runs {running}: and back to grey")
+        h.close()
 
 
 def test_start_paths():

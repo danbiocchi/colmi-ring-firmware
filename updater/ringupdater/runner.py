@@ -1512,7 +1512,9 @@ class Runner:
         running = r["exact"].key if r["exact"] is not None else None
         choices = []
         for base in BASE_CHOICES[model]:
-            same = running is not None and running == target_key(model, base, TEXT_CHOICE.get(base, ("", ""))[1])
+            # a choice with a text stays open: the same firmware with another name or greeting is an update (until the
+            # text differs, grey_reason greys Install)
+            same = running is not None and base not in TEXT_CHOICE and running == target_key(model, base, "")
             choices.append(Choice(base, msg(CHOICE_TEXT_ID[(model, base)]), base == knownbuilds.RECOMMENDED[model],
                                   TEXT_CHOICE.get(base, (None,))[0], not same, msg("grey.same") if same else None))
         if self.choice is None or not any(c.build == self.choice and c.enabled for c in choices):

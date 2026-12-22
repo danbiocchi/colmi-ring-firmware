@@ -219,10 +219,13 @@ minute.
 
 This screen only reads. It takes about 15 seconds.
 
-<img src="img/updater/2-your-ring.png" width="600" alt="The Your ring screen. Model R09, hardware RT09CR2_V3.0 (supported), firmware Original COLMI 3.00.03, battery 84 %, charging. What do you want to install: 1.1, honest data (recommended), with an optional ring name; h1, security fixes only; or the original COLMI firmware 3.00.03. About 13 minutes. Buttons: Install, Copy details, Back.">
+<img src="img/updater/2-your-ring.png" width="600" alt="The Your ring screen. Model R09, hardware RT09CR2_V3.0 (supported), firmware Original COLMI 3.00.03, battery 84 %, charging. What do you want to install: 1.1, honest data (recommended), with an optional ring name; h1, security fixes only; and the original COLMI firmware 3.00.03, greyed out because the ring already runs it. About 13 minutes. Buttons: Install, Copy details, Back.">
 
 The Firmware line names what runs now, for example Original COLMI, h1, 1.0, 1.1, 1.1 with a custom name, r12h1,
 r12g2 with a greeting, or "not recognised".
+
+To change only the ring name or the greeting, pick the same firmware again and type the new text. If the ring already
+has exactly that text, nothing is sent.
 
 If **Install** is greyed out, one sentence under it says why. The reasons are in
 [Install is greyed out](#install-is-greyed-out).
@@ -231,7 +234,7 @@ If **Install** is greyed out, one sentence under it says why. The reasons are in
 
 **Install** opens one confirm window. It is the only approval for the whole update.
 
-<img src="img/updater/3-confirm.png" width="600" alt="The confirm screen: Install 1.1 on your R09? The program checked that the ring is charging, the computer is plugged in and stays awake, and no restart is needed. You tick that Bluetooth is off on your phone and that you understand the risk. It says there is a small risk that new firmware fails to start and that the ring cannot be repaired then.">
+<img src="img/updater/3-confirm.png" width="600" alt="The confirm screen: Install 1.1, honest data on your R09? The program checked that the ring is charging, the computer is plugged in and stays awake, and no restart is needed. You tick that Bluetooth is off on your phone and that you understand the risk. It says there is a small risk that new firmware fails to start and that the ring cannot be repaired then.">
 
 - **Checked by the program:** your ring is charging, this computer is plugged in (or its battery level), the computer
   will stay awake until the end, no restart is needed to finish an update. A pending restart that does not block shows
@@ -261,10 +264,10 @@ Five steps with ticks, a bar and the time left ("Reading 812 of 2,478", "Sending
 
 ### The result
 
-<img src="img/updater/5-done.png" width="600" alt="The result screen: Done. Your ring now runs 1.1. We read it back and every byte matches. You can turn your phone's Bluetooth back on.">
+<img src="img/updater/5-done.png" width="600" alt="The result screen: Done. Your ring now runs 1.1, honest data. We read it back and every byte matches. You can turn your phone's Bluetooth back on.">
 
-Success reads: "Done. Your ring now runs 1.1. We read it back and every byte matches. You can turn your phone's
-Bluetooth back on." Only this message ever says "Done".
+Success reads, for example: "Done. Your ring now runs 1.1, honest data. We read it back and every byte matches. You can
+turn your phone's Bluetooth back on." Only this message ever says "Done".
 
 Every problem uses the same three lines: **What happened**, **Is my ring OK?**, **What to do**. The next section lists
 them.
