@@ -9,7 +9,7 @@ same bytes. Each sha256 is of the image file.
 
 The updater is a program, not firmware. It has its own version numbers and its own entry, first below.
 
-## Colmi Ring Updater 1.1.0 (not released yet)
+## Colmi Ring Updater 1.1.0
 
 - R12 with a custom name: the program now finds it, recognises its firmware, updates it and restores the original COLMI
   firmware. Version 1.0.0 took such a ring for an R09 and stopped before changing anything.

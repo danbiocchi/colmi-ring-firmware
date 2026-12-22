@@ -19,24 +19,34 @@ risk that new firmware fails to start, and the ring cannot be repaired then. Rea
 These files contain no firmware. The program reads the original firmware from your own ring, proves it is COLMI's
 published file, builds the new firmware on your computer, sends it and reads it back.
 
+## New since 1.0.0
+
+- An R12 with a custom name can be updated and restored. 1.0.0 took such a ring for an R09 and refused it.
+- An R12 can get a ring name (1 to 19 characters), with r12h1 or r12g2, next to the greeting.
+- A name may hold the ring's own model number, for example "Blue R12" on an R12.
+
+The code that sends firmware to the ring (`tools/ringupdate.py`) has not changed since 1.0.0.
+
 ## Which systems installed on a real ring
 
 | System | Status for this release |
 |---|---|
-| Windows 11 x64 | TO BE FILLED IN BEFORE PUBLISHING (rings, builds installed and restored, date) |
-| macOS, Apple chip | TO BE FILLED IN BEFORE PUBLISHING (expected: first on this system, not yet tested on a real ring) |
-| macOS, Intel | TO BE FILLED IN BEFORE PUBLISHING (expected: first on this system, not yet tested on a real ring) |
-| Linux x86_64 | TO BE FILLED IN BEFORE PUBLISHING (expected: first on this system, unless the Linux test ran) |
+| Windows 11 x64 | TO BE FILLED IN BEFORE PUBLISHING (this version: an update of an R12 with a custom name, result and date). Version 1.0.0 did four installs on two real rings, 2026-12-21 and 2026-12-22: an R12 and an R09, each to the original firmware and back. Every byte matched |
+| macOS, Apple chip | First on this system: not yet tested on a real ring |
+| macOS, Intel | First on this system: not yet tested on a real ring |
+| Linux x86_64 | First on this system: not yet tested on a real ring |
 
 A ring is updated by the update code of the firmware it runs now, so the program updates a ring only if that
 firmware is proven to take an update. This release updates every build it knows: r12g2 took an update on a real ring,
-and 1.1 has byte for byte the update code of 1.0, which took updates on a real ring. An update from each on a real
-ring with this release's program is a release check; this release is not published unless both passed.
+and 1.1 has byte for byte the update code of 1.0, which took updates on a real ring. Version 1.0.0
+updated a real ring from each. An update of an R12 with a custom name is a release check for this version; it is not
+published unless that passed.
 
 | Firmware on the ring | Can this release update it? |
 |---|---|
-| R09 1.1, with or without a custom name | TO BE FILLED IN BEFORE PUBLISHING (real-ring test T5: an update from 1.1, result and date) |
-| R12 r12g2 with a greeting this program set | TO BE FILLED IN BEFORE PUBLISHING (real-ring test T2: an update from r12g2, result and date) |
+| R09 1.1, with or without a custom name | Yes. Tested on a real ring with version 1.0.0, 2026-12-22: from 1.1 with a custom name to the original firmware, every byte matched. 1.1 without a name has the same update code |
+| R12 r12g2 with another greeting | Yes. Tested on a real ring with version 1.0.0, 2026-12-21: from r12g2 to the original firmware, every byte matched. A greeting changes only the text, not the update code |
+| R12 r12h1 or r12g2 with a custom name | TO BE FILLED IN BEFORE PUBLISHING (real-ring test: an update from r12g2 with a custom name and greeting, result and date). A name changes only the text, not the update code |
 
 On a system marked "first on this system", the program asks you to confirm that you understand it has not yet updated
 a ring there. A problem on such a system can stop an update before or during the send; the ring then keeps its old
@@ -54,7 +64,9 @@ first.
 - Computer plugged in (or battery at 30 % or more). Leave a laptop open, and do not press the sleep or power button
   until the program is finished. On Windows, no restart that Windows Update needs: the program refuses to start the
   update until you restart. Other pending restarts only show a warning.
-- About 13 minutes for an R09 and about 22 minutes for an R12 on Windows.
+- About 15 to 20 minutes for an R09 and about 25 minutes for an R12 on Windows. The program's own estimate is a little
+  shorter.
+- Leave the ring on its charger until the program says Done.
 
 ## Windows 11
 
@@ -138,7 +150,7 @@ published sha256, or the program stops before anything is sent.
 | R12 r12h1, security fixes | `a9d505d7d56f57cedab2d68421ef1c4208a85f7b0294cbd6418b5f2c274144e2` |
 | R12 r12g2, greeting HELLO | `645edac22c60ca365b636d02bf4571a3d08674a5459416d35a54761f862f1f57` |
 
-A 1.1 with a custom ring name, or an r12g2 with another greeting, has its own sha256. The program builds it twice,
+A build with a custom ring name, or an r12g2 with another greeting, has its own sha256. The program builds it twice,
 requires both builds to be identical, and checks that undoing the text gives back the published image above.
 
 ## What the program never does
