@@ -19,7 +19,7 @@ The first version. It installs the firmware below without the command line ([gui
 - It builds the new firmware on your computer. A published build must equal its published sha256. A build with your own
   ring name or greeting is made twice, and both must be identical.
 - It sends the firmware, waits for the ring to restart, reads it back and compares every byte.
-- If an update was cut off, it checks the ring before it does anything else.
+- If the end of an update was not checked, it installs nothing else on that ring until a check has found out what runs.
 - It never uses the network, and its files contain no firmware.
 
 It is not signed for Windows or notarized for macOS yet, so both show a warning the first time. The release notes say

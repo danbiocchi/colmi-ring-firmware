@@ -28,7 +28,8 @@ TEXT = {
     "find.step3": "3. Take other smart rings and COLMI bands away, or mark them \"Not mine\".",
     "find.busy": "Looking for your ring. This takes up to half a minute.",
     "ring.label": "{model}, address ends in {key2}",
-    "notice.check_first": "An earlier update on a ring ({ring}) was not checked yet. Check it before anything else.",
+    "notice.check_first": ("An earlier update on a ring ({ring}) was not checked yet. Until it is checked, nothing "
+                           "can be installed on that ring."),
     "notice.holding_restart": ("An earlier update on a ring ({ring}) stopped while sending. That ring still runs its "
                                "old firmware and works normally. Press Find my ring, then Start again."),
     "notice.holding_r09": ("An earlier update on a ring ({ring}) stopped while sending. That ring still runs its old "
@@ -43,7 +44,10 @@ TEXT = {
     "find.none": ("No ring found. Is the ring on its charger, close to this computer? Is Bluetooth off on your "
                   "phone? If you just closed the ring app, wait a minute."),
     "find.twins": ("Two devices use the same name, so the program cannot tell them apart. Take the other ring away, "
-                   "or mark it Not mine, then try again. Nothing was changed."),
+                   "then try again. Nothing was changed."),
+    "find.not_candidate": ("The ring nearby is not an R09 or an R12, so this program cannot update it. Nothing was "
+                           "changed."),
+    "find.other_ring": "Find my ring is for another ring only.",
     "find.mismatch": ("The program cannot tell which ring this is: its name and its Bluetooth address do not agree. "
                       "Nothing was changed."),
     "find.bt_off": "Bluetooth is off or not ready on this computer. Turn it on, then try again.",
@@ -102,6 +106,10 @@ TEXT = {
     "choice.stock_r12": "Original COLMI firmware 1.00.08",
     "field.name": "Ring name (optional):",
     "field.greeting": "Greeting:",
+    "note.name_add": "To give your ring a name, type it above.",
+    "note.name_removed": "Your ring has a custom name. An empty field removes it. To keep it, type it again.",
+    "note.greeting_change": "To change the greeting, type a new one above.",
+    "note.greeting_replaced": "Your ring has a greeting already. Installing replaces it with the text above.",
     "grey.hardware": ("This ring reports hardware {hardware}. This program supports the R09 (RT09CR2_V3.0) and the "
                       "R12 (RT11CR_V1.0) only."),
     "grey.factory_r09": ("This R09 has the older factory firmware 3.00.02. Update it once with the official COLMI "
@@ -137,8 +145,9 @@ TEXT = {
                      "on this computer (about 1 min)  3. send it (about 2 min)  4. wait for the ring to restart  "
                      "5. read it back and compare (about {read} min)."),
     "confirm.risk": ("Steps 1 and 2 change nothing; a problem there stops before anything is sent. A problem in "
-                     "step 3 leaves your ring on its old firmware. There is a small risk that new firmware fails "
-                     "to start; the ring cannot be repaired then."),
+                     "step 3 leaves your ring on its old firmware, unless it comes at the very last command: then "
+                     "the program checks the ring. There is a small risk that new firmware fails to start; the ring "
+                     "cannot be repaired then."),
     "check.ring_charging": "Your ring is charging ({percent} %)",
     "check.ring_not_charging": "Your ring is not charging, or its battery is below {minimum} %",
     "check.ring_unknown": "The ring did not say whether it is charging",
@@ -148,7 +157,7 @@ TEXT = {
     "check.restart_unknown": "The program cannot tell whether Windows Update needs a restart",
     "check.plugged": "This computer is plugged in",
     "check.battery": "This computer's battery is at {percent} %",
-    "check.awake": "This computer will stay awake until the end",
+    "check.awake": "This computer will not fall asleep by itself (keep a laptop's lid open)",
     "check.no_restart": "No restart is needed to finish an update",
     "warn.restart_pending": ("A restart is pending on this computer. The update can go ahead, but do not restart "
                              "until it has finished."),
@@ -178,7 +187,7 @@ TEXT = {
     "progress.left": "About {minutes} min left",
     "close.refused": "The update is being sent and will finish in about a minute. Please wait.",
     "close.ask": "Stop and close? Nothing has been sent to your ring yet.",
-    "close.check": "You can close the program now. The next time it starts, it checks your ring first.",
+    "close.check": "You can close the program now. The next time you start it, press Check my ring first.",
 
     # ---- result panel: labels and "Is my ring OK?"
     "result.what_label": "What happened",
@@ -211,6 +220,7 @@ TEXT = {
     "result.many": "More than one ring is nearby.",
     "result.twins": "Two devices use the same name.",
     "todo.others_away": "Take the other rings away or mark them Not mine, then try again.",
+    "todo.other_away": "Take the other ring away, then try again.",
     "result.mismatch": "The program could not tell which ring this is.",
     "result.not_same_ring": "The ring or its firmware is not the same as on the previous screen.",
     "todo.from_find": "Start again from Find my ring.",
@@ -336,7 +346,7 @@ OUTCOMES = {
     "result.connect": Outcome("result.connect", _U, "todo.phone_off", ("try_again",)),
     "result.not_found": Outcome("result.not_found", _U, "todo.on_charger", ("try_again",)),
     "result.many": Outcome("result.many", _U, "todo.others_away", ("try_again",)),
-    "result.twins": Outcome("result.twins", _U, "todo.others_away", ("try_again",)),
+    "result.twins": Outcome("result.twins", _U, "todo.other_away", ("try_again",)),
     "result.mismatch": Outcome("result.mismatch", _U, "todo.report", ("try_again",) + _R),
     "result.not_same_ring": Outcome("result.not_same_ring", _U, "todo.from_find", ("try_again",)),
     "result.not_recognised": Outcome("result.not_recognised", _U, "todo.not_recognised", _R + _F),
@@ -367,13 +377,15 @@ OUTCOMES = {
     "result.holding": Outcome("result.holding", "ok.holding", "todo.start_again", ("start_again",) + _R),
     "result.holding_r09": Outcome("result.holding", "ok.holding", "todo.after_restart", _R + _F),
     "result.refused_05": Outcome("result.refused_05", "ok.refused_05", "todo.report", _R + _F),
-    "result.not_back": Outcome("result.not_back", "ok.restarting", "todo.look_again", ("look_again",) + _C),
-    "result.not_back_hour": Outcome("result.not_back_hour", "ok.not_back_hour", "todo.issue", ("look_again",) + _R),
+    "result.not_back": Outcome("result.not_back", "ok.restarting", "todo.look_again", ("look_again",) + _C + _F),
+    "result.not_back_hour": Outcome("result.not_back_hour", "ok.not_back_hour", "todo.issue",
+                                    ("look_again",) + _R + _F),
     "result.old": Outcome("result.old", "ok.old", "todo.later_report", ("try_again",) + _R),
-    "result.unexpected": Outcome("result.unexpected", "ok.answers", "todo.unexpected", ("check_again",) + _R),
+    "result.unexpected": Outcome("result.unexpected", "ok.answers", "todo.unexpected", ("check_again",) + _R + _F),
     "result.check_stopped": Outcome("result.check_stopped", "ok.check_unknown", "todo.check_again",
-                                    ("check_again",) + _C),
-    "result.check_bt": Outcome("result.check_stopped", "ok.check_unknown", "todo.bt_then_check", ("check_again",)),
+                                    ("check_again",) + _C + _F),
+    "result.check_bt": Outcome("result.check_stopped", "ok.check_unknown", "todo.bt_then_check",
+                               ("check_again",) + _F),
 }
 
 

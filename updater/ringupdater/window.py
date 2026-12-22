@@ -340,6 +340,10 @@ class App:
         cmd = self.runner.check_again if main == "check_my_ring" else self.runner.find
         self._button(row, "btn." + main, self._once(cmd), role="main", main=True,
                      state="disabled" if v.busy else "normal")
+        if main == "check_my_ring" and v.other_ring:             # one unchecked ring must not lock out the others
+            self._button(row, "btn.find", self._once(self.runner.find), role="find_other",
+                         state="disabled" if v.busy else "normal")
+            self._label(b, say("find.other_ring"), "Muted.TLabel", pady=(6, 0))
         if v.busy:
             self._label(b, say("find.busy"), pady=(12, 4))
             bar = ttk.Progressbar(b, mode="indeterminate", length=320)
@@ -347,7 +351,7 @@ class App:
             bar.start(12)
         if v.message is not None:
             self._label(b, render(v.message), "Problem.TLabel", pady=(14, 0))
-            if v.message.id == "find.internal":
+            if v.message.id in ("find.internal", "find.mismatch"):
                 self._problem_buttons(b, ("copy_details", "report"))
 
     def _show_list(self, v):
@@ -425,7 +429,7 @@ class App:
             self._choices(b, v, offered, keep)
         if v.text_error is not None:
             self._label(b, render(v.text_error), "Problem.TLabel", pady=(4, 0))
-        if v.model in models.MODELS:
+        if v.model in models.MODELS and offered:
             self._label(b, say("details.time", minutes=v.minutes), pady=(12, 0))
         row = ttk.Frame(b)
         row.pack(anchor="w", pady=(14, 0))
@@ -448,16 +452,28 @@ class App:
             fr = ttk.Frame(parent)
             fr.pack(anchor="w", fill="x", padx=(8, 0), pady=1)
             rb = ttk.Radiobutton(fr, text=render(c.label), value=c.build, variable=self._choice_var,
-                                 command=lambda k=c.build: self.runner.choose_target(k))
+                                 command=lambda k=c.build: self._choose(k))
             if not c.enabled:
                 rb.state(["disabled"])
             rb.pack(side="left")
             self.roles["choice_" + c.build] = rb
             if c.text_kind in ("name", "greeting") and c.build == v.selected:
                 self._text_field(fr, v, c.text_kind, keep)
+                if v.text_note is not None:
+                    ttk.Label(parent, text=render(v.text_note), style="Muted.TLabel", wraplength=WRAP).pack(
+                        anchor="w", padx=(32, 0))
             if c.reason is not None:
                 ttk.Label(parent, text=render(c.reason), style="Muted.TLabel", wraplength=WRAP).pack(
                     anchor="w", padx=(32, 0))
+
+    def _choose(self, build):
+        """A text typed just before belongs to the old choice: send it first, so it is neither lost nor misapplied."""
+        if self._text_pending:
+            if self._text_after is not None:
+                self.root.after_cancel(self._text_after)
+                self._afters.discard(self._text_after)
+            self._send_text()
+        self.runner.choose_target(build)
 
     def _text_field(self, parent, v, kind, keep):
         ttk.Label(parent, text=say("field." + kind)).pack(side="left", padx=(18, 6))

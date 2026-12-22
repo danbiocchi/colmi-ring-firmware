@@ -40,7 +40,8 @@ ring with this release's program is a release check; this release is not publish
 
 On a system marked "first on this system", the program asks you to confirm that you understand it has not yet updated
 a ring there. A problem on such a system can stop an update before or during the send; the ring then keeps its old
-firmware. The firmware sent is the same on every system.
+firmware. If the connection drops at the very last command, the program cannot know which firmware runs and checks the
+ring. The firmware sent is the same on every system.
 
 Not supported: Windows 10. R09 rings with the factory firmware 3.00.02 must update once with the official COLMI app
 first.
@@ -50,8 +51,9 @@ first.
 - Ring on its charger, close to the computer, at least 20 % battery.
 - Bluetooth off on your phone. Closing the ring app is not enough.
 - Other smart rings away, or marked "Not mine" in the program.
-- Computer plugged in (or battery at 30 % or more). On Windows, no restart that Windows Update needs: the program
-  refuses to start the update until you restart. Other pending restarts only show a warning.
+- Computer plugged in (or battery at 30 % or more). Leave a laptop open, and do not press the sleep or power button
+  until the program is finished. On Windows, no restart that Windows Update needs: the program refuses to start the
+  update until you restart. Other pending restarts only show a warning.
 - About 13 minutes for an R09 and about 22 minutes for an R12 on Windows.
 
 ## Windows 11
@@ -86,7 +88,7 @@ The program is not notarized yet. The first time:
 ## Linux x86_64
 
 Files: `colmi-ring-updater-{version}-linux-x86_64.AppImage`, or `colmi-ring-updater-{version}-linux-x86_64.tar.gz`.
-Needs BlueZ 5.62 or later (Ubuntu 22.04 or later, Debian 12 or later).
+Needs systemd and BlueZ 5.62 or later (Ubuntu 22.04 or later, Debian 12 or later).
 
 1. Right-click the AppImage, Properties, Permissions, and turn on **Allow executing file as program**. Or:
    `chmod +x colmi-ring-updater-{version}-linux-x86_64.AppImage`
@@ -94,8 +96,9 @@ Needs BlueZ 5.62 or later (Ubuntu 22.04 or later, Debian 12 or later).
 3. If it may not use Bluetooth: turn Bluetooth on in Settings. If that is not enough, add your user to the
    `bluetooth` group (`sudo usermod -aG bluetooth $USER`), then log out and in.
 
-No FUSE on your system: use the `.tar.gz` (unpack it, run `ColmiRingUpdater/ColmiRingUpdater`), or run the AppImage
-with `APPIMAGE_EXTRACT_AND_RUN=1`; the update step then runs from its own unpacked copy.
+No FUSE on your system: use the `.tar.gz` (unpack it, run
+`colmi-ring-updater-{version}-linux-x86_64/ColmiRingUpdater`), or run the AppImage with `APPIMAGE_EXTRACT_AND_RUN=1`;
+the update step then runs from its own unpacked copy.
 
 The program never asks to pair, but Linux itself will probably try to pair with the ring when the program connects.
 You may see a pairing dialog from the system; this has not been tested on a real ring yet. Afterwards your phone may

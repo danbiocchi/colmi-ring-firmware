@@ -77,31 +77,36 @@ recognise the firmware on this ring".
 
 What the builds change is in the README: [What the patched firmware does](../README.md#what-the-patched-firmware-does).
 
-The program shows the details of any ring it finds, but it installs nothing on:
+The program shows the details of a ring that calls itself an R09, an R12 or "COLMI Ring 2". It installs nothing on:
 
-- other hardware, such as the RT09_V3.1 board, the retail Ring 2 or other COLMI models;
+- other hardware behind those names, such as the RT09_V3.1 board or the retail Ring 2;
 - an R09 with the factory firmware 3.00.02. Update it once with the official COLMI app, then come back. The program
   cannot make the Original COLMI 3.00.03 file from a 3.00.02 ring;
 - an R12 with COLMI firmware 1.00.09;
 - a ring whose firmware it does not recognise, or whose firmware is not proven to take an update (every build this
   release knows is proven, as above).
 
+For other COLMI models (R02, R06, R10, R11 and so on) it only says that the ring is not an R09 or an R12. It does not
+connect to them.
+
 **Ring name (R09, 1.1 only).** 1 to 15 plain letters, digits, spaces or common signs. A name that contains a ring
-model name (R09, R12, COLMI R1, RING 2, COLMI Ring, in capitals or not) is refused. Leave it empty to keep the usual
-name.
+model name (R09, R12, COLMI R1, RING 2, COLMI Ring, in capitals or not) is refused. Leave it empty for COLMI's usual
+name. If your ring already has a custom name, type it again: an empty field removes it.
 
 **Greeting (R12, r12g2 only).** 1 to 16 characters that the ring's display can show. The default is HELLO. The program
-tells you which characters it cannot show.
+tells you which characters it cannot show. The field always starts with HELLO, also when your ring has another greeting.
 
 ## What you need
 
-- A computer with Bluetooth: Windows 11, macOS 11 or later, or Linux with BlueZ 5.62 or later (Ubuntu 22.04 or later,
-  Debian 12 or later). Windows 10 is not supported.
+- A computer with Bluetooth: Windows 11, macOS 11 or later, or Linux with systemd and BlueZ 5.62 or later (Ubuntu 22.04
+  or later, Debian 12 or later). Windows 10 is not supported.
 - Your ring **on its charger**, close to the computer, with **at least 20 %** battery. The ring must report that it is
   charging.
 - **Bluetooth off on your phone.** Closing the ring app is not enough: the phone can still hold the ring.
 - Other smart rings and COLMI bands away from the computer, or marked "Not mine" in the program.
-- Your computer **plugged in**, or its battery at 30 % or more. The program keeps the computer awake during the update.
+- Your computer **plugged in**, or its battery at 30 % or more. The program keeps the computer from falling asleep by
+  itself. It cannot stop a closed lid or the sleep button: **leave a laptop open** and do not press the sleep or power
+  button until the program is finished.
 - On Windows, no restart that Windows Update needs to finish an update. If it needs one, restart first: the program
   refuses to start the update until then, and also when it cannot read whether a restart is needed. Any other pending
   restart (for example after installing a program, or on Linux when the system recommends one) only shows a warning:
@@ -165,7 +170,8 @@ run unpacked: `APPIMAGE_EXTRACT_AND_RUN=1 ./colmi-ring-updater-<version>-linux-x
 update step runs from its own unpacked copy in a new folder under `/tmp`, so closing the window cannot remove files
 it needs; that folder's contents are deleted when the update step ends, and an empty folder named
 `colmi-ring-updater-child-...` stays until the next restart. If that folder cannot be made, the update does not
-start. The `.tar.gz` needs no FUSE at all: unpack it and run `ColmiRingUpdater/ColmiRingUpdater`.
+start. The `.tar.gz` needs no FUSE at all: unpack it and run
+`colmi-ring-updater-<version>-linux-x86_64/ColmiRingUpdater`.
 
 **Pairing on Linux.** The program never asks to pair. Linux itself will probably try to pair with the ring when the
 program connects, because the ring offers an input-device service. You may see a pairing dialog from the system. This
@@ -213,7 +219,7 @@ minute.
   under About, Hidden rings, where you can show them again.
 - Nothing found, or a Bluetooth problem: a short message says what to do, and you try again.
 - If an earlier update on a ring was not checked yet, a yellow line says so and the main button becomes **Check my
-  ring**.
+  ring**. **Find my ring** is then a second button, for another ring only.
 
 ### Screen 2: Your ring
 
@@ -224,8 +230,8 @@ This screen only reads. It takes about 15 seconds.
 The Firmware line names what runs now, for example Original COLMI, h1, 1.0, 1.1, 1.1 with a custom name, r12h1,
 r12g2 with a greeting, or "not recognised".
 
-To change only the ring name or the greeting, pick the same firmware again and type the new text. If the ring already
-has exactly that text, nothing is sent.
+To change only the ring name or the greeting, pick the same firmware again and type the new text. This is a full update
+like any other. If the ring already has exactly that text, nothing is sent.
 
 If **Install** is greyed out, one sentence under it says why. The reasons are in
 [Install is greyed out](#install-is-greyed-out).
@@ -234,10 +240,10 @@ If **Install** is greyed out, one sentence under it says why. The reasons are in
 
 **Install** opens one confirm window. It is the only approval for the whole update.
 
-<img src="img/updater/3-confirm.png" width="600" alt="The confirm screen: Install 1.1, honest data on your R09? The program checked that the ring is charging, the computer is plugged in and stays awake, and no restart is needed. You tick that Bluetooth is off on your phone and that you understand the risk. It says there is a small risk that new firmware fails to start and that the ring cannot be repaired then.">
+<img src="img/updater/3-confirm.png" width="600" alt="The confirm screen: Install 1.1, honest data on your R09? The program checked that the ring is charging, the computer is plugged in and will not fall asleep by itself, and no restart is needed. You tick that Bluetooth is off on your phone and that you understand the risk. It says there is a small risk that new firmware fails to start and that the ring cannot be repaired then.">
 
 - **Checked by the program:** your ring is charging, this computer is plugged in (or its battery level), the computer
-  will stay awake until the end, no restart is needed to finish an update. A pending restart that does not block shows
+  will not fall asleep by itself, no restart is needed to finish an update. A pending restart that does not block shows
   a warning instead.
 - **Please confirm:** Bluetooth is off on my phone. On a Mac or Linux there is one more tick: "I understand this
   program has not yet updated a ring on this system". If the ring's charging state cannot be read, or a full ring
@@ -246,7 +252,8 @@ If **Install** is greyed out, one sentence under it says why. The reasons are in
   3. send it (about 2 minutes), 4. wait for the ring to restart, 5. read it back and compare. The reads take about
   5 minutes each on an R09 and about 9 minutes each on an R12.
 - Steps 1 and 2 change nothing. A problem there stops before anything is sent. A problem in step 3 leaves your ring on
-  its old firmware. There is a small risk that new firmware fails to start; the ring cannot be repaired then.
+  its old firmware, unless it comes at the very last command: then the program cannot know, and it checks the ring.
+  There is a small risk that new firmware fails to start; the ring cannot be repaired then.
 
 Tick "I understand and want to update this ring" and press **Install**. If something blocks the start, the button is
 replaced by the fix, for example "Plug in your computer" or "Put the ring on its charger".
@@ -260,7 +267,7 @@ Five steps with ticks, a bar and the time left ("Reading 812 of 2,478", "Sending
 - **Stop** is there in steps 1, 2 and 5. Those steps change nothing on the ring.
 - Step 3 (send) has no Stop, and the window refuses to close: "The update is being sent and will finish in about a
   minute. Please wait." If the program is ended anyway, the sending part finishes by itself.
-- In steps 4 and 5 you may close the window. The next time the program starts, it checks your ring first.
+- In steps 4 and 5 you may close the window. The next time you start the program, press **Check my ring** first.
 
 ### The result
 
@@ -282,7 +289,8 @@ While it finds your ring and reads its details, the program only reads. None of 
 |---|---|
 | No ring found | Put the ring on its charger, close to the computer. Turn off Bluetooth on your phone. If you just closed the ring app, wait a minute. Try again. |
 | More than one ring nearby | Mark every ring that is not yours as Not mine, then press Look again. A device that cannot be hidden must be taken away. |
-| Two devices use the same name | Take the other ring away, or mark it Not mine, then try again. |
+| Two devices use the same name | Take the other ring away, then try again. Marking it Not mine does not help here. |
+| The ring nearby is not an R09 or an R12 | The program does not support that ring. If yours is an R09 or an R12, put it on its charger, close to the computer, and take the other one away. |
 | Its name and its Bluetooth address do not agree | The program cannot tell which ring this is. Take other rings away and try again. If it stays, copy the details and report it. |
 | Bluetooth is off or not ready on this computer | Turn Bluetooth on, then try again. |
 | This program is not allowed to use Bluetooth | Windows: Settings, Bluetooth and devices. macOS: System Settings, Privacy & Security, Bluetooth, turn on Colmi Ring Updater, then quit and reopen it. Linux: see [Linux](#linux). |
@@ -305,7 +313,7 @@ While it finds your ring and reads its details, the program only reads. None of 
 | The firmware on this ring has not yet been proven to take an update | The program never sends an update through update code that is not proven. Every build this release knows is proven, so this should not appear; if it does, copy the details and report it. |
 | Put the ring on its charger | The ring does not report charging. Put it on its charger, then press Back and Find my ring again. |
 | The ring's battery is below 20 % | Leave it on its charger for a while, then press Back and Find my ring again. |
-| Your ring already runs this firmware | Choose another one, or there is nothing to do. |
+| Your ring already runs this firmware | Choose another one, type another ring name or greeting, or there is nothing to do. |
 | An earlier update on this ring was not checked yet | Press Check again first. |
 | At the last check this ring ran firmware the program did not expect | No installs until a check finds the old or the new firmware. |
 | This copy of the program is damaged or incomplete | Download it again from the Releases page. Ring details still work. |
@@ -328,7 +336,7 @@ The confirm window replaces the Install button with the fix:
 | You stopped the update before anything was sent | Yes. Nothing was changed. | Try again when you are ready. |
 | The connection dropped while reading the ring | Yes. Nothing was changed. | Keep the ring close to the computer, then try again. |
 | Could not connect to the ring | Yes. Nothing was changed. | Turn off Bluetooth on your phone, wait 30 seconds, then try again. |
-| Your ring was not found again, more than one ring is nearby, or two devices use the same name | Yes. Nothing was changed. | Keep it on its charger and close. Take other rings away or mark them Not mine. Try again. |
+| Your ring was not found again, more than one ring is nearby, or two devices use the same name | Yes. Nothing was changed. | Keep it on its charger and close. Take other rings away. Try again. |
 | The program could not tell which ring this is | Yes. Nothing was changed. | Copy the details and report it. |
 | Bluetooth is off, not allowed or missing, or the scan did not work | Yes. Nothing was changed. | See [Messages on Screen 1](#messages-on-screen-1), then try again. |
 | The ring or its firmware is not the same as on the previous screen | Yes. Nothing was changed. | Start again from Find my ring. |
@@ -367,12 +375,14 @@ Paste the details there yourself. The program sends nothing.
 The program keeps a small progress note for each ring on your computer. It writes the note before it contacts the ring
 and before each important step of the send. When it starts again, it reads these notes:
 
-- **The last step may have been sent.** The program goes straight to a check of that ring. It does not offer Install
-  until a check has found the old or the new firmware. Press **Check my ring**.
+- **The last step may have been sent.** Press **Check my ring**. The program does not offer Install on that ring until
+  a check has found the old or the new firmware. Other rings are not affected: **Find my ring** is for them. If the
+  ring never comes back, the yellow line stays.
 - **The update stopped while sending.** The ring still runs its old firmware and works normally. It holds the
-  unfinished update until it restarts. On an R12, find the ring and press **Start again**: the whole update runs
-  again from the read, with a new confirm. On an R09 this is not offered yet; the ring can be updated again after it
-  has restarted by itself, and nobody knows yet when that happens.
+  unfinished update until it restarts. On an R12, find the ring and press **Start again**: the same firmware is
+  selected, and the whole update runs again from the read, with a new confirm. After the program was closed, type your
+  own greeting again; the program does not store it. On an R09 this is not offered yet; the ring can be updated again
+  after it has restarted by itself, and nobody knows yet when that happens.
 - **The last check found unexpected firmware.** No installs on that ring until a check finds the old or the new
   firmware.
 

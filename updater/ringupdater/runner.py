@@ -165,6 +165,7 @@ class FindView:
     message: object               # Message | None (last find problem)
     busy: bool
     damaged: bool                 # A3 / A4 failed: details only
+    other_ring: bool = False      # with check_my_ring: Find my ring is offered too, for another ring
 
 
 @dataclass(frozen=True)
@@ -194,6 +195,7 @@ class DetailsView:
     minutes: int
     notice: object                # Message | None (holding / unexpected / check first for this ring)
     can_check: bool               # Check again offered here (journal unexpected / check first for this key)
+    text_note: object = None      # Message | None (one line under the name or greeting field)
 
 
 @dataclass(frozen=True)
@@ -376,8 +378,35 @@ def target_key(model, base, text):
     if base == "v11":
         return "v11-named" if text else "v11"
     if base == "r12g2":
-        return "r12g2" if (text or models.GREETING_DEFAULT) == models.GREETING_DEFAULT else "r12g2-text"
+        return "r12g2" if is_default_greeting(text) else "r12g2-text"
     return base
+
+
+def is_default_greeting(text):
+    """The ring stores 7-segment cells, not letters: "HELLO ", "HELL0" and "HeLLO" give the bytes of HELLO, so they
+    are the published r12g2 and not a text build. An empty text means the default."""
+    if not text or text == models.GREETING_DEFAULT:
+        return True
+    try:
+        return slot_text("r12", "greeting", text) == slot_text("r12", "greeting", models.GREETING_DEFAULT)
+    except ValueError:                                                    # cannot be shown: text_problem says so
+        return False
+
+
+def text_note(kind, text, running):
+    """The line under the name or greeting field, or None. `running` = the build key the ring's header names (exact
+    or guess). It says how to change only the text, and that an unchanged field drops the ring's own text."""
+    if kind == "name" and text == "":
+        if running == "v11":
+            return msg("note.name_add")
+        if running in ("v10-named", "v11-named"):
+            return msg("note.name_removed")
+    if kind == "greeting" and is_default_greeting(text):
+        if running == "r12g2":
+            return msg("note.greeting_change")
+        if running in ("r12g2-orig", "r12g2-text"):
+            return msg("note.greeting_replaced")
+    return None
 
 
 def _seg7_ok(ch):
@@ -524,6 +553,7 @@ def _bt_result(kind):
 
 def _find_kind(kind):
     return {"none": "result.not_found", "many": "result.many", "twins": "result.twins",
+            "not_candidate": "result.not_found",              # only some other device is nearby
             "other_ring": "result.not_same_ring"}.get(kind, "result.mismatch")
 
 
@@ -537,7 +567,8 @@ def decide_identify(result, system_name):
     if code == 10:
         if kind == "many":
             return Decision(screen="list")
-        text = {"none": "find.none", "twins": "find.twins"}.get(kind, "find.mismatch")
+        text = {"none": "find.none", "twins": "find.twins",
+                "not_candidate": "find.not_candidate"}.get(kind, "find.mismatch")
         return Decision(screen="find", message=msg(text))
     if code == 12:
         if kind == "off":
@@ -916,6 +947,7 @@ class Runner:
         self.tokens = {}
         self.choice = None
         self.texts = {}
+        self.keep = None                                  # (key, model, choice, texts) for Try again / Start again
         self.text_errors = {}
         self.last = None                                  # the last result's context (check_again, start_again)
         self.stop_flag = False
@@ -1328,17 +1360,18 @@ class Runner:
 
     def _find_view(self, *, message=None, busy=False):
         j = self._urgent()
-        notice, main = None, "find"
+        notice, main, other = None, "find", False
         if j is not None:
             ring = texts.ring_label(j.model, j.key)
             if j.cls in ("check_first", "busy"):
                 notice, main = msg("notice.check_first", ring=ring), "check_my_ring"
+                other = j.cls == "check_first"        # A5 holds per ring (Screen 2, install); busy: no second contact
             elif j.cls == "blocked":
                 notice = msg("notice.unexpected", ring=ring)
             elif j.cls == "holding":
                 proven = j.model in models.MODELS and models.MODELS[j.model].restart_proven
                 notice = msg("notice.holding_restart" if proven else "notice.holding_r09", ring=ring)
-        return FindView(notice, main, message, busy, self.damaged)
+        return FindView(notice, main, message, busy, self.damaged, other)
 
     def _refresh_journals(self):
         try:
@@ -1368,6 +1401,11 @@ class Runner:
                 (self.screen == "find" and self.view is not None and self.view.busy):
             return self._ignored("find")
         self._refresh_journals()
+        if self.screen == "result":                       # Try again / Start again: the same ring gets the same choice
+            r = self.ring or {}
+            self.keep = (r.get("key"), r.get("model"), self.choice, dict(self.texts)) if self.choice else None
+        elif self.screen == "details":
+            self.keep = None
         self.ring, self.rows, self.tokens, self.stop_flag, self.last = None, (), {}, False, None
         self.choice, self.texts, self.text_errors = None, {}, {}
         salt = secrets.token_hex(16)                                                       # new per Find
@@ -1388,9 +1426,17 @@ class Runner:
             if not ring or not (isinstance(ring.get("key"), str) and models.KEY_RE.fullmatch(ring["key"])):
                 return self._show("find", self._find_view(message=msg("find.internal")))
             self.ring = self._ring_from(res, salt, dec)
-            self.choice = None
+            self._restore_choice()
             return self._show_details()
         return self._show("find", self._find_view(message=dec.message))
+
+    def _restore_choice(self):
+        """After Try again or Start again: the choice and text of the run that stopped, only for the same ring."""
+        keep, self.keep = self.keep, None
+        if keep is None or not self.ring["supported"] or keep[:2] != (self.ring["key"], self.ring["model"]):
+            return
+        self.choice, self.texts = keep[2], keep[3]
+        self.text_errors = {b: text_problem(TEXT_CHOICE[b][0], t) for b, t in self.texts.items() if b in TEXT_CHOICE}
 
     def _tokens(self):
         return [h.token for h in self.settings.not_mine]
@@ -1506,8 +1552,12 @@ class Runner:
             proven = model in models.MODELS and models.MODELS[model].restart_proven
             notice = msg("notice.holding_restart" if proven else "notice.holding_r09", ring=ring)
         if not r["supported"]:
-            return DetailsView(None, r["name"], r["key"], r["hardware"], False, r["firmware"], label, r["battery"],
-                               (), None, None, "", None, False, r["unsupported"] or unsupported_reason(
+            m = r["identity"].get("model")
+            hw_ok = isinstance(m, str) and m in models.MODELS and r["hardware"] == models.MODELS[m].hardware
+            if r["firmware"]:                                 # read, only not one this program updates
+                label = msg("fw.build", current=r["firmware"])
+            return DetailsView(m if hw_ok else None, r["name"], r["key"], r["hardware"], hw_ok, r["firmware"], label,
+                               r["battery"], (), None, None, "", None, False, r["unsupported"] or unsupported_reason(
                                    r["identity"], None), "install", 0, notice, can_check)
         running = r["exact"].key if r["exact"] is not None else None
         choices = []
@@ -1517,6 +1567,11 @@ class Runner:
             same = running is not None and base not in TEXT_CHOICE and running == target_key(model, base, "")
             choices.append(Choice(base, msg(CHOICE_TEXT_ID[(model, base)]), base == knownbuilds.RECOMMENDED[model],
                                   TEXT_CHOICE.get(base, (None,))[0], not same, msg("grey.same") if same else None))
+        cut = (st.record or {}).get("target") if st.cls == "holding" else None
+        cut = cut.get("build") if isinstance(cut, dict) else None
+        cut = TEXT_PARENT.get(cut, cut)                       # the base choice an interrupted send was installing
+        if self.choice is None and any(c.build == cut and c.enabled for c in choices):
+            self.choice = cut
         if self.choice is None or not any(c.build == self.choice and c.enabled for c in choices):
             rec = next((c.build for c in choices if c.recommended and c.enabled), None)
             self.choice = rec or next((c.build for c in choices if c.enabled), choices[0].build)
@@ -1525,10 +1580,12 @@ class Runner:
         reason = grey_reason(identity=r["identity"], header_build=r["exact"] or r["guess"], journal_cls=st.cls,
                              damaged=self.damaged, battery=r["battery"], target=target, running=running,
                              text_error=err, model=model)
-        restart = st.cls == "holding" and models.MODELS[model].restart_proven
+        restart = st.cls == "holding" and models.MODELS[model].restart_proven and cut in (None, base)
+        now = r["exact"] or r["guess"]
         return DetailsView(model, r["name"], r["key"], r["hardware"], True, r["firmware"], label, r["battery"],
                            tuple(choices), self.choice, kind, text, err, reason is None, reason,
-                           "start_again" if restart else "install", MINUTES[model], notice, can_check)
+                           "start_again" if restart else "install", MINUTES[model], notice, can_check,
+                           text_note(kind, text, now.key if now is not None else None))
 
     def _show_details(self):
         self._show("details", self._details_view())
@@ -1556,6 +1613,7 @@ class Runner:
 
     def _cmd_back(self):
         if self.screen in ("details", "list", "result"):
+            self.choice, self.texts, self.text_errors, self.keep = None, {}, {}, None
             self._refresh_journals()
             return self._show("find", self._find_view())
         self._ignored("back")
@@ -2048,6 +2106,7 @@ class Runner:
         """An unreadable journal (interfaces2.md 2.6): identify, then a preread-kind read of that key; a known build
         -> journal old (note "checked by identity"), else unexpected; then Screen 1. Read only."""
         salt = secrets.token_hex(16)
+        self.choice, self.texts, self.text_errors, self.keep = None, {}, {}, None      # another ring may answer
         self._show("find", self._find_view(busy=True))
         sess = session("identify", handle_salt=salt, not_mine=self._tokens(), mark_salt=self.settings.mark_salt,
                        known_names=list(self.settings.known_names), work=self.paths.work_dir,

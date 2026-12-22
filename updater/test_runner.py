@@ -604,7 +604,7 @@ def test_decide_tables():
                 (10, ("S4", "many"), {}, None, None, "result.many"),
                 (10, ("S6", "twins"), {}, None, None, "result.twins"),
                 (10, ("S5", "mismatch"), {}, None, None, "result.mismatch"),
-                (10, ("S5", "not_candidate"), {}, None, None, "result.mismatch"),
+                (10, ("S4", "not_candidate"), {}, None, None, "result.not_found"),
                 (10, ("S5", "no_key"), {}, None, None, "result.mismatch"),
                 (10, ("I2", "other_ring"), {}, None, None, "result.not_same_ring"),
                 (10, ("E8", "image"), {}, None, None, "result.stopped_before_02"),
@@ -783,7 +783,8 @@ def test_identify_codes():
     rows = [
         (0, None, None, "DetailsView", None), (10, "many", None, "ListView", None),
         (10, "none", None, "FindView", "find.none"), (10, "twins", None, "FindView", "find.twins"),
-        (10, "mismatch", None, "FindView", "find.mismatch"), (10, "not_candidate", None, "FindView", "find.mismatch"),
+        (10, "mismatch", None, "FindView", "find.mismatch"),
+        (10, "not_candidate", None, "FindView", "find.not_candidate"),
         (10, "no_key", None, "FindView", "find.mismatch"), (12, "off", None, "FindView", "find.bt_off"),
         (12, "denied", "windows", "FindView", "find.bt_denied_windows"),
         (12, "denied", "macos", "FindView", "find.bt_denied_macos"),
@@ -872,7 +873,7 @@ def refused(code, kind):
 def test_preread_codes():
     rows = [(14, None, "result.not_same_ring"), (24, None, "result.not_recognised"),
             (10, "none", "result.not_found"), (10, "many", "result.many"), (10, "twins", "result.twins"),
-            (10, "mismatch", "result.mismatch"), (10, "not_candidate", "result.mismatch"),
+            (10, "mismatch", "result.mismatch"), (10, "not_candidate", "result.not_found"),
             (10, "no_key", "result.mismatch"), (10, "other_ring", "result.not_same_ring"),
             (12, "off", "result.bt_off"), (12, "denied", "result.bt_denied"), (12, "missing", "result.bt_missing"),
             (12, "scan_failed", "result.scan_failed"), (13, None, "result.connect"),
@@ -1538,7 +1539,7 @@ def _r2_part1():
     sc["check"] = [{"code": 12, "events": [refused("S1", "off")]}, sc["check"][0]]
     h = H("r12", script=sc, root=folder)
     v = h.sequence()
-    check(outcome(v) == "result.check_bt" and v.buttons == ("check_again",), f"check_bt panel: {outcome(v)}")
+    check(outcome(v) == "result.check_bt" and v.buttons == ("check_again", "finish"), f"check_bt panel: {outcome(v)}")
     h.r.check_again()
     v = _wait_or(h, runner.ResultView, 60)
     check(v is not None and outcome(v) == "result.done" and h.journal().state == "new",
@@ -1683,6 +1684,183 @@ def _r2_part7():
     h.close()
 
 
+def _other_ring(entry, key="EE02"):
+    """The same scripted child answer from a ring with another address."""
+    return json.loads(json.dumps(entry).replace(KEY, key))
+
+
+def _r3_greeting():
+    # 1. The ring stores 7-segment cells: a greeting that gives the bytes of HELLO is HELLO (it used to pass Screen 2
+    #    as another greeting and then always ended in "A safety check failed")
+    for text in ("HELLO", "", "HELLO ", "HELL0", "HeLLO"):
+        check(runner.target_key("r12", "r12g2", text) == "r12g2", f"greeting {text!r} is the published r12g2")
+    for text in ("HI", " HELLO", "HELLO 1", "hello", "\u20ac", "HELLO" + " " * 12):
+        check(runner.target_key("r12", "r12g2", text) == "r12g2-text", f"greeting {text!r} is a text build")
+    folder = tempfile.mkdtemp(dir=TMPBASE)
+    h = H("r12", script=happy(folder, "r12", "r12g2", "r12g2"), root=folder)
+    if h.details().selected != "r12g2":
+        h.r.choose_target("r12g2")
+        h.wait(runner.DetailsView)
+    h.r.set_text("HELLO ")
+    v = h.wait(runner.DetailsView)
+    check(not v.install_enabled and v.install_reason.id == "grey.same", "r12g2 runs HELLO: 'HELLO ' changes nothing")
+    h.close()
+    h, v = scripted("r12", "r12h1", "r12g2", "HELL0")
+    check(outcome(v) == "result.done", f"r12h1 -> r12g2 with 'HELL0': {outcome(v)}")
+    h.close()
+
+
+def _r3_notes():
+    # 2. The line under the text field
+    for kind, text, running, want in (
+            ("name", "", "v11", "note.name_add"), ("name", "", "v11-named", "note.name_removed"),
+            ("name", "", "v10-named", "note.name_removed"), ("name", "", "stock", None), ("name", "", None, None),
+            ("name", "Nimbus", "v11-named", None), ("greeting", "HELLO", "r12g2", "note.greeting_change"),
+            ("greeting", "HELLO", "r12g2-text", "note.greeting_replaced"),
+            ("greeting", "HELLO", "r12g2-orig", "note.greeting_replaced"), ("greeting", "HI", "r12g2-text", None),
+            ("greeting", "HELLO", "r12h1", None), (None, "", "v11", None)):
+        got = runner.text_note(kind, text, running)
+        check((got.id if got else None) == want, f"text note {kind} {text!r} on {running}: {got}")
+    folder = tempfile.mkdtemp(dir=TMPBASE)
+    sc = happy(folder, "r09", "v11", "v11")
+    sc["identify"][0]["events"] = ident_events("r09", "v11", guess="v11-named")
+    h = H("r09", script=sc, root=folder)
+    v = h.details()
+    check(v.selected == "v11" and v.text == "" and v.text_note is not None and v.text_note.id == "note.name_removed",
+          f"a ring with a custom name: the empty field says what it does ({v.text_note})")
+    h.close()
+
+
+def _r3_keep():
+    # 3. Try again after a stop: the same ring keeps the choice and the name; another ring, or Finish, does not
+    h, v = scripted("r09", "stock", "v11-named", "Nimbus", mods={"preread": [{"code": 16}]})
+    check(outcome(v) == "result.read_stopped", f"keep: the read stops ({outcome(v)})")
+    v = h.details()
+    check(v.selected == "v11" and v.text == "Nimbus" and v.install_enabled,
+          f"Try again keeps {v.selected} {v.text!r}")
+    h.r.back()
+    h.wait(runner.FindView)
+    v = h.details()
+    check(v.selected == "v11" and v.text == "", "Back and Find my ring start fresh")
+    h.close()
+    h, v = scripted("r09", "stock", "h1", mods={"preread": [{"code": 16}]})
+    v = h.details()
+    check(v.selected == "h1", f"Try again keeps h1 ({v.selected})")
+    h.close()
+    folder = tempfile.mkdtemp(dir=TMPBASE)
+    sc = happy(folder, "r09", "stock", "v11")
+    sc["preread"] = [{"code": 16}]
+    sc["identify"] = [sc["identify"][0], {"code": 10, "events": [refused("S4", "none")]}, sc["identify"][0]]
+    h = H("r09", script=sc, root=folder)
+    h.sequence(text="Nimbus")
+    check(isinstance(h.details(), runner.FindView), "Try again: no ring found")
+    check(h.details().text == "Nimbus", "Find my ring after that still keeps the name")
+    h.close()
+    folder = tempfile.mkdtemp(dir=TMPBASE)
+    sc = happy(folder, "r09", "stock", "v11")
+    sc["preread"] = [{"code": 16}]
+    sc["identify"] = [sc["identify"][0], _other_ring(sc["identify"][0])]
+    h = H("r09", script=sc, root=folder)
+    h.sequence(text="Nimbus")
+    v = h.details()
+    check(v.key == "EE02" and v.text == "", f"another ring does not get the name ({v.key} {v.text!r})")
+    h.close()
+
+
+def _r3_start_again():
+    # 4. Start again offers the firmware that was being sent, also after the program was closed
+    tmp = tempfile.mkdtemp(dir=TMPBASE)
+    h = H("r12", rings=[faketool.ring_spec(tmp, "r12", "r12h1")], root=tmp, world_extra={"crash_after_journal": 2})
+    v = h.sequence(choice="stock")
+    check(outcome(v) == "result.holding", f"start again: holding ({outcome(v)})")
+    h.r.start_again()
+    d = h.wait(runner.DetailsView)
+    check(d.selected == "stock" and d.install_label == "start_again" and d.install_enabled,
+          f"Start again: {d.selected} {d.install_label}")
+    h.r.choose_target("r12g2")
+    d = h.wait(runner.DetailsView)
+    check(d.selected == "r12g2" and d.install_label == "install", "another firmware is Install, not Start again")
+    h.close()
+    h = H("r12", root=tmp)
+    d = h.details()
+    check(d.selected == "stock" and d.install_label == "start_again",
+          f"after a restart: {d.selected} {d.install_label}")
+    h.close()
+
+
+def _r3_other_ring():
+    # 5. A ring that never came back must not lock out the others; its own gate stays
+    folder = tempfile.mkdtemp(dir=TMPBASE)
+    p0 = records.paths(records.this_system(), env={"LOCALAPPDATA": folder, "HOME": folder})
+    jp = journal.path_for(p0, "EE99")
+    journal.write(p0, "EE99", "new", model="r12", sequence="7" * 32)
+    rec = ringlink.journal_load(jp)
+    rec["state"] = "05_pending"
+    ringlink.journal_save(jp, rec)
+    h = H("r12", script=happy(folder, "r12", "stock", "r12h1"), root=folder)
+    check(h.first.main == "check_my_ring" and h.first.other_ring, "unchecked ring: Find my ring is offered too")
+    v = h.sequence()
+    check(outcome(v) == "result.done", f"another ring can be updated: {outcome(v)}")
+    check(journal.status(h.paths, "EE99").cls == "check_first", "the unchecked ring stays check first")
+    h.r.finish()
+    check(h.wait(runner.FindView).main == "check_my_ring", "and Screen 1 still asks for its check")
+    real = h.r._urgent
+    h.r._urgent = lambda: type("J", (), {"model": "r12", "key": KEY, "cls": "busy"})()
+    check(h.r._find_view().other_ring is False, "busy: no second ring while a send may still run")
+    h.r._urgent = real
+    h.close()
+    for oid in ("result.not_back", "result.not_back_hour", "result.unexpected", "result.check_stopped",
+                "result.check_bt"):
+        check("finish" in texts.OUTCOMES[oid].buttons, f"{oid}: a way back to Screen 1")
+
+
+def _r3_identity_reset():
+    # 6. Check again on an unreadable journal can find another ring: it must not get the first ring's name
+    folder = tempfile.mkdtemp(dir=TMPBASE)
+    sc = happy(folder, "r09", "v11", "v11")
+    sc["identify"] = [sc["identify"][0], _other_ring(sc["identify"][0])]
+    p0 = records.paths(records.this_system(), env={"LOCALAPPDATA": folder, "HOME": folder})
+    with open(journal.path_for(p0, KEY), "w", encoding="utf-8") as f:
+        f.write("{")
+    h = H("r09", script=sc, root=folder)
+    h.details()
+    h.r.choose_target("v11")
+    h.wait(runner.DetailsView)
+    h.r.set_text("Nimbus")
+    check(h.wait(runner.DetailsView).text == "Nimbus", "the first ring's field holds the name")
+    h.r.check_again()
+    v = h.wait(runner.DetailsView)
+    check(v.key == "EE02" and v.text == "", f"identity check: another ring starts empty ({v.key} {v.text!r})")
+    h.close()
+
+
+def _r3_refused_view():
+    # 7. A refused ring: say what was read, not "not supported" and "not read"
+    for model, hw, fw, ok in (("r09", None, "RT09CR2_3.00.02_260916", True),
+                              ("r12", None, "RT11CR_1.00.09_260424", True),
+                              ("r09", "RT09_V3.1", "RT09_3.00.10_240101", False)):
+        folder = tempfile.mkdtemp(dir=TMPBASE)
+        sc = happy(folder, model, "stock", DEFAULT_TARGET[model])
+        sc["identify"] = [{"code": 14, "events": ident_events(model, "stock", hw=hw, fw=fw, supported=False,
+                                                              shown_only=ok)}]
+        h = H(model, script=sc, root=folder)
+        v = h.details()
+        check(v.hardware_ok is ok and v.model == (model if ok else None) and dict(v.firmware_label.fields) ==
+              {"current": fw} and v.choices == () and not v.install_enabled,
+              f"refused {fw}: {v.model} {v.hardware_ok} {v.firmware_label}")
+        h.close()
+
+
+def test_review3():
+    """Review 3 (before the second 1.0.0 draft): each part failed on the runner before it."""
+    for part in (_r3_greeting, _r3_notes, _r3_keep, _r3_start_again, _r3_other_ring, _r3_identity_reset,
+                 _r3_refused_view):
+        try:
+            part()
+        except Exception as ex:                           # the other parts still run
+            check(False, f"{part.__name__} raised {type(ex).__name__}: {ex}")
+
+
 def test_no_bleak_in_window_process():
     blocker = (
         "import sys, importlib.abc\n"
@@ -1707,7 +1885,7 @@ def main():
     tests = [test_pure, test_gates, test_decide_tables, test_no_bleak_in_window_process, test_details_only, test_e2e,
              test_identify_codes, test_preread_codes, test_build_codes, test_dryrun_codes, test_install_codes,
              test_check_codes, test_crash_restart, test_child_crash, test_stop, test_unexpected_blocks,
-             test_confirm_rules, test_start_paths, test_tamper, test_a5_race, test_review2]
+             test_confirm_rules, test_start_paths, test_tamper, test_a5_race, test_review2, test_review3]
     only = [a for a in sys.argv[1:] if a.startswith("test_")]
     for t in tests:
         if only and t.__name__ not in only:

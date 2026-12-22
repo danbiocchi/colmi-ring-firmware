@@ -368,6 +368,23 @@ def test_details_install():
     check(("set_text", "Ann") in fr.calls, f"set_text sent after typing: {fr.calls[-2:]}")
     show(app, fr, root, fakerunner.details("r09", text_kind="name", text="Ann"))
     check(app.roles["text"].get() == "Ann", "entry keeps the text")
+    # A choice clicked right after typing: the text goes to the old choice first, and Install is not left grey.
+    fr.calls.clear()
+    app.roles["text"].insert("end", "a")
+    app.roles["choice_h1"].invoke()
+    pump(app, root, 1)
+    got = [c for c in fr.calls if c[0] in ("set_text", "choose_target")]
+    check(got == [("set_text", "Anna"), ("choose_target", "h1")], f"typed text first, then the choice: {got}")
+    show(app, fr, root, fakerunner.details("r09", selected="h1"))
+    check(enabled(button(app, "install")), "choice clicked while typing: Install follows the new choice")
+    # The line under the name field, and a refused ring without a time or a choice.
+    show(app, fr, root, v["details_named"])
+    check(W.say("note.name_removed") in texts_of(root), "a named ring: the empty field is explained")
+    show(app, fr, root, v["details_factory_r09"])
+    shown = texts_of(root)
+    check(W.say("details.supported") in shown and W.say("details.not_supported") not in shown and
+          W.say("fw.unknown") not in shown and not any(s.startswith("About ") and "minutes" in s for s in shown),
+          "factory R09: supported hardware, the firmware as read, no time")
     # Start again label.
     show(app, fr, root, v["details_start_again"])
     check(_text(button(app, "install")) == W.say("btn.start_again"), "Start again label")
@@ -508,6 +525,14 @@ def test_find_list_blocked_about():
     check(_text(app.roles["main"]) == W.say("btn.check_my_ring"), "check first: Check my ring")
     press(app, root, "main")
     check(fr.names()[-1] == "check_again", "Check my ring calls check_again")
+    show(app, fr, root, v["find_check_first"])
+    press(app, root, "find_other")
+    check(fr.names()[-1] == "find", "unchecked ring: Find my ring for another ring")
+    show(app, fr, root, v["find_check_busy"])
+    check("find_other" not in app.roles, "a send still running: only Check my ring")
+    for name, want in (("find_mismatch", True), ("find_internal", True), ("find_not_candidate", False)):
+        show(app, fr, root, v[name])
+        check(("copy_details" in app.roles) == want, f"{name}: Copy details {want}")
     show(app, fr, root, v["find_busy"])
     check(not enabled(app.roles["main"]), "busy: Find greyed")
     show(app, fr, root, v["list"])
