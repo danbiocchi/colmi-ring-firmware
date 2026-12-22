@@ -54,6 +54,8 @@ TEST_ONLY = ("fakebleak", "fakerun", "fakering_py", "fakering_emu", "fakering_ot
 TEST_PREFIX = ("test_", "mutate_", "fakering_", "fake")
 NEVER_PACKAGES = ("unicorn", "pytest", "_pytest", "capstone.tests")
 REHEARSAL_ONLY = ("unicorn",)                                    # hidden import of the rehearsal flavor only
+# unicorn loads its Arm part by name when an emulator starts, so PyInstaller cannot see it
+REHEARSAL_HIDDEN = REHEARSAL_ONLY + ("unicorn.arm_const", "unicorn.unicorn_py3.arch.arm")
 
 
 def system():
@@ -166,7 +168,7 @@ def hidden_imports(files, sysname, want_flavor):
     else:
         keep |= set(collect_submodules("dbus_fast"))
     if want_flavor == "rehearsal":
-        keep |= set(REHEARSAL_ONLY)
+        keep |= set(REHEARSAL_HIDDEN)
     return sorted(keep)
 
 

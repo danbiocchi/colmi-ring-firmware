@@ -55,6 +55,7 @@ jobs:
         run: |
           EXE=dist/ColmiRingUpdater-REHEARSAL/ColmiRingUpdater-REHEARSAL.exe
           "$EXE" --version || { echo "::error::--version failed"; exit 1; }
+          "$EXE" --check-emulator || { echo "::error::the packed emulator does not start"; exit 1; }
           rc=0
           "$EXE" --tool ringcheck.py --phase I --session-stdin < /dev/null || rc=$?
           if [ "$rc" != 3 ]; then echo "::error::without a world the copy must refuse (exit 3), got $rc"; exit 1; fi

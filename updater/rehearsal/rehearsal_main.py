@@ -12,7 +12,9 @@ program (ringupdater.__main__.main), with emulated rings in place of Bluetooth:
     rehearsal never writes into a real copy's folder;
   - from source (python -I -B updater/rehearsal/rehearsal_main.py), every child is started through this file too
     (route_children), so no child of a source run can load a real Bluetooth module either;
-  - --version works without a world; --self-test is the release copy's and is refused here (exit 2).
+  - --version works without a world; --self-test is the release copy's and is refused here (exit 2);
+  - --check-emulator needs no world either: it runs one instruction in the CPU emulator and loads the emulated rings
+    (exit 0), so a copy that was packed without a part of them fails the build and not a rehearsal.
 No file of a release copy reads COLMI_RING_REHEARSAL_WORLD (test_packaging checks it).
 """
 import atexit
@@ -62,6 +64,29 @@ def own_folder(state):
         os.environ["XDG_STATE_HOME"] = folder
 
 
+def check_emulator():
+    """Exit 0 when this copy holds every part the emulated rings need: their modules load and one Thumb instruction
+    (MOVS r0, #42; no firmware) runs."""
+    try:
+        import fakering_ota                                 # noqa: F401
+        import fakering_r12_ota                             # noqa: F401
+        from unicorn import UC_ARCH_ARM, UC_MODE_MCLASS, UC_MODE_THUMB, Uc
+        from unicorn.arm_const import UC_ARM_REG_R0
+        mu = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
+        mu.mem_map(0x1000, 0x1000)
+        mu.mem_write(0x1000, bytes((42, 0x20)))
+        mu.emu_start(0x1001, 0x1002)
+        value = mu.reg_read(UC_ARM_REG_R0)
+    except Exception as ex:                                 # noqa: BLE001 (any failure means: not usable)
+        _say(f"the emulator does not start in this copy: {type(ex).__name__}: {ex}")
+        return 1
+    if value != 42:
+        _say(f"the emulator gave {value}, not 42")
+        return 1
+    _say("the emulator works")
+    return 0
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     root = _root()
@@ -71,6 +96,8 @@ def main(argv=None):
     import fakebleak                                        # the guard before any tool or bleak import
     fakebleak.install()
     session = None
+    if argv == ["--check-emulator"]:
+        return check_emulator()
     if argv != ["--version"]:
         if argv[:1] == ["--self-test"]:
             _say("the self-test belongs to the release copy; this copy is the rehearsal")

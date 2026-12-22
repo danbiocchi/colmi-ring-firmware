@@ -75,6 +75,8 @@ def part1(tmp):
     check(r.returncode == 3 and "absolute path of a world file" in r.stderr, "a relative world path is refused")
     r = run_main(["--version"])
     check(r.returncode == 0 and "Colmi Ring Updater source" in r.stdout, f"--version needs no world: {r.stdout!r}")
+    r = run_main(["--check-emulator"])
+    check(r.returncode == 0 and "the emulator works" in r.stderr, f"--check-emulator: {r.returncode} {r.stderr[-200:]!r}")
     bad = os.path.join(tmp, "bad.json")
     state = os.path.join(tmp, "state")
     os.makedirs(state)

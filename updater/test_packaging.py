@@ -696,6 +696,10 @@ def test_spec(tree, manifest):
     check(stop is not None, "spec: an unknown flavor stops the build")
     _, stop = run_spec(spec, "win32", {"COLMI_UPDATER_FLAVOR": "rehearsal"})
     check(stop is not None, "spec: a rehearsal build with a release manifest stops")
+    with open(spec, encoding="utf-8") as f:
+        text = f.read()
+    check('"unicorn.unicorn_py3.arch.arm"' in text and "keep |= set(REHEARSAL_HIDDEN)" in text,
+          "spec: the rehearsal packs the Arm part of unicorn, which unicorn loads by name")
     _, stop = run_spec(spec, "win32", {}, pure=[("fakebleak", "/x/fakebleak.py", "PYMODULE")])
     check(stop is not None, "spec: a frozen fakebleak stops the build")
     _, stop = run_spec(spec, "win32", {}, pure=[("models", "/x/models.py", "PYMODULE")])
@@ -902,6 +906,7 @@ def test_workflows():
     check(re.search(r"if python -I -B updater/check_assets\.py dist/ColmiRingUpdater-REHEARSAL; then\s*\n\s*echo "
                     r"\"::error::", reh) is not None, "rehearsal: the build fails if check_assets accepts the copy")
     check("updater/test_rehearsal.py" in reh, "rehearsal: its tests run before the build")
+    check('"$EXE" --check-emulator' in reh, "rehearsal: the built copy proves that its emulator starts")
     flavor_lines = [l for l in rel.splitlines() if "COLMI_UPDATER_FLAVOR" in l]
     check(len(flavor_lines) == 2 and all("${COLMI_UPDATER_FLAVOR+x}" in l or "is set" in l for l in flavor_lines),
           "release: the flavor variable appears only in the unset check", flavor_lines)
