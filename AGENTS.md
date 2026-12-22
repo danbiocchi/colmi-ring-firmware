@@ -640,7 +640,7 @@ the milestones M1-M8 cited in the code come from an unpublished plan; the code i
 | `updater/RELEASE_NOTES.md` | release notes template (`{version}`, `{commit}`, `{repo}`; rows marked TO BE FILLED IN BEFORE PUBLISHING) |
 | `updater/rehearsal/rehearsal_main.py`, `rehearsal_ring.py` | REHEARSAL ONLY: entry and emulated rings of ColmiRingUpdater-REHEARSAL; never in a release copy |
 | `updater/fakerunner.py`, `faketool.py` | TEST ONLY: scripted runner for the window; synthetic build table and child launchers for the runner tests |
-| `updater/window_shots.py [--out DIR]` | TEST ONLY: one PNG per screen and result (Windows; elsewhere exits 0) |
+| `updater/window_shots.py [--out DIR]` | TEST ONLY: one PNG per screen and result (Windows; elsewhere exits 0). `--docs` redraws the five pictures in `docs/img/updater/` that the README and `docs/updater.md` show: run it after a change to the window or its texts |
 
 The per-user folder: Windows `%LOCALAPPDATA%\ColmiRingUpdater`, macOS `~/Library/Application Support/ColmiRingUpdater`,
 Linux `$XDG_STATE_HOME/colmi-ring-updater` or `~/.local/state/colmi-ring-updater`. It holds `instance.lock`,

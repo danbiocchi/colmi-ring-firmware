@@ -5,6 +5,9 @@ only (the capture uses the system's own PrintWindow through ctypes; PNG written 
 exits 0. TEST ONLY, never bundled.
 
     .venv/Scripts/python.exe -I -B updater/window_shots.py [--out] [OUT_FOLDER]      (default: out/window-shots)
+    .venv/Scripts/python.exe -I -B updater/window_shots.py --docs [OUT_FOLDER]       (default: docs/img/updater)
+
+--docs renders only the pictures of the guide and the README: one made-up R09 from the first screen to the result.
 """
 import os
 import struct
@@ -98,12 +101,14 @@ def main(argv):
         print("window_shots: the capture runs on Windows only; nothing to do here")
         return 0
     args = list(argv)
-    if args[:1] == ["--out"]:                                      # CI (test.yml) passes --out FOLDER
+    docs = args[:1] == ["--docs"]
+    if docs or args[:1] == ["--out"]:                              # CI (test.yml) passes --out FOLDER
         args = args[1:]
     if len(args) > 1 or (args and args[0].startswith("-")):
-        print("usage: window_shots.py [--out] [OUT_FOLDER]", file=sys.stderr)
+        print("usage: window_shots.py [--out | --docs] [OUT_FOLDER]", file=sys.stderr)
         return 2
-    out = os.path.abspath(args[0] if args else os.path.join(ROOT, "out", "window-shots"))
+    default = ("docs", "img", "updater") if docs else ("out", "window-shots")
+    out = os.path.abspath(args[0] if args else os.path.join(ROOT, *default))
     os.makedirs(out, exist_ok=True)
     from ringupdater import runner as R
     from ringupdater import window as W
@@ -129,13 +134,13 @@ def main(argv):
         png(path, w, h, data)
         saved.append(path)
 
-    def session(system_name, items):
+    def session(system_name, items, size="760x600"):
         root = tk.Tk()
-        root.geometry("760x600+40+40")
+        root.geometry(size + "+40+40")
         fr = ScriptedRunner(system_name=system_name)
         app = W.App(root, fr, system_name=system_name, info=Info())
         for name, view, extra in items:
-            root.geometry("760x600")
+            root.geometry(size)
             fr.emit(view)
             for e in extra:
                 fr.emit(e)
@@ -145,7 +150,38 @@ def main(argv):
             shoot(app, name)
         return root, fr, app
 
+    def finish():
+        fakebleak.assert_clean()
+        if WORLD.scan_calls or WORLD.log:
+            print("window_shots: Bluetooth was used", WORLD.scan_calls, WORLD.log)
+            return 1
+        for p in saved:
+            print(p)
+        print(f"window_shots: {len(saved)} PNG files in {out}")
+        return 0
+
     views = sample_views("windows")
+    if docs:
+        root, fr, app = session("windows", [
+            ("1-find", views["find"], ()),
+            ("2-your-ring", views["details_r09"], ())], size="760x560")
+        if app.roles["install"].instate(["disabled"]):
+            print("window_shots: Install is greyed out on the picture of Screen 2")
+            return 1
+        fr.emit(views["confirm_windows"])
+        app._poll()
+        for var in app.ticks.values():
+            var.set(True)
+        app._ticks_changed()
+        shoot(app, "3-confirm")
+        fr.emit(fakerunner.progress_view(3, "r09"))
+        fr.progress(fakerunner.PROGRESS[3])
+        shoot(app, "4-updating")
+        fr.emit(fakerunner.result("result.done", target="1.1"))
+        shoot(app, "5-done")
+        app.destroy()
+        return finish()
+
     items = []
     for name, view in views.items():
         extra = ()
@@ -189,14 +225,7 @@ def main(argv):
                                                        False), ())])
         app.destroy()
 
-    fakebleak.assert_clean()
-    if WORLD.scan_calls or WORLD.log:
-        print("window_shots: Bluetooth was used", WORLD.scan_calls, WORLD.log)
-        return 1
-    for p in saved:
-        print(p)
-    print(f"window_shots: {len(saved)} PNG files in {out}")
-    return 0
+    return finish()
 
 
 if __name__ == "__main__":

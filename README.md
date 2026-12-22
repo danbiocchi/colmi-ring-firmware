@@ -284,17 +284,30 @@ automatic measurement on ([doc 20](docs/20-r09-1.0-changes.md) §4).
 
 ## Easy updater
 
-**In testing: there is no release yet, and the program has not installed anything on a real ring.** Until the first
-release is out, use the [Quick start](#quick-start).
+Colmi Ring Updater is a window program for Windows, macOS and Linux, for people who do not want the command line. You
+find your ring, choose the firmware and confirm. The program reads the firmware on your ring, proves it comes from
+COLMI's published file, builds the new one on your computer, installs it and reads it back. You need no stock file,
+and nothing leaves your computer.
 
-Colmi Ring Updater is a window program for people who do not want the command line. Once released, it will be on the
-[Releases page](../../releases) for Windows, macOS and Linux. You start it and follow three screens: find your ring, choose the
-firmware, confirm. It reads the firmware on your ring, proves it comes from COLMI's published file, builds the new
-one on your computer, installs it and reads it back. You need no stock file, and nothing leaves your computer.
+**Get it from the [Releases page](../../releases). If no Colmi Ring Updater is there yet, it is still in testing and
+has not been proven on a real ring: use the [Quick start](#quick-start) until then.**
 
-Real-ring installs, all with the command-line tools, were done from Windows 11 only. Mac and Linux installs are untested on a real ring. The
-[brick risk](#should-you-install-this) applies. The full guide: [docs/updater.md](docs/updater.md). Not affiliated with
-COLMI. Not a medical device.
+<table>
+<tr>
+<td width="50%"><img src="docs/img/updater/2-your-ring.png" width="100%" alt="The Your ring screen. Model R09, hardware RT09CR2_V3.0 (supported), firmware Original COLMI 3.00.03, battery 84 %, charging. What do you want to install: 1.1, honest data (recommended), with an optional ring name; h1, security fixes only; or the original COLMI firmware 3.00.03. About 13 minutes. Buttons: Install, Copy details, Back."><br><sub>1. It finds your ring and you choose the firmware</sub></td>
+<td width="50%"><img src="docs/img/updater/3-confirm.png" width="100%" alt="The confirm screen: Install 1.1 on your R09? The program checked that the ring is charging, the computer is plugged in and stays awake, and no restart is needed. You tick that Bluetooth is off on your phone and that you understand the risk. It says there is a small risk that new firmware fails to start and that the ring cannot be repaired then."><br><sub>2. You confirm once</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/img/updater/4-updating.png" width="100%" alt="The Updating your R09 screen with five steps: read the firmware on your ring (done), build the new firmware (done), send it (running, 54 of 136), wait for the ring to restart, read it back and compare."><br><sub>3. It reads, builds, sends, and reads back</sub></td>
+<td width="50%"><img src="docs/img/updater/5-done.png" width="100%" alt="The result screen: Done. Your ring now runs 1.1. We read it back and every byte matches. You can turn your phone's Bluetooth back on."><br><sub>4. Every byte is compared before it says Done</sub></td>
+</tr>
+</table>
+
+<sub>Made-up example ring on Windows 11. The program looks a little different on macOS and Linux.</sub>
+
+The release notes say which systems it has updated a real ring from. Installs from a Mac or Linux computer are
+untested on a real ring. The [brick risk](#should-you-install-this) applies. The full guide:
+[docs/updater.md](docs/updater.md). Not affiliated with COLMI. Not a medical device.
 
 ## Quick start
 

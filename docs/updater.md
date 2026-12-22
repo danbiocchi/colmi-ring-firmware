@@ -4,8 +4,8 @@ A program for Windows, macOS and Linux that updates the firmware of a COLMI R09 
 the original COLMI firmware. You do not need Python, a stock file or any commands. You download one file from this
 repo's [Releases page](../../../releases), start it and follow three screens.
 
-**In testing: there is no release yet, and the program has not installed anything on a real ring.** This guide describes
-the first release. Until it is out, use the [Quick start](../README.md#quick-start).
+**If no Colmi Ring Updater is on the Releases page yet, it is still in testing and has not been proven on a real ring.**
+Use the [Quick start](../README.md#quick-start) until then.
 
 Not made by or affiliated with COLMI. Not a medical device.
 
@@ -197,7 +197,11 @@ git commit, the same values the attestation records.
 
 ## The three screens
 
+The pictures show a made-up ring on Windows 11. The program looks a little different on macOS and Linux.
+
 ### Screen 1: Find your ring
+
+<img src="img/updater/1-find.png" width="600" alt="The first screen of Colmi Ring Updater. Before you start: put your ring on its charger, close to this computer; turn off Bluetooth on your phone; take other smart rings and COLMI bands away, or mark them Not mine. Button: Find my ring.">
 
 The window lists three things to do first: put the ring on its charger close to the computer, turn off Bluetooth on
 your phone, take other rings away or mark them "Not mine". Then press **Find my ring**. The search takes up to half a
@@ -215,22 +219,7 @@ minute.
 
 This screen only reads. It takes about 15 seconds.
 
-```text
-Your ring
-  Model        R09
-  Name         COLMI Ring 2 (address ends in EE:01)
-  Hardware     RT09CR2_V3.0        supported
-  Firmware     Original COLMI 3.00.03
-  Battery      84 %, charging
-
-What do you want to install?
-  (o) 1.1, honest data (recommended)     Ring name (optional): [__________]
-  ( ) h1, security fixes only
-  ( ) Original COLMI firmware 3.00.03
-
-About 13 minutes. Keep the ring on its charger.
-                       [ Install ]   [ Copy details ]   [ Back ]
-```
+<img src="img/updater/2-your-ring.png" width="600" alt="The Your ring screen. Model R09, hardware RT09CR2_V3.0 (supported), firmware Original COLMI 3.00.03, battery 84 %, charging. What do you want to install: 1.1, honest data (recommended), with an optional ring name; h1, security fixes only; or the original COLMI firmware 3.00.03. About 13 minutes. Buttons: Install, Copy details, Back.">
 
 The Firmware line names what runs now, for example Original COLMI, h1, 1.0, 1.1, 1.1 with a custom name, r12h1,
 r12g2 with a greeting, or "not recognised".
@@ -241,6 +230,8 @@ If **Install** is greyed out, one sentence under it says why. The reasons are in
 ### The confirm window
 
 **Install** opens one confirm window. It is the only approval for the whole update.
+
+<img src="img/updater/3-confirm.png" width="600" alt="The confirm screen: Install 1.1 on your R09? The program checked that the ring is charging, the computer is plugged in and stays awake, and no restart is needed. You tick that Bluetooth is off on your phone and that you understand the risk. It says there is a small risk that new firmware fails to start and that the ring cannot be repaired then.">
 
 - **Checked by the program:** your ring is charging, this computer is plugged in (or its battery level), the computer
   will stay awake until the end, no restart is needed to finish an update. A pending restart that does not block shows
@@ -259,6 +250,8 @@ replaced by the fix, for example "Plug in your computer" or "Put the ring on its
 
 ### Screen 3: Updating
 
+<img src="img/updater/4-updating.png" width="600" alt="The Updating your R09 screen with five steps: read the firmware on your ring (done), build the new firmware (done), send it (running, 54 of 136), wait for the ring to restart, read it back and compare.">
+
 Five steps with ticks, a bar and the time left ("Reading 812 of 2,478", "Sending 54 of 136").
 
 - **Stop** is there in steps 1, 2 and 5. Those steps change nothing on the ring.
@@ -267,6 +260,8 @@ Five steps with ticks, a bar and the time left ("Reading 812 of 2,478", "Sending
 - In steps 4 and 5 you may close the window. The next time the program starts, it checks your ring first.
 
 ### The result
+
+<img src="img/updater/5-done.png" width="600" alt="The result screen: Done. Your ring now runs 1.1. We read it back and every byte matches. You can turn your phone's Bluetooth back on.">
 
 Success reads: "Done. Your ring now runs 1.1. We read it back and every byte matches. You can turn your phone's
 Bluetooth back on." Only this message ever says "Done".
@@ -457,6 +452,7 @@ Windows it has the same access rules as the rest of your profile.
 For maintainers. Pushing a tag `updater-v<version>` runs the tests on Windows, macOS and Linux, builds the files on
 each system, runs a self-test of each built program (no Bluetooth), checks that no file contains a firmware image,
 writes `SHA256SUMS` and the build attestation, and makes a **draft** release with the notes from
-[updater/RELEASE_NOTES.md](../updater/RELEASE_NOTES.md). Nothing is published automatically. The owner tests the
+[updater/RELEASE_NOTES.md](../updater/RELEASE_NOTES.md). Then it deletes the run's own copies of the files, so only the
+draft holds them. Nothing is published automatically. The owner tests the
 draft's Windows file on real rings, fills in the status table of the notes, and publishes. Immutable releases are a
 repository setting the owner turns on; with it, `gh release verify-asset` also works on each file.

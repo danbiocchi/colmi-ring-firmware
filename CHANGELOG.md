@@ -7,6 +7,24 @@ The R12 line is r12h1 (the same hardening, ported to the R12), then r12g2 (adds 
 Every firmware image here is built from the stock vendor file by a builder in tools/. The same inputs always give the
 same bytes. Each sha256 is of the image file.
 
+The updater is a program, not firmware. It has its own version numbers and its own entry, first below.
+
+## Colmi Ring Updater 1.0.0 (a program for Windows 11, macOS and Linux)
+
+The first version. It installs the firmware below without the command line ([guide](docs/updater.md)):
+- It finds the ring and shows its model, hardware, firmware and battery.
+- R09: installs 1.1 (with an optional ring name), h1, or the original COLMI firmware 3.00.03.
+- R12: installs r12h1, r12g2 with your own greeting, or the original COLMI firmware 1.00.08.
+- You need no stock file. It reads the firmware on the ring and proves it comes from COLMI's published file.
+- It builds the new firmware on your computer. A published build must equal its published sha256. A build with your own
+  ring name or greeting is made twice, and both must be identical.
+- It sends the firmware, waits for the ring to restart, reads it back and compares every byte.
+- If an update was cut off, it checks the ring before it does anything else.
+- It never uses the network, and its files contain no firmware.
+
+It is not signed for Windows or notarized for macOS yet, so both show a warning the first time. The release notes say
+which systems it has updated a real ring from.
+
 ## r12g2 (COLMI R12)
 
 r12h1 plus a greeting on a long press of the tap pad (held about 2 s).

@@ -913,6 +913,13 @@ def test_workflows():
     check(all(p in release for p in ("contents: write", "id-token: write", "attestations: write")),
           "release: release job permissions")
     check(rel.count("contents: write") == 1 and rel.count("id-token: write") == 1, "release: write only in release")
+    # untested builds must not stay downloadable as workflow artifacts of a public repository
+    check(rel.count("actions: write") == 1 and "actions: write" in release, "release: artifact deletion only in release")
+    drop = release[release.rindex("- name:"):]
+    check("actions/runs/$GITHUB_RUN_ID/artifacts" in drop and 'startswith("updater-")' in drop and "-X DELETE" in drop
+          and release.index("gh release create") < release.index("-X DELETE"),
+          "release: the run's own copies are deleted after the draft is made")
+    check(re.findall(r"retention-days:\s*(\d+)", rel) == ["1", "1"], "release: artifacts kept one day at most")
     check("actions/attest-build-provenance@" in rel and "subject-checksums: release/SHA256SUMS" in rel,
           "release: attestation over SHA256SUMS")
     check("--self-test" in rel and rel.count("check_assets.py") >= 5, "release: self-test and asset checks")
