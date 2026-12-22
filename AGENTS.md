@@ -639,7 +639,7 @@ the milestones M1-M8 cited in the code come from an unpublished plan; the code i
 | `updater/check_assets.py` | refuses a release file holding firmware bytes, a known firmware sha256 or a test-only name; walks zip, tar, PyInstaller archives; exit 1 finding, 2 unopenable |
 | `updater/ColmiRingUpdater.spec` | PyInstaller spec; tools bundled as data files exactly as the manifest lists; never bundles unicorn, fakes, tests or firmware |
 | `updater/RELEASE_NOTES.md` | release notes template (`{version}`, `{commit}`, `{repo}`; rows marked TO BE FILLED IN BEFORE PUBLISHING) |
-| `updater/rehearsal/rehearsal_main.py`, `rehearsal_ring.py` | REHEARSAL ONLY: entry and emulated rings of ColmiRingUpdater-REHEARSAL; never in a release copy |
+| `updater/rehearsal/rehearsal_main.py`, `rehearsal_ring.py`, `allow_emulator.py` | REHEARSAL ONLY: entry, emulated rings and one build step (clears Control Flow Guard, which stops unicorn) of ColmiRingUpdater-REHEARSAL; never in a release copy |
 | `updater/fakerunner.py`, `faketool.py` | TEST ONLY: scripted runner for the window; synthetic build table and child launchers for the runner tests |
 | `updater/window_shots.py [--out DIR]` | TEST ONLY: one PNG per screen and result (Windows; elsewhere exits 0). `--docs` redraws the five pictures in `docs/img/updater/` that the README and `docs/updater.md` show: run it after a change to the window or its texts |
 

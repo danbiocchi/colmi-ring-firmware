@@ -907,6 +907,7 @@ def test_workflows():
                     r"\"::error::", reh) is not None, "rehearsal: the build fails if check_assets accepts the copy")
     check("updater/test_rehearsal.py" in reh, "rehearsal: its tests run before the build")
     check('"$EXE" --check-emulator' in reh, "rehearsal: the built copy proves that its emulator starts")
+    check("allow_emulator.py" in reh and "allow_emulator" not in rel, "release: keeps Control Flow Guard")
     flavor_lines = [l for l in rel.splitlines() if "COLMI_UPDATER_FLAVOR" in l]
     check(len(flavor_lines) == 2 and all("${COLMI_UPDATER_FLAVOR+x}" in l or "is set" in l for l in flavor_lines),
           "release: the flavor variable appears only in the unset check", flavor_lines)

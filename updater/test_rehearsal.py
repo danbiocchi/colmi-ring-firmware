@@ -76,7 +76,24 @@ def part1(tmp):
     r = run_main(["--version"])
     check(r.returncode == 0 and "Colmi Ring Updater source" in r.stdout, f"--version needs no world: {r.stdout!r}")
     r = run_main(["--check-emulator"])
-    check(r.returncode == 0 and "the emulator works" in r.stderr, f"--check-emulator: {r.returncode} {r.stderr[-200:]!r}")
+    check(r.returncode == 0 and "the emulator works" in r.stderr,
+          f"--check-emulator: {r.returncode} {r.stderr[-200:]!r}")
+    # the build step that clears Control Flow Guard: one flag, rehearsal files only
+    import struct
+    import allow_emulator
+    pe = bytearray(b"MZ" + bytes(0x3A) + struct.pack("<I", 0x80) + bytes(0x40) + b"PE" + bytes(200))
+    struct.pack_into("<H", pe, 0x80 + 24, 0x20B)
+    struct.pack_into("<H", pe, 0x80 + 24 + 70, 0xC160)
+    out = allow_emulator.clear(bytes(pe))
+    check(struct.unpack_from("<H", out, 0x80 + 24 + 70)[0] == 0x8160 and sum(a != b for a, b in zip(pe, out)) == 1,
+          "allow_emulator: clears that flag and nothing else")
+    release = os.path.join(tmp, "ColmiRingUpdater.exe")
+    with open(release, "wb") as f:
+        f.write(pe)
+    with contextlib.redirect_stderr(open(os.devnull, "w")):
+        check(allow_emulator.main([release]) == 2, "allow_emulator: a release file is refused")
+    with open(release, "rb") as f:
+        check(f.read() == bytes(pe), "allow_emulator: the release file is unchanged")
     bad = os.path.join(tmp, "bad.json")
     state = os.path.join(tmp, "state")
     os.makedirs(state)
