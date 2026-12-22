@@ -1,0 +1,77 @@
+# M8 rehearsal build: the Windows program with emulated rings in place of Bluetooth (updater/rehearsal), for a
+# rehearsal on one computer against the vendors' own update code in the emulator. Started by hand only. Its file is a
+# workflow artifact kept 3 days, never a release asset: check_assets refuses it (checked below) and the release
+# workflow never builds this flavor.
+name: rehearsal-build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.14.3"
+
+jobs:
+  rehearsal:
+    name: rehearsal build (windows x64)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install pinned packages (hashes required; the test list adds the emulator)
+        run: |
+          python -m pip install --require-hashes --no-deps -r requirements/build-windows.txt
+          python -m pip install --require-hashes --no-deps -r requirements/test-windows.txt
+
+      - name: Rehearsal tests (no firmware)
+        run: python -I -B updater/test_rehearsal.py
+
+      - name: Bundle manifest (rehearsal flavor)
+        run: >
+          python -I -B updater/make_manifest.py --version 0.0.0 --commit "$GITHUB_SHA"
+          --repo "$GITHUB_REPOSITORY" --flavor rehearsal --out updater/build/updater_manifest.json
+
+      - name: Build (one folder)
+        env:
+          COLMI_UPDATER_FLAVOR: rehearsal
+          COLMI_UPDATER_MODE: onedir
+        run: python -m PyInstaller --noconfirm --clean updater/ColmiRingUpdater.spec
+
+      - name: Start check (no world, no ring)
+        run: |
+          EXE=dist/ColmiRingUpdater-REHEARSAL/ColmiRingUpdater-REHEARSAL.exe
+          "$EXE" --version || { echo "::error::--version failed"; exit 1; }
+          rc=0
+          "$EXE" --tool ringcheck.py --phase I --session-stdin < /dev/null || rc=$?
+          if [ "$rc" != 3 ]; then echo "::error::without a world the copy must refuse (exit 3), got $rc"; exit 1; fi
+
+      - name: The release check refuses this copy
+        run: |
+          if python -I -B updater/check_assets.py dist/ColmiRingUpdater-REHEARSAL; then
+            echo "::error::check_assets accepted a rehearsal copy"; exit 1
+          fi
+
+      - name: Zip
+        run: (cd dist && python -m zipfile -c ../ColmiRingUpdater-REHEARSAL-windows-x64.zip ColmiRingUpdater-REHEARSAL)
+
+      - name: Upload (workflow artifact, 3 days)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ColmiRingUpdater-REHEARSAL-windows-x64
+          path: ColmiRingUpdater-REHEARSAL-windows-x64.zip
+          if-no-files-found: error
+          retention-days: 3
