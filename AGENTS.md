@@ -629,7 +629,8 @@ the milestones M1-M8 cited in the code come from an unpublished plan; the code i
 |---|---|
 | `updater/ringupdater/__main__.py` | the one entry: window; `--tool NAME ARGS` (child); `--self-test`; `--version`; anything else exits 2 |
 | `updater/ringupdater/window.py` | Tk/ttk view over the runner: Screens 1-3, confirm dialog, result, About; second line for S7, I16, A3/A4, decisions 1-2 |
-| `updater/ringupdater/runner.py` | the sequence on one worker thread: start checks, Find, choices, confirm host checks, steps 1-5, results; builds the six child vectors |
+| `updater/ringupdater/runner.py` | the sequence on one worker thread: start checks, Find, confirm host checks, steps 1-5, results; builds the six child vectors |
+| `updater/ringupdater/ringscreen.py` | Screen 2 "Your ring", pure: ring facts, a journal status, the choice and the typed texts in; the view and the target (build key and texts) out. `open`, `leave`, `forget`, `choose`, `write`, `view`, `target`; the one text rule in words (`text_problem`) |
 | `updater/ringupdater/startcheck.py` | start checks A1-A6; bundle file rules shared with `make_manifest.py`; `verify_bundle` |
 | `updater/ringupdater/hostcheck.py` | one copy (A1), system floor (A2), keep-awake (H1), restart waiting (H2), power (H3), Bluetooth hint; fails closed |
 | `updater/ringupdater/journal.py` | reads and classifies every `journal/<KEY>.json` at start (A5); the runner's own states |
@@ -668,10 +669,10 @@ exit-code map per step is in `runner.py`; what each result tells a person is in 
 |---|---|---|
 | A1-A6 | start: one copy, system floor, bundle equals manifest, known-build table, journals, leftover work | `startcheck.py`, `hostcheck.py`, `journal.py`, `knownbuilds.self_check` |
 | S1-S6 | scan and one-ring selection, Not-mine, name and address agree, twins | `sysble.py`, `ringlink.session_find` |
-| S7 | the confirm: one approval for the whole sequence, every tick set | `runner.py`, `window.py` |
+| S7 | the confirm: one approval for the whole sequence, every tick set | `runner.py` (asks `ringscreen.py` for the target once, before the dialog), `window.py` |
 | C1-C9 | records, connect never pair, DIS hardware then firmware, GATT layout, 6E40 `03`/`c0` only, header, battery, MTU | `ringlink.py`, `ringcheck.py` |
-| D1-D10 | pre-read identity, `c0` inside the app slot, read discipline, header and digest, build identity, update path proven (D8), stock rebuild (D9), battery | `ringcheck.py`, `knownbuilds.py`, `stockrebuild.py`, `runner.py` |
-| E1-E4 | stock bytes hashed, each builder its own child, published sha256 per step, text builds compared and reverted | `build.py`, `runner.py` |
+| D1-D10 | pre-read identity, `c0` inside the app slot, read discipline, header and digest, build identity, update path proven (D8), stock rebuild (D9), battery | `ringcheck.py`, `knownbuilds.py`, `stockrebuild.py`, `runner.py`; why Install is grey: `ringscreen.py` |
+| E1-E4 | stock bytes hashed, each builder its own child, published sha256 per step, text builds compared and reverted | `build.py`, `runner.py`; the text rule: `models.py`, in words `ringscreen.py` |
 | E5-E8 | image checks (U1-U12), image identity, dry run through the real write site, target sha256 and length | `ringupdate.py` |
 | H1-H4 | keep-awake, restart waiting (RebootRequired or unreadable refuses, other pending warns), power, pre-read under 20 min old | `hostcheck.py`, `keepawake.py`, `runner.py`, `ringupdate.py` |
 | I1-I16 | record and journal, connect, identity, layout, MTU 185-255, subscribe, verified image, write-site allow-list, pieces, idle at `07`, link, every byte written, journal on disk before `02` and `05`, the `05` outcome, nothing stops a send | `ringupdate.py`, `ringlink.py` |
@@ -708,11 +709,12 @@ without them those parts print SKIP and exit 0.
 | `tools/test_build_roundtrip.py [STOCK...]` | E4 round trip with the real builders | optional |
 | `tools/check_stockrebuild_real.py PATH...` | stock rebuild on real read-backs | read-backs |
 | `updater/test_hostcheck.py`, `test_journal.py`, `test_records.py`, `test_startcheck.py`, `test_texts.py`, `test_packaging.py` | updater modules, bundle rules, CI lists | none |
-| `updater/test_runner.py [--quick]` | the runner with real children on fakes | none |
+| `updater/test_ringscreen.py` | Screen 2 in-process: choices, texts, notes, grey reasons, Try again, the target | none |
+| `updater/test_runner.py [--quick] [test_NAME...]` | the runner with real children on fakes | none |
 | `updater/test_window.py` | the window over the scripted runner (Linux: `xvfb-run -a`) | none |
 | `updater/test_rehearsal.py [--r09-stock P] [--r12-stock P]` | rehearsal gates; with both stocks, end to end through the real runner on emulated rings | optional |
 | `tools/mutate_ringupdate.py [--check] [--jobs N] [--only TEXT]` | one gate weakened per copy of `tools/`; every mutant must be killed | none |
-| `updater/mutate_runner.py [--list] [--jobs N] [NAME...]` | the same for the runner and window gates | none |
+| `updater/mutate_runner.py [--list] [--jobs N] [NAME...]` | the same for the runner, ring screen and window gates; `--list` checks that every mutant's text and test exist | none |
 
 ### CI workflows
 

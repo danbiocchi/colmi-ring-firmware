@@ -28,6 +28,7 @@ from tkinter import font as tkfont
 from tkinter import ttk
 
 from ringupdater import runner as R
+from ringupdater import ringscreen
 from ringupdater import texts
 from ringupdater import hostcheck
 
@@ -59,7 +60,7 @@ COLORS = {"notice_bg": "#fff3bf", "notice_fg": "#3d3000", "problem": "#9b1c1c", 
           "muted": "#555555", "ok": "#1d7a35", "bad": "#b3261e", "run": "#1f5fbf", "todo": "#9a9a9a"}
 
 SCREEN_OF = {R.StartView: "start", R.BlockedView: "blocked", R.WaitView: "waiting", R.FindView: "find",
-             R.ListView: "list", R.DetailsView: "details", R.ConfirmView: "confirm", R.ProgressView: "updating",
+             R.ListView: "list", ringscreen.DetailsView: "details", R.ConfirmView: "confirm", R.ProgressView: "updating",
              R.ResultView: "result"}
 
 
@@ -70,7 +71,7 @@ def say(text_id, **fields):
 
 
 def render(msg):
-    """runner.Message -> text ("" for None)."""
+    """texts.Message -> text ("" for None)."""
     if msg is None:
         return ""
     return texts.t(msg.id, **dict(msg.fields))
@@ -391,8 +392,8 @@ class App:
         fields of its own build; anything else is dropped."""
         allowed = knownbuilds.OFFER_ORDER.get(v.model, ())
         by = {c.build: c for c in v.choices if c.build in allowed
-              and getattr(c.label, "id", None) == R.CHOICE_TEXT_ID.get((v.model, c.build))
-              and c.text_kinds == R.BASE_TEXTS.get(c.build, ())}
+              and getattr(c.label, "id", None) == ringscreen.CHOICE_TEXT_ID.get((v.model, c.build))
+              and c.text_kinds == self._kinds(v.model, c.build)}
         return [by[k] for k in allowed if k in by]
 
     def install_allowed(self, v):
@@ -403,9 +404,13 @@ class App:
                     and self._fields_ok(v) and v.model in models.MODELS and not self.damaged)            # A3
 
     @staticmethod
-    def _fields_ok(v):
+    def _kinds(model, base):
+        """The text fields the known builds give an offered choice, top to bottom, looked up here on its own."""
+        return tuple(k for k in ("greeting", "name") if k in knownbuilds.text_kinds(model, base))
+
+    def _fields_ok(self, v):
         """E4: exactly the selected choice's fields, none with an error."""
-        return (tuple(f.kind for f in v.fields) == R.BASE_TEXTS.get(v.selected, ())
+        return (tuple(f.kind for f in v.fields) == self._kinds(v.model, v.selected)
                 and all(f.error is None for f in v.fields))
 
     def _show_details(self, v):
@@ -1024,7 +1029,7 @@ def main(paths, *, system_name=None, info=None, runner_factory=None):
         except Exception:                                        # noqa: BLE001 (no stderr in a windowed build)
             pass
         root.destroy()
-        return main_blocked(R.Message("blocked.internal"), system_name=system_name, info=info)
+        return main_blocked(texts.msg("blocked.internal"), system_name=system_name, info=info)
     root.mainloop()
     return 0
 

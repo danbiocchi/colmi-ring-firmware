@@ -1,18 +1,21 @@
 """fakerunner.py -- TEST ONLY, never bundled. ScriptedRunner has the interface of ringupdater.runner.Runner
 (interfaces2.md 2.2) but starts nothing: no child, no Bluetooth, no files. It records every call, and the test (or
 window_shots.py) pushes the views it wants the window to show. sample_views() gives one view for every screen and
-every result of texts.OUTCOMES, with synthetic data only (key "EE01", no full address, no real names).
+every result of texts.OUTCOMES, with synthetic data only (key "EE01", no full address, no real names). The Screen 2
+views come from the real ringscreen.RingScreen.
 
     from fakerunner import ScriptedRunner, sample_views
     fr = ScriptedRunner()
     fr.emit(sample_views("windows")["details_r09"])
 """
+import dataclasses
 import queue
 
 from ringupdater import runner as R
-from ringupdater import texts
+from ringupdater import journal, ringscreen, texts
 
 import knownbuilds                                        # tools/ is on sys.path (runner puts it there)
+import models
 
 ISSUES_URL = "https://github.com/OWNER/colmi-ring-firmware/issues/new"
 KEY = "EE01"
@@ -129,38 +132,40 @@ class ScriptedRunner:
 
 
 # ------------------------------------------------------------------------------------------- sample views
-def M(text_id, **fields):
-    return R.Message(text_id, tuple(fields.items()))
-
-
-def _choices(model, selected_enabled=True):
-    out = []
-    for build in knownbuilds.OFFER_ORDER[model]:
-        out.append(R.Choice(build, M(R.CHOICE_TEXT_ID[(model, build)]), build in ("v11", "r12h1"),
-                            R.BASE_TEXTS.get(build, ()), selected_enabled, None))
-    return tuple(out)
+M = texts.msg
 
 
 def fields(build, texts=None, errors=None, notes=None):
-    """The fields of a choice; texts, errors and notes = {kind: ...}, the runner's defaults for the rest."""
-    return tuple(R.TextField(k, (texts or {}).get(k, R.TEXT_DEFAULT[k]), (errors or {}).get(k), (notes or {}).get(k))
-                 for k in R.BASE_TEXTS.get(build, ()))
+    """The fields of an offered choice; texts, errors and notes = {kind: ...}, the screen's defaults for the rest."""
+    model = next(m for m, bases in knownbuilds.OFFER_ORDER.items() if build in bases)
+    return tuple(ringscreen.TextField(k, (texts or {}).get(k, ringscreen.TEXT_DEFAULT[k]), (errors or {}).get(k),
+                                      (notes or {}).get(k)) for k in ringscreen.text_fields(model, build))
 
 
-def details(kind="r09", **over):
-    """A Screen 2 view of an R09 or R12 (`kind`); keyword arguments replace fields. The text fields follow `selected`
-    unless given."""
-    model, r09 = kind, kind == "r09"
-    base = dict(model=model, name="R09_EE01" if r09 else "R12_EE01", key=KEY,
-                hardware="RT09CR2_V3.0" if r09 else "RT11CR_V1.0", hardware_ok=True,
-                firmware="RT09CR2_3.00.03_260929" if r09 else "RT11CR_1.00.08_250514",
-                firmware_label=M("fw.build", current="Original COLMI 3.00.03" if r09 else "r12g2 with a greeting"),
-                battery=(84, True), choices=_choices(model), selected="v11" if r09 else "r12h1",
-                install_enabled=True, install_reason=None, install_label="install", minutes=R.MINUTES[model],
-                notice=None, can_check=False)
-    base.update(over)
-    base.setdefault("fields", fields(base["selected"]))
-    return R.DetailsView(**base)
+def ring(kind="r09", *, exact=None, guess=None, **over):
+    """The facts of a made-up R09 or R12 (`kind`): the R09 runs the original firmware, the R12 r12g2 with a greeting,
+    unless `exact` or `guess` names another build. Keyword arguments replace facts; hardware and firmware make a ring
+    the program refuses."""
+    m, build = models.MODELS[kind], exact or guess or ("stock" if kind == "r09" else "r12g2-orig")
+    known = knownbuilds.KNOWN[kind][build]
+    read = {k: over.pop(k) for k in ("hardware", "firmware") if k in over}
+    ident = dict({"hardware": m.hardware, "firmware": known.dis_firmware, "model": kind, "supported": not read}, **read)
+    facts = ringscreen.RingFacts(KEY, None if read else kind, f"{kind.upper()}_{KEY}", ident, not read,
+                                 None if guess or read else known, known if guess and not read else None, (84, True))
+    return dataclasses.replace(facts, **over)
+
+
+def details(kind="r09", *, facts=None, journal_cls="free", selected=None, typed=None, **over):
+    """The Screen 2 view of `facts` (default: ring(kind)) with `selected` picked and `typed` = {kind: text} written, as
+    the program shows it. Other keyword arguments then replace fields of the view, also with values it never has."""
+    status, screen = journal.JournalStatus(KEY, "", None, journal_cls, None, None, None), ringscreen.RingScreen()
+    screen.open(facts or ring(kind), status)
+    if selected is not None and not screen.choose(selected):
+        raise ValueError(f"{selected} is not open on this ring")
+    for k, text in (typed or {}).items():
+        if not screen.write(k, text):
+            raise ValueError(f"no field for a {k}")
+    return dataclasses.replace(screen.view(status, False), **over)
 
 
 def confirm(model="r09", ticks=("phone_bt_off", "understand"), **over):
@@ -228,35 +233,20 @@ def sample_views(system_name="windows"):
                             R.Row(3, "Blue Band", None, "EE03", -61, True, None),
                             R.Row(4, "", None, "EE04", -66, True, None)), None),
         "details_r09": details("r09"),
-        "details_r12": details("r12", fields=fields("r12h1", notes={"name": M("note.name_add")})),
-        "details_r12_texts": details("r12", name="Blue R12", selected="r12g2", firmware_label=M(
-            "fw.guess", current="r12g2 with a custom name or greeting"), fields=fields("r12g2", notes={
-                "greeting": M("note.greeting_maybe"), "name": M("note.name_removed")})),
-        "details_r12_longest": details("r12", selected="r12g2", fields=fields(
-            "r12g2", {"greeting": "GOOD DAY TO YOU", "name": "WWWWWWWWWWWWWWWWWWW"})),
-        "details_r12_errors": details("r12", selected="r12g2", install_enabled=False, fields=fields(
-            "r12g2", {"greeting": "K", "name": "R09 COPY"},
-            {"greeting": M("text.greeting_chars", chars="K"),
-             "name": M("text.name_model", refused="R09, RT09", factory="R12_12AB")})),
-        "details_name_error": details("r09", install_enabled=False, fields=fields("v11", {"name": "R12 COPY"}, {
-            "name": M("text.name_model", refused="R12, RT11", factory="R09_12AB")})),
-        "details_not_charging": details("r12", battery=(64, False), install_enabled=False,
-                                        install_reason=M("grey.not_charging")),
-        "details_unsupported": details("r09", model=None, hardware="RT09_V3.1", hardware_ok=False,
-                                       firmware="RT09_3.00.10_240101", firmware_label=M("fw.not_recognised"),
-                                       choices=(), selected=None, install_enabled=False,
-                                       install_reason=M("grey.hardware", hardware="RT09_V3.1")),
-        "details_factory_r09": details("r09", firmware="RT09CR2_3.00.02_260916",
-                                       firmware_label=M("fw.build", current="RT09CR2_3.00.02_260916"), choices=(),
-                                       selected=None, install_enabled=False, install_reason=M("grey.factory_r09"),
-                                       minutes=0),
-        "details_named": details("r09", name="Blue Band", firmware="RT09CR2_3.00.03_RL1.10",
-                                 firmware_label=M("fw.guess", current="1.1 with a custom name"),
-                                 fields=fields("v11", notes={"name": M("note.name_removed")})),
-        "details_unexpected": details("r12", notice=M("grey.unexpected"), can_check=True, install_enabled=False,
-                                      install_reason=M("grey.unexpected")),
-        "details_start_again": details("r12", install_label="start_again",
-                                       notice=M("notice.holding_restart", ring="R12, address ends in EE:01")),
+        "details_r12": details("r12"),
+        "details_r12_texts": details("r12", facts=ring("r12", guess="r12g2-text-named", name="Blue R12"),
+                                     selected="r12g2"),
+        "details_r12_longest": details("r12", selected="r12g2",
+                                       typed={"greeting": "GOOD DAY TO YOU", "name": "W" * 19}),
+        "details_r12_errors": details("r12", selected="r12g2", typed={"greeting": "K", "name": "R09 COPY"}),
+        "details_name_error": details("r09", typed={"name": "R12 COPY"}),
+        "details_not_charging": details("r12", facts=ring("r12", battery=(64, False))),
+        "details_unsupported": details("r09", facts=ring("r09", hardware="RT09_V3.1",
+                                                         firmware="RT09_3.00.10_240101")),
+        "details_factory_r09": details("r09", facts=ring("r09", firmware="RT09CR2_3.00.02_260916")),
+        "details_named": details("r09", facts=ring("r09", guess="v11-named", name="Blue Band")),
+        "details_unexpected": details("r12", journal_cls="blocked"),
+        "details_start_again": details("r12", journal_cls="holding"),
         "confirm_windows": confirm("r09"),
         "confirm_first_on_system": confirm("r12", ticks=("phone_bt_off", "first_on_system", "understand")),
         "confirm_blocked": confirm("r09", checks=(R.Check(True, M("check.ring_charging", percent=84)),

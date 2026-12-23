@@ -16,6 +16,7 @@ the work folder is deleted at the end and at the next start; the window-side mod
 Review 2 (test_review2): 05 maybe sent stays "check first" whatever the file said; no contact while another
 program's install holds the lock; close refused before the send starts; an unoffered charger tick never passes D10;
 Check again works on every panel that offers it; every panel leads on.
+What Screen 2 shows and picks is test_ringscreen.py's; here each call that leads to it is seen to arrive once.
 """
 import os
 import sys
@@ -48,7 +49,7 @@ import knownbuilds                                          # noqa: E402
 import models                                               # noqa: E402
 import ringlink                                             # noqa: E402
 import toolrun                                              # noqa: E402
-from ringupdater import hostcheck, journal, records, runner, startcheck, texts     # noqa: E402
+from ringupdater import hostcheck, journal, records, ringscreen, runner, startcheck, texts     # noqa: E402
 
 
 def _not_proven(build):
@@ -182,18 +183,18 @@ class H:
 
     def details(self):
         self.r.find()
-        return self.wait(runner.DetailsView, runner.FindView, runner.ListView)
+        return self.wait(ringscreen.DetailsView, runner.FindView, runner.ListView)
 
     def sequence(self, choice=None, given=None, ticks=None, timeout=300):
         """Find, pick `choice`, type `given` = {kind: text}, Install, confirm; the result view."""
         v = self.details()
-        assert isinstance(v, runner.DetailsView), v
+        assert isinstance(v, ringscreen.DetailsView), v
         if choice and choice != v.selected and choice in [c.build for c in v.choices if c.enabled]:
             self.r.choose_target(choice)
-            v = self.wait(runner.DetailsView)
+            v = self.wait(ringscreen.DetailsView)
         for kind, text in (given or {}).items():
             self.r.set_text(kind, text)
-            v = self.wait(runner.DetailsView)
+            v = self.wait(ringscreen.DetailsView)
         self.detailsview = v
         if not v.install_enabled:
             return v
@@ -377,74 +378,9 @@ def test_pure():
     for line in ("hello", '{"type": "nope", "t": 1}', '{"type": "exit"}', '{"type": "exit", "t": true}', "[1]",
                  "{" + " " * 70000 + "}"):
         check(runner.parse_event(line) is None, f"parse refuses {line[:20]!r}")
-    # target_key and texts
-    for model, base, given, want in (
-            ("r09", "v11", {}, "v11"), ("r09", "v11", {"name": ""}, "v11"),
-            ("r09", "v11", {"name": "Bob"}, "v11-named"),
-            ("r09", "h1", {"name": "Bob"}, "h1"), ("r09", "stock", {"name": "Bob"}, "stock"),
-            ("r12", "r12h1", {}, "r12h1"), ("r12", "r12h1", {"name": "Bob"}, "r12h1-named"),
-            ("r12", "r12h1", {"greeting": "HI"}, "r12h1"), ("r12", "r12g2", {}, "r12g2"),
-            ("r12", "r12g2", {"greeting": "HELLO", "name": ""}, "r12g2"),
-            ("r12", "r12g2", {"greeting": "HI"}, "r12g2-text"),
-            ("r12", "r12g2", {"greeting": "HELLO", "name": "Bob"}, "r12g2-named"),
-            ("r12", "r12g2", {"greeting": "HELL0", "name": "Bob"}, "r12g2-named"),
-            ("r12", "r12g2", {"greeting": "HI", "name": "Bob"}, "r12g2-text-named"),
-            ("r12", "stock", {"greeting": "HI", "name": "Bob"}, "stock")):
-        got = runner.target_key(model, base, given)
-        check(got == want, f"target {model} {base} {given}: {got}")
-        made = runner.build_texts(model, got, dict(runner.TEXT_DEFAULT, **given))
-        kinds = {"v11-named": {"name"}, "r12h1-named": {"name"}, "r12g2": {"greeting"}, "r12g2-text": {"greeting"},
-                 "r12g2-named": {"greeting", "name"}, "r12g2-text-named": {"greeting", "name"}}.get(got, set())
-        check(set(made) == kinds and all(made[k] == (given[k] if k in given and given[k] != "HELL0" else "HELLO")
-                                         for k in made), f"build texts of {got}: {made}")
-    # the tables: every target the program can build has a step, a parent like knownbuilds', and only offered builds
-    check(dict(knownbuilds.OFFER_ORDER) == {"r09": ("v11", "h1", "stock"), "r12": ("r12h1", "r12g2", "stock")}
-          and runner.BASE_TEXTS == {"v11": ("name",), "r12h1": ("name",), "r12g2": ("greeting", "name")},
-          "the base choices, and the text fields of each, top to bottom (none: no row)")
-    for model, bases in knownbuilds.OFFER_ORDER.items():
-        for base in bases:
-            for name in ("", "Bob"):
-                for greeting in ("HELLO", "HI"):
-                    k = runner.target_key(model, base, {"name": name, "greeting": greeting})
-                    b = knownbuilds.KNOWN[model][k]
-                    check(b.offered and (k == "stock" or k in runner.BUILD_STEP), f"{k}: offered, with a build step")
-                    check(runner.TEXT_PARENT.get(k) == (b.parent if b.texts else None), f"{k}: E4 parent")
-                    check(set(b.texts) <= set(runner.BASE_TEXTS.get(base, ())), f"{k}: its texts have fields")
-    try:
-        runner.target_key("r09", "r12h1", {})
-        check(False, "target_key refuses another model's build")
-    except ValueError:
-        check(True, "")
-    for model, most, other in (("r09", 15, "R12"), ("r12", 19, "R09")):
-        for name, want in (("", None), ("My Ring", None), (" A ", None), ("x" * most, None),
-                           ("x" * (most + 1), "text.name_length"), ("caf\u00e9", "text.name_chars"),
-                           ("a\tb", "text.name_chars"), ("   ", "text.name_blank"),
-                           ("my colmi ring", "text.name_model"),
-                           ("Colmi R1", "text.name_model"), ("Ring 2", "text.name_model"),
-                           ("Blue " + other, "text.name_model"), ("Blue " + model.upper(), None),
-                           (model.upper() + "_12ab", "text.name_model"), (other + "_12AB", "text.name_model"),
-                           ("50%", "text.name_percent" if model == "r12" else None)):
-            p = runner.text_problem("name", name, model)
-            check((p.id if p else None) == want, f"{model} name {name!r}: {p}")
-            check(p is None or "{" not in texts.render(p), f"{model} name {name!r}: the message renders")
-            if want == "text.name_length":
-                check(dict(p.fields) == {"most": most}, f"{model}: the message says 1 to {most}")
-        words, factory = runner.NAME_REFUSED[model]
-        for w3 in words.split(", ") + ["COLMI R1", "COLMI Ring", "RING 2", factory]:
-            check(models.name_problem(model, w3) == "model", f"{model}: the message's word {w3} is refused")
-    for args in (("greeting", "HI", "r09"), ("other", "HI", "r12"), ("name", None, "r12"), ("name", "A", None)):
-        try:
-            runner.text_problem(*args)
-            check(False, f"text_problem refuses {args}")
-        except ValueError:
-            check(True, "")
-    check(runner.text_problem("greeting", "", "r12").id == "text.greeting_length", "greeting empty")
-    check(runner.text_problem("greeting", "x" * 17, "r12").id == "text.greeting_length", "greeting too long")
-    check(runner.text_problem("greeting", "HI 2026", "r12") is None, "greeting ok")
-    check(runner.text_problem("greeting", "    ", "r12").id == "text.greeting_blank", "greeting of spaces only")
-    check(runner.text_problem("greeting", " -- ", "r12") is None, "greeting with a visible sign ok")
-    p = runner.text_problem("greeting", "HELLO!w", "r12")
-    check(p.id == "text.greeting_chars" and dict(p.fields)["chars"] == "!w", "greeting bad characters named")
+    check(all(set(kinds) == {x.kind for x in knownbuilds.TEXT_SLOTS[model]} for model, kinds in
+              runner.MODEL_TEXTS.items()), "the texts child_args takes are the slots of the model")
+    # the slot bytes (E4)
     import build_r12greet
     check(build_r12greet.SEG7 == dict(models.SEG7), "models.SEG7 equals the builder's own copy")
     for t, cells in (("HELLO", "767938383f"), ("Hi 2026", "7610005b3f5b7d"), ("a-b_c", "77407c0858"),
@@ -478,12 +414,11 @@ def test_pure():
                       f"Start again {oid} {model}")
                 check(("report" in b) == ("report" in texts.OUTCOMES[oid].buttons and url is not None),
                       f"Report {oid} {url}")
-    # decision 6
-    check(runner.needs_charger_tick(None) and runner.needs_charger_tick((100, False)) and
-          not runner.needs_charger_tick((99, False)) and not runner.needs_charger_tick((100, True)), "decision 6")
+    # D10, with the tick of decision 6
     check(runner.battery_ok((20, True), False) and not runner.battery_ok((19, True), False) and
           not runner.battery_ok((84, False), True) and runner.battery_ok(None, True) and
-          not runner.battery_ok(None, False), "D10")
+          not runner.battery_ok(None, False) and runner.battery_ok((100, False), True) and
+          not runner.battery_ok((100, False), False), "D10")
     # host checks
     now = datetime.datetime.now(datetime.timezone.utc)
     for st, block in (("none", None), ("pending", None), ("required", "fix.restart_windows"),
@@ -500,7 +435,7 @@ def test_pure():
                       (hostcheck.Power(False, 29, False), "fix.plug_in"), (hostcheck.Power(None, None, False),
                                                                            "fix.plug_in")):
         HOST["power"] = pw
-        check((runner.host_checks("windows", None, now)[1] or runner.Message("")).id == (block or ""), f"H3 {pw}")
+        check((runner.host_checks("windows", None, now)[1] or texts.Message("")).id == (block or ""), f"H3 {pw}")
     HOST["power"] = hostcheck.Power(True, None, True)
     check(runner.host_checks("windows", None, now, awake=False)[1].id == "fix.awake", "H1 blocks")
     fresh = now - datetime.timedelta(seconds=models.PLAN_FRESH_SECONDS - 5)
@@ -776,28 +711,6 @@ def test_decide_tables():
             r = dict(d.fields)["reason"]
             check(r == {"many": "reason.many", "twins": "reason.twins", "mismatch": "reason.mismatch"}.get(
                 ref[1] if ref else None, "reason.none"), f"check stopped reason {r}")
-    # grey_reason order (first that applies)
-    hb = faketool.KNOWN["r12"]["stock"]
-    ident = {"supported": True, "hardware": models.R12.hardware, "firmware": models.R12.firmware[0]}
-    base = dict(identity=ident, header_build=hb, journal_cls="free", damaged=False, battery=(84, True),
-                target="r12h1", running="stock", text_error=None, model="r12")
-    check(runner.grey_reason(**base) is None, "grey: none")
-    for change, want in ((dict(damaged=True), "grey.damaged"), (dict(identity={"supported": False}), None),
-                         (dict(journal_cls="check_first"), "grey.check_first"),
-                         (dict(journal_cls="busy"), "grey.check_first"),
-                         (dict(journal_cls="blocked"), "grey.unexpected"),
-                         (dict(header_build=None), "grey.not_recognised"),
-                         (dict(header_build=_not_proven(faketool.KNOWN["r09"]["v11"])), "grey.not_proven"),
-                         (dict(battery=(84, False)), "grey.not_charging"),
-                         (dict(battery=(10, True)), "grey.low_battery"),
-                         (dict(running="r12h1"), "grey.same"),
-                         (dict(text_error=runner.Message("text.greeting_length")), "text.greeting_length"),
-                         (dict(damaged=True, journal_cls="blocked"), "grey.damaged"),
-                         (dict(journal_cls="check_first", battery=(84, False)), "grey.check_first")):
-        g = runner.grey_reason(**dict(base, **change))
-        check(g is not None and (want is None or g.id == want), f"grey {change}: {g}")
-    check(runner.grey_reason(**dict(base, battery=None)) is None and
-          runner.grey_reason(**dict(base, battery=(100, False))) is None, "decision 6: full / unknown battery")
 
 
 # ------------------------------------------------------------------------------------------ 2. end to end, real tools
@@ -812,7 +725,7 @@ def test_details_only():
         tmp = tempfile.mkdtemp(dir=TMPBASE)
         h = H(model, rings=[faketool.ring_spec(tmp, model, build, hardware=hw, firmware=fw)], root=tmp)
         v = h.details()
-        check(isinstance(v, runner.DetailsView), f"details {model} {hw} {fw}")
+        check(isinstance(v, ringscreen.DetailsView), f"details {model} {hw} {fw}")
         if want is None:
             same = v.selected == build                    # r12h1 on r12h1: it stays picked, for a name (as 1.1 does)
             check(v.install_enabled is not same and (v.install_reason.id if same else v.install_reason) ==
@@ -897,21 +810,21 @@ def test_e2e_r12_texts():
     old, new = {"greeting": "GOOD DAY", "name": "Blue Band"}, {"greeting": "HI 2026", "name": "Blue R12 on my hand"}
     h = _named_r12("r12g2-text-named", old)
     v = h.details()
-    check(isinstance(v, runner.DetailsView) and v.model == "r12" and v.key == KEY and v.name == "Blue Band",
+    check(isinstance(v, ringscreen.DetailsView) and v.model == "r12" and v.key == KEY and v.name == "Blue Band",
           f"an R12 with its own name is found and is an R12: {v}")
-    check(v.firmware_label == runner.Message("fw.guess", (("current", "r12g2 with a custom name or greeting"),)),
+    check(v.firmware_label == texts.Message("fw.guess", (("current", "r12g2 with a custom name or greeting"),)),
           f"it is recognised: {v.firmware_label}")
     check(v.selected == "r12h1" and texts_of(v) == {"name": ""} and note_ids(v) == {"name": "note.name_removed"},
           f"r12h1 has a name field, with its note: {v.fields}")
     h.r.choose_target("r12g2")
-    v = h.wait(runner.DetailsView)
+    v = h.wait(ringscreen.DetailsView)
     check(texts_of(v) == {"greeting": "HELLO", "name": ""} and list(texts_of(v)) == ["greeting", "name"] and
           note_ids(v) == {"greeting": "note.greeting_maybe", "name": "note.name_removed"} and v.install_enabled,
           f"r12g2 has both fields, each with its note: {v.fields}")
     h.r.back()
     h.wait(runner.FindView)
     _again(h, "r12g2", new, "r12g2-text-named", "Blue R12 on my hand", "both texts changed")
-    check(h.confirm.now == runner.Message("confirm.now", (("current", "r12g2 with a custom name or greeting"),)),
+    check(h.confirm.now == texts.Message("confirm.now", (("current", "r12g2 with a custom name or greeting"),)),
           f"the confirm dialog says no more than is known: {h.confirm.now}")
     check(new["name"] in records.load_settings(h.paths).known_names, "S3: the new R12 name is remembered")
     privacy(h, list(old.values()) + list(new.values()))
@@ -934,14 +847,14 @@ def test_e2e_r12_texts():
     h = _named_r12("r12h1-named", {"name": "Blue R12"})
     v = h.details()
     check(v.model == "r12" and v.name == "Blue R12" and v.selected == "r12h1" and v.install_enabled and
-          v.firmware_label == runner.Message("fw.guess", (("current", "r12h1 with a custom name"),)) and
+          v.firmware_label == texts.Message("fw.guess", (("current", "r12h1 with a custom name"),)) and
           note_ids(v) == {"name": "note.name_removed"}, f"an R12 on r12h1 with a name: {v}")
     _again(h, "r12h1", {"name": "Red R12"}, "r12h1-named", "Red R12", "r12h1 with another name")
     privacy(h, ("Blue R12", "Red R12"))
     _again(h, "r12h1", None, "r12h1", "R12_EE01", "an empty field drops the name")
     v = h.details()
     h.r.choose_target("r12h1")
-    v = h.wait(runner.DetailsView)
+    v = h.wait(ringscreen.DetailsView)
     check(note_ids(v) == {"name": "note.name_add"} and v.install_reason.id == "grey.same", f"no name now: {v.fields}")
     h.close()
     if not QUICK:                                         # on the Mac the key comes from the scan response alone
@@ -968,42 +881,45 @@ def test_list_names():
         h.r.mark_not_mine(next(r.row for r in v.rows if r.key == key))
         v = h.wait(runner.ListView)
     v = h.details()
-    check(isinstance(v, runner.DetailsView) and v.key == KEY, f"the others are marked Not mine: {outcome(v)}")
+    check(isinstance(v, ringscreen.DetailsView) and v.key == KEY, f"the others are marked Not mine: {outcome(v)}")
     h.close()
 
 
 def test_fields():
-    """Screen 2 with several fields: what is typed belongs to its kind and stays when the choice changes."""
+    """The calls of Screen 2 arrive: a choice, a text; what the screen refuses is ignored; the confirm dialog takes
+    neither. What the screen makes of them: test_ringscreen.py."""
     folder = tempfile.mkdtemp(dir=TMPBASE)
     h = H("r12", script=happy(folder, "r12", "r12u1", "r12h1"), root=folder)
     v = h.details()
 
     def do(method, *args):
         getattr(h.r, method)(*args)
-        return h.wait(runner.DetailsView)
+        return h.wait(ringscreen.DetailsView)
     check(v.selected == "r12h1" and texts_of(v) == {"name": ""}, f"r12h1: {v.fields}")
     v = do("set_text", "name", "Blue R12")
-    v = do("choose_target", "r12g2")
-    check(texts_of(v) == {"greeting": "HELLO", "name": "Blue R12"} and v.install_enabled, f"kept for r12g2: {v.fields}")
-    v = do("set_text", "greeting", "HI!")
-    check([f.error.id if f.error else None for f in v.fields] == ["text.greeting_chars", None] and
-          not v.install_enabled and v.install_reason.id == "text.greeting_chars", f"only its own error: {v.fields}")
-    v = do("choose_target", "r12h1")
-    check(texts_of(v) == {"name": "Blue R12"} and v.install_enabled, "r12h1 does not care about the greeting")
-    h.r.set_text("greeting", "HI")
-    h.r.set_text("other", "HI")
-    h.r.set_text("name", None)
+    check(texts_of(v) == {"name": "Blue R12"}, f"set_text arrives: {v.fields}")
+    for args in (("greeting", "HI"), ("other", "HI"), ("name", None)):
+        h.r.set_text(*args)
     check(not any(e.type == "screen" for e in drain(h)), "a text the choice has no field for is ignored")
-    v = do("set_text", "name", "Blue R09")
     v = do("choose_target", "r12g2")
-    check([f.error.id if f.error else None for f in v.fields] == ["text.greeting_chars", "text.name_model"] and
-          not v.install_enabled, f"both errors: {v.fields}")
-    v = do("set_text", "greeting", "HI")
-    check(not v.install_enabled and v.install_reason.id == "text.name_model", "one error is enough")
-    v = do("choose_target", "stock")
-    check(v.fields == () and all(c.text_kinds == runner.BASE_TEXTS.get(c.build, ()) for c in v.choices), "stock: none")
+    check(v.selected == "r12g2" and texts_of(v) == {"greeting": "HELLO", "name": "Blue R12"} and v.install_enabled,
+          f"choose_target arrives: {v.selected} {v.fields}")
+    v = do("set_text", "greeting", "HI!")
+    check(not v.install_enabled and v.install_reason.id == "text.greeting_chars", f"its error greys: {v.fields}")
+    h.r.install()
+    check(not any(e.type == "screen" for e in drain(h)), "Install with an error is ignored")
+    before = do("set_text", "greeting", "HI")
+    # S7: the confirm dialog stands for one target; calls that come late change neither it nor the screen
+    h.r.install()
+    c = h.wait(runner.ConfirmView)
+    h.r.choose_target("stock")
+    h.r.set_text("name", "Red R12")
+    check(not any(e.type == "screen" for e in drain(h)), "on the confirm dialog a choice and a text are ignored")
+    h.r.cancel()
+    check(h.wait(ringscreen.DetailsView) == before, "Cancel: the ring screen as it was")
+    check(c.title.fields and dict(c.title.fields)["target"] == "r12g2 with a custom name and greeting", f"{c.title}")
     h.close()
-    # Try again keeps both texts, for the same ring only
+    # Try again keeps the choice and both texts
     both = {"greeting": "HI 2026", "name": "Blue R12"}
     h, v = scripted("r12", "stock", "r12g2-text-named", both, mods={"preread": [{"code": 16}]})
     check(outcome(v) == "result.read_stopped", f"both texts: the read stops ({outcome(v)})")
@@ -1082,7 +998,7 @@ def test_identify_codes():
                   "Not mine stores the token")
             sc = json.load(open(h.script_path, encoding="utf-8"))
             h.r.find()
-            h.wait(runner.ListView, runner.FindView, runner.DetailsView)
+            h.wait(runner.ListView, runner.FindView, ringscreen.DetailsView)
             sc = json.load(open(h.script_path, encoding="utf-8"))
             check("11" * 32 in sc["sessions"][-1]["not_mine"], "Look again sends the mark")
             check(len(h.r.hidden()) == 1, "hidden() lists it")
@@ -1101,7 +1017,7 @@ def test_identify_codes():
         ev.append({"type": "refused", "code": ref_code, "kind": "x", "text": "x"})
         h = H(model, script={"identify": [{"code": 14, "events": ev}]}, root=folder)
         v = h.details()
-        check(isinstance(v, runner.DetailsView) and not v.install_enabled and v.install_reason.id == want
+        check(isinstance(v, ringscreen.DetailsView) and not v.install_enabled and v.install_reason.id == want
               and v.choices == (), f"identify 14 {ref_code}: {want}")
         h.close()
 
@@ -1484,7 +1400,8 @@ def test_crash_restart():
                 check(outcome(v2) == "result.done", f"{model} check after the restart: {outcome(v2)}")
                 check(h2.journal().state == "new", f"{model} check after the restart writes new")
             else:
-                same = state == "new" and DEFAULT_TARGET[model] in runner.BASE_TEXTS       # it stays picked, for a name
+                # a choice with a text stays picked when it runs already
+                same = state == "new" and bool(ringscreen.text_fields(model, DEFAULT_TARGET[model]))
                 check(d.install_enabled is not same and (d.install_reason.id if same else d.install_reason) ==
                       ("grey.same" if same else None), f"{model} crash after {state}: Install {d.install_reason}")
                 check(d.install_label == ("start_again" if state == "02_pending" and model == "r12" else "install"),
@@ -1507,7 +1424,7 @@ def test_child_crash():
         check(h.journal().state == jstate, f"{model} child dies after {n}: journal {h.journal().state}")
         if want == "result.holding":
             h.r.start_again()                             # R12: a new identify, then details labelled Start again
-            d = h.wait(runner.DetailsView)
+            d = h.wait(ringscreen.DetailsView)
             check(d.install_label == "start_again" and d.install_enabled, "Start again: details")
             h.r.install()
             c = h.wait(runner.ConfirmView)
@@ -1643,7 +1560,7 @@ def test_confirm_rules():
     check(not any(isinstance(e.view, runner.ProgressView) for e in drain(h) if e.type == "screen"),
           "S7: a missing tick starts nothing")
     h.r.cancel()
-    h.wait(runner.DetailsView)
+    h.wait(ringscreen.DetailsView)
     HOST["restart"] = "required"
     h.r.install()
     c = h.wait(runner.ConfirmView)
@@ -1659,7 +1576,7 @@ def test_confirm_rules():
     check("ring_on_charger" in h.confirm.ticks, "decision 6: tick required")
     h.close()
     h, v = scripted("r12", battery=(84, False))
-    check(isinstance(v, runner.DetailsView) and v.install_reason.id == "grey.not_charging", "not charging greys")
+    check(isinstance(v, ringscreen.DetailsView) and v.install_reason.id == "grey.not_charging", "not charging greys")
     h.close()
     # H1 cannot be held -> nothing starts
     HOST["awake"] = False
@@ -1688,30 +1605,6 @@ def test_confirm_rules():
     h.r.choose_target("h1")
     check(not any(e.type == "screen" for e in drain(h)), "already runs: the choice cannot be picked")
     h.close()
-    # the same firmware with another name or greeting: the choice stays open, Install waits for a different text
-    for model, base, kind, own, default in (("r09", "v11", "name", "Nimbus", ""),
-                                            ("r12", "r12h1", "name", "Nimbus", ""),
-                                            ("r12", "r12g2", "greeting", "HI", "HELLO"),
-                                            ("r12", "r12g2", "name", "Nimbus", "")):
-        running = base
-        folder = tempfile.mkdtemp(dir=TMPBASE)
-        h = H(model, script=happy(folder, model, running, base), root=folder)
-        v = h.details()
-        if v.selected != base:
-            h.r.choose_target(base)
-            v = h.wait(runner.DetailsView)
-        c = next(c for c in v.choices if c.build == base)
-        check(c.enabled and c.reason is None, f"{model} runs {running}: {base} can be picked for another text")
-        check(texts_of(v)[kind] == default and not v.install_enabled and v.install_reason.id == "grey.same",
-              f"{model} runs {running}: Install is grey while the text is unchanged")
-        h.r.set_text(kind, own)
-        v = h.wait(runner.DetailsView)
-        check(v.install_enabled and texts_of(v)[kind] == own,
-              f"{model} runs {running}: a different text can be installed")
-        h.r.set_text(kind, default)
-        v = h.wait(runner.DetailsView)
-        check(not v.install_enabled and v.install_reason.id == "grey.same", f"{model} runs {running}: and back to grey")
-        h.close()
 
 
 def test_start_paths():
@@ -1850,7 +1743,7 @@ def _r2_part3():
         check(st.record and st.record.get("target") and st.record["target"].get("build") == "r12h1" and
               st.record.get("old"), f"A5 {name}: the 05_pending record keeps target and old")
         d = h.details()
-        check(isinstance(d, runner.DetailsView) and not d.install_enabled and d.install_reason is not None and
+        check(isinstance(d, ringscreen.DetailsView) and not d.install_enabled and d.install_reason is not None and
               d.install_reason.id == "grey.check_first", f"A5 {name}: Install greyed")
         h.close()
         if name == "exit 0, no journal":                  # the next start: Check my ring, a normal check
@@ -1889,7 +1782,7 @@ def _r2_part4():
     try:
         d = h.details()
         n = len(_kinds(h))
-        check(isinstance(d, runner.DetailsView) and not d.install_enabled, "busy: Install greyed")
+        check(isinstance(d, ringscreen.DetailsView) and not d.install_enabled, "busy: Install greyed")
         h.r.check_again()
         evs = drain(h, 3.0)
         check(len(_kinds(h)) == n, f"busy: Check again starts no child ({_kinds(h)[n:]})")
@@ -1957,70 +1850,12 @@ def _other_ring(entry, key="EE02"):
 
 def _r3_greeting():
     # 1. The ring stores 7-segment cells: a greeting that gives the bytes of HELLO is HELLO (it used to pass Screen 2
-    #    as another greeting and then always ended in "A safety check failed")
-    for text in ("HELLO", "", "HELLO ", "HELL0", "HeLLO"):
-        check(runner.target_key("r12", "r12g2", {"greeting": text}) == "r12g2",
-              f"greeting {text!r} is the published r12g2")
-    for text in ("HI", " HELLO", "HELLO 1", "hello", "\u20ac", "HELLO" + " " * 12):
-        check(runner.target_key("r12", "r12g2", {"greeting": text}) == "r12g2-text",
-              f"greeting {text!r} is a text build")
-    folder = tempfile.mkdtemp(dir=TMPBASE)
-    h = H("r12", script=happy(folder, "r12", "r12g2", "r12g2"), root=folder)
-    if h.details().selected != "r12g2":
-        h.r.choose_target("r12g2")
-        h.wait(runner.DetailsView)
-    h.r.set_text("greeting", "HELLO ")
-    v = h.wait(runner.DetailsView)
-    check(not v.install_enabled and v.install_reason.id == "grey.same", "r12g2 runs HELLO: 'HELLO ' changes nothing")
-    h.close()
+    #    as another greeting and then always ended in "A safety check failed"); which ones: test_ringscreen.py
     h, v = scripted("r12", "r12h1", "r12g2", {"greeting": "HELL0"})
     check(outcome(v) == "result.done", f"r12h1 -> r12g2 with 'HELL0': {outcome(v)}")
     h.close()
     h, v = scripted("r12", "r12h1", "r12g2-named", {"greeting": "HELL0", "name": "Bob"})
     check(outcome(v) == "result.done", f"r12h1 -> r12g2 with 'HELL0' and a name: {outcome(v)}")
-    h.close()
-
-
-def _r3_notes():
-    # 2. The line under each text field: only what the header and the advertised name settle is said as a fact
-    r09, r12 = knownbuilds.KNOWN["r09"], knownbuilds.KNOWN["r12"]
-    any_of = r12["r12g2-text-named"]                      # the guess for r12g2 with a name, a greeting or both
-    for kind, text, base, exact, guess, name, want in (
-            ("name", "", "v11", r09["v11"], None, "COLMI Ring 2", "note.name_add"),
-            ("name", "", "v11", None, r09["v11-named"], "Blue Band", "note.name_removed"),
-            ("name", "", "v11", None, r09["v10-named"], "Blue Band", "note.name_removed"),
-            ("name", "", "v11", None, r09["v11-named"], "", "note.name_removed"),
-            ("name", "", "v11", None, r09["v11-named"], "R09_EE01", None),
-            ("name", "", "v11", r09["stock"], None, "COLMI Ring 2", None), ("name", "", "v11", None, None, "", None),
-            ("name", "Nimbus", "v11", None, r09["v11-named"], "Blue Band", None),
-            ("name", "", "r12h1", r12["r12h1"], None, "R12_EE01", "note.name_add"),
-            ("name", "", "r12g2", r12["r12h1"], None, "R12_EE01", None),
-            ("name", "", "r12h1", None, r12["r12h1-named"], "Blue R12", "note.name_removed"),
-            ("name", "", "r12g2", None, r12["r12h1-named"], "Blue R12", "note.name_removed"),
-            ("name", "", "r12g2", r12["r12g2"], None, "R12_EE01", "note.name_add"),
-            ("name", "", "r12g2", None, any_of, "Blue R12", "note.name_removed"),
-            ("name", "", "r12g2", None, any_of, "COLMI R12_EE01", None),
-            ("name", "", "r12g2", None, any_of, "", "note.name_maybe"),
-            ("greeting", "HELLO", "r12g2", r12["r12g2"], None, "R12_EE01", "note.greeting_change"),
-            ("greeting", "HELL0", "r12g2", r12["r12g2"], None, "R12_EE01", "note.greeting_change"),
-            ("greeting", "HELLO", "r12g2", r12["r12g2-orig"], None, "R12_EE01", "note.greeting_replaced"),
-            ("greeting", "HELLO", "r12g2", None, any_of, "COLMI R12_EE01", "note.greeting_replaced"),
-            ("greeting", "HELLO", "r12g2", None, any_of, "Blue R12", "note.greeting_maybe"),
-            ("greeting", "HELLO", "r12g2", None, any_of, "", "note.greeting_maybe"),
-            ("greeting", "HI", "r12g2", None, any_of, "Blue R12", None),
-            ("greeting", "HELLO", "r12g2", r12["r12h1"], None, "R12_EE01", None),
-            ("greeting", "HELLO", "r12g2", None, r12["r12h1-named"], "Blue R12", None)):
-        got = runner.text_note(kind, text, base, exact=exact, guess=guess, name=name)
-        check((got.id if got else None) == want,
-              f"text note {kind} {text!r} on {(exact or guess or r09['stock']).key} {name!r}: {got}")
-        check(got is None or "{" not in texts.render(got), "the note renders")
-    folder = tempfile.mkdtemp(dir=TMPBASE)
-    sc = happy(folder, "r09", "v11", "v11")
-    sc["identify"][0]["events"] = ident_events("r09", "v11", guess="v11-named", name="Blue Band")
-    h = H("r09", script=sc, root=folder)
-    v = h.details()
-    check(v.selected == "v11" and texts_of(v) == {"name": ""} and note_ids(v) == {"name": "note.name_removed"},
-          f"a ring with a custom name: the empty field says what it does ({v.fields})")
     h.close()
 
 
@@ -2035,10 +1870,6 @@ def _r3_keep():
     h.wait(runner.FindView)
     v = h.details()
     check(v.selected == "v11" and texts_of(v) == {"name": ""}, "Back and Find my ring start fresh")
-    h.close()
-    h, v = scripted("r09", "stock", "h1", mods={"preread": [{"code": 16}]})
-    v = h.details()
-    check(v.selected == "h1", f"Try again keeps h1 ({v.selected})")
     h.close()
     folder = tempfile.mkdtemp(dir=TMPBASE)
     sc = happy(folder, "r09", "stock", "v11")
@@ -2067,12 +1898,9 @@ def _r3_start_again():
     v = h.sequence(choice="stock")
     check(outcome(v) == "result.holding", f"start again: holding ({outcome(v)})")
     h.r.start_again()
-    d = h.wait(runner.DetailsView)
+    d = h.wait(ringscreen.DetailsView)
     check(d.selected == "stock" and d.install_label == "start_again" and d.install_enabled,
           f"Start again: {d.selected} {d.install_label}")
-    h.r.choose_target("r12g2")
-    d = h.wait(runner.DetailsView)
-    check(d.selected == "r12g2" and d.install_label == "install", "another firmware is Install, not Start again")
     h.close()
     h = H("r12", root=tmp)
     d = h.details()
@@ -2118,11 +1946,11 @@ def _r3_identity_reset():
     h = H("r09", script=sc, root=folder)
     h.details()
     h.r.choose_target("v11")
-    h.wait(runner.DetailsView)
+    h.wait(ringscreen.DetailsView)
     h.r.set_text("name", "Nimbus")
-    check(texts_of(h.wait(runner.DetailsView)) == {"name": "Nimbus"}, "the first ring's field holds the name")
+    check(texts_of(h.wait(ringscreen.DetailsView)) == {"name": "Nimbus"}, "the first ring's field holds the name")
     h.r.check_again()
-    v = h.wait(runner.DetailsView)
+    v = h.wait(ringscreen.DetailsView)
     check(v.key == "EE02" and texts_of(v) == {"name": ""},
           f"identity check: another ring starts empty ({v.key} {v.fields})")
     h.close()
@@ -2152,7 +1980,7 @@ def _r3_hidden_ring():
     h.r.mark_not_mine(next(r.row for r in v.rows if r.key == KEY))
     h.wait(runner.ListView)
     v = h.details()
-    check(isinstance(v, runner.DetailsView) and v.key == "EE02" and v.install_enabled,
+    check(isinstance(v, ringscreen.DetailsView) and v.key == "EE02" and v.install_enabled,
           "hidden: the other ring opens")
     h.r.back()
     check(h.wait(runner.FindView).main == "check_my_ring", "hidden: Screen 1 still asks for the check")
@@ -2185,27 +2013,35 @@ def _r3_default_greeting_details():
         h.close()
 
 
-def _r3_refused_view():
-    # 7. A refused ring: say what was read, not "not supported" and "not read"
-    for model, hw, fw, ok in (("r09", None, "RT09CR2_3.00.02_260916", True),
-                              ("r12", None, "RT11CR_1.00.09_260424", True),
-                              ("r09", "RT09_V3.1", "RT09_3.00.10_240101", False)):
-        folder = tempfile.mkdtemp(dir=TMPBASE)
-        sc = happy(folder, model, "stock", DEFAULT_TARGET[model])
-        sc["identify"] = [{"code": 14, "events": ident_events(model, "stock", hw=hw, fw=fw, supported=False,
-                                                              shown_only=ok)}]
-        h = H(model, script=sc, root=folder)
-        v = h.details()
-        check(v.hardware_ok is ok and v.model == (model if ok else None) and dict(v.firmware_label.fields) ==
-              {"current": fw} and v.choices == () and not v.install_enabled,
-              f"refused {fw}: {v.model} {v.hardware_ok} {v.firmware_label}")
-        h.close()
+def _r3_same_ring_identity():
+    # 10. The identity check forgets what was picked before it, and with the same ring it shows no Screen 2, so nothing
+    #     is picked after it either: a Find then selects the firmware an interrupted send names
+    folder = tempfile.mkdtemp(dir=TMPBASE)
+    sc = happy(folder, "r12", "r12h1", "r12h1")
+    sc["preread"] = [{"code": 13}]
+    p0 = records.paths(records.this_system(), env={"LOCALAPPDATA": folder, "HOME": folder})
+    with open(journal.path_for(p0, KEY), "w", encoding="utf-8") as f:
+        f.write("{")
+    h = H("r12", script=sc, root=folder)
+    h.details()
+    h.r.choose_target("r12g2")
+    h.wait(ringscreen.DetailsView)
+    h.r.check_again()
+    check(outcome(h.wait(runner.ResultView)) == "result.check_stopped", "the identity check stops")
+    os.remove(journal.path_for(p0, KEY))
+    journal.write(p0, KEY, "preparing", model="r12", sequence="1" * 32, target={"build": "stock"})
+    rec = ringlink.journal_load(journal.path_for(p0, KEY))
+    rec["state"] = "stopped_after_02"
+    ringlink.journal_save(journal.path_for(p0, KEY), rec)
+    v = h.details()
+    check(v.selected == "stock" and v.install_label == "start_again", f"after it: {v.selected} {v.install_label}")
+    h.close()
 
 
 def test_review3():
     """Review 3 (before the second 1.0.0 draft): each part failed on the runner before it."""
-    for part in (_r3_greeting, _r3_notes, _r3_keep, _r3_start_again, _r3_other_ring, _r3_identity_reset,
-                 _r3_hidden_ring, _r3_default_greeting_details, _r3_refused_view):
+    for part in (_r3_greeting, _r3_keep, _r3_start_again, _r3_other_ring, _r3_identity_reset, _r3_hidden_ring,
+                 _r3_default_greeting_details, _r3_same_ring_identity):
         try:
             part()
         except Exception as ex:                           # the other parts still run
@@ -2222,7 +2058,7 @@ def test_no_bleak_in_window_process():
         "            raise ImportError('blocked ' + name)\n"
         "sys.meta_path.insert(0, X())\n"
         f"sys.path.insert(0, {os.path.join(ROOT, 'tools')!r}); sys.path.insert(0, {HERE!r})\n"
-        "from ringupdater import runner, journal, records, texts, startcheck\n"
+        "from ringupdater import runner, ringscreen, journal, records, texts, startcheck\n"
         "try:\n    from ringupdater import window\nexcept ImportError as e:\n"
         "    if 'window' not in str(e): raise\n"
         "bad = [m for m in sys.modules if m.split('.')[0] in B or m.startswith('winrt')]\n"
@@ -2238,7 +2074,11 @@ def main():
              test_identify_codes, test_preread_codes, test_build_codes, test_dryrun_codes, test_install_codes,
              test_check_codes, test_crash_restart, test_child_crash, test_stop, test_unexpected_blocks,
              test_confirm_rules, test_start_paths, test_tamper, test_a5_race, test_review2, test_review3]
-    only = [a for a in sys.argv[1:] if a.startswith("test_")]
+    only = [a for a in sys.argv[1:] if not a.startswith("--")]
+    unknown = sorted(set(only) - {t.__name__ for t in tests})
+    if unknown:                                           # a name that runs nothing proves nothing
+        print("no such test:", ", ".join(unknown), file=sys.stderr)
+        return 2
     for t in tests:
         if only and t.__name__ not in only:
             continue

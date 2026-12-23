@@ -1,10 +1,11 @@
 """texts.py -- every user-facing string of the Colmi Ring Updater, by id. The runner puts ids and fields into its
-views (runner.Message); the window renders them with t(). English only in release 1. Plain, calm, short sentences;
+views (Message); the window renders them with render() and t(). English only in release 1. Plain, calm, short sentences;
 ASCII only; no emojis. Only "result.done" says "Done" or names the new firmware as running (V7). Owner: M5.
 Interfaces: scratch interfaces2.md sections 2.3 and 2.6.
 
     from ringupdater import texts
     texts.t("result.already_runs", target="1.1")
+    texts.render(texts.msg("result.already_runs", target="1.1"))
 
 Fields used in the strings: ring (texts.ring_label), model, key2 ("EE:01"), name, hardware, firmware, current,
 target, percent, minimum, minutes, read, done, total, seconds, step, chars, reason, need, found, version, commit,
@@ -394,6 +395,17 @@ OUTCOMES = {
 }
 
 
+@dataclass(frozen=True)
+class Message:
+    """A text id of TEXT and its fields as (name, value) pairs, sorted by name (msg does that): t(id, **dict(fields))."""
+    id: str
+    fields: tuple = ()
+
+
+def msg(text_id, **fields):
+    return Message(text_id, tuple(sorted(fields.items())))
+
+
 def t(text_id, **fields):
     """The text for `text_id` with `fields` filled in (str.format). KeyError for an unknown id or a missing field:
     test_texts renders every id with its documented fields, so the window never shows a raw id."""
@@ -414,7 +426,7 @@ def ring_label(model, key):
 
 
 def render(message):
-    """A runner.Message (id, fields) as text. A field value that is itself a "reason." text id (result.check_stopped's
+    """A Message (id, fields) as text. A field value that is itself a "reason." text id (result.check_stopped's
     reason) is replaced by its text."""
     fields = {k: (TEXT[v] if isinstance(v, str) and v.startswith("reason.") and v in TEXT else v)
               for k, v in message.fields}

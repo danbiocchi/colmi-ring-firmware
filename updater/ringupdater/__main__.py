@@ -70,13 +70,13 @@ def _version():
 
 def _blocked_text(err):
     """A1 refusal -> the blocked screen's text id (hostcheck.HostError("A1", text))."""
-    from ringupdater import runner as R
+    from ringupdater import texts
     text = getattr(err, "text", "") or ""
-    return R.Message("blocked.a1_running" if "already open" in text else "blocked.a1_lock")
+    return texts.msg("blocked.a1_running" if "already open" in text else "blocked.a1_lock")
 
 
 def _window():
-    from ringupdater import records, runner as R, startcheck, window
+    from ringupdater import records, startcheck, texts, window
     try:
         info = records.app_info(startcheck.bundle_root())
     except Exception:                                            # noqa: BLE001 (About shows no version then)
@@ -84,7 +84,7 @@ def _window():
     try:
         paths = records.paths()
     except records.FolderError as e:
-        return window.main_blocked(R.Message("blocked.folder", (("why", e.why),)), info=info)
+        return window.main_blocked(texts.msg("blocked.folder", why=e.why), info=info)
     from ringupdater import hostcheck
     try:
         lock = startcheck.instance_lock(paths)                   # A1

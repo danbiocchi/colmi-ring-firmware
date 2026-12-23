@@ -7,6 +7,7 @@ show no scan and no contact at the end. Plain script: exit 0 = pass.
     .venv/Scripts/python.exe -I -B updater/test_window.py        (from the repo root; Linux CI: xvfb-run -a)
 """
 import ast
+import dataclasses
 import os
 import subprocess
 import sys
@@ -28,6 +29,7 @@ import knownbuilds                                               # noqa: E402
 import models                                                    # noqa: E402
 
 from ringupdater import runner as R                              # noqa: E402
+from ringupdater import ringscreen                               # noqa: E402
 from ringupdater import texts                                    # noqa: E402
 
 FAILS = []
@@ -210,7 +212,7 @@ class Block(importlib.abc.MetaPathFinder):
 sys.meta_path.insert(0, Block())
 sys.path.insert(0, sys.argv[1]); sys.path.insert(0, sys.argv[2])
 import ringupdater.runner, ringupdater.window, ringupdater.journal, ringupdater.records, ringupdater.texts
-import ringupdater.startcheck
+import ringupdater.ringscreen, ringupdater.startcheck
 import ringupdater.__main__
 bad = [n for n in sys.modules if n.split(".")[0] in BLOCK or n.split(".")[0].startswith(("winrt", "bleak_winrt"))]
 bad += [n for n in ("selftest",) if n in sys.modules]
@@ -356,7 +358,8 @@ def test_details_install():
     # Runner says enabled but leaves a reason, or the choice is disabled: the window refuses.
     show(app, fr, root, fakerunner.details("r09", install_reason=M("grey.same")))
     check(not enabled(button(app, "install")), "reason present: Install greyed")
-    show(app, fr, root, fakerunner.details("r09", choices=fakerunner._choices("r09", selected_enabled=False)))
+    show(app, fr, root, fakerunner.details("r09", choices=tuple(dataclasses.replace(c, enabled=False)
+                                                                for c in v["details_r09"].choices)))
     check(not enabled(button(app, "install")), "selected choice disabled: Install greyed")
     # Typing a name greys Install until the runner has checked the text.
     show(app, fr, root, v["details_r09"])
@@ -367,7 +370,7 @@ def test_details_install():
     while "set_text" not in fr.names() and time.monotonic() < deadline:
         root.update()
     check(("set_text", "name", "Ann") in fr.calls, f"set_text sent after typing: {fr.calls[-2:]}")
-    show(app, fr, root, fakerunner.details("r09", fields=fakerunner.fields("v11", {"name": "Ann"})))
+    show(app, fr, root, fakerunner.details("r09", typed={"name": "Ann"}))
     check(app.roles["text_name"].get() == "Ann", "entry keeps the text")
     # A choice clicked right after typing: the text goes to the old choice first, and Install is not left grey.
     fr.calls.clear()
@@ -505,8 +508,8 @@ def test_targets():
     root, fr, app = make()
     for model, labels in (("r09", ("choice.v11", "choice.h1", "choice.stock_r09")),
                           ("r12", ("choice.r12h1", "choice.r12g2", "choice.stock_r12"))):
-        extra = R.Choice("u1" if model == "r09" else "r12g1", M("choice.h1"), False, (), True, None)
-        view = fakerunner.details(model, choices=fakerunner._choices(model) + (extra,))
+        extra = ringscreen.Choice("u1" if model == "r09" else "r12g1", M("choice.h1"), False, (), True, None)
+        view = fakerunner.details(model, choices=fakerunner.details(model).choices + (extra,))
         show(app, fr, root, view)
         radios = [w for w in all_widgets(root) if w.winfo_class() == "TRadiobutton"]
         check([_text(r) for r in radios] == [W.say(t) for t in labels], f"{model}: offered {[_text(r) for r in radios]}")
@@ -800,14 +803,14 @@ def test_damaged_sticky():
 def test_choice_labels():
     """decision 2: a choice whose label or text field is not its build's is dropped (it could name another build)."""
     root, fr, app = make()
-    ch = list(fakerunner._choices("r09"))
-    ch[1] = R.Choice("h1", M("choice.v11"), False, (), True, None)              # h1 shown as "1.1"
-    ch[2] = R.Choice("stock", M("choice.stock_r09"), False, ("name",), True, None)  # stock with a name field
+    ch = list(fakerunner.details("r09").choices)
+    ch[1] = ringscreen.Choice("h1", M("choice.v11"), False, (), True, None)              # h1 shown as "1.1"
+    ch[2] = ringscreen.Choice("stock", M("choice.stock_r09"), False, ("name",), True, None)  # stock with a name field
     show(app, fr, root, fakerunner.details("r09", choices=tuple(ch), selected="h1"))
     check("choice_h1" not in app.roles and "choice_stock" not in app.roles, "mislabelled choices shown")
     check(not enabled(button(app, "install")), "mislabelled choice selected: Install enabled")
-    ch = list(fakerunner._choices("r12"))
-    ch[1] = R.Choice("r12g2", M("choice.r12g2"), False, ("name", "greeting"), True, None)
+    ch = list(fakerunner.details("r12").choices)
+    ch[1] = ringscreen.Choice("r12g2", M("choice.r12g2"), False, ("name", "greeting"), True, None)
     show(app, fr, root, fakerunner.details("r12", choices=tuple(ch), selected="r12g2"))
     check("choice_r12g2" not in app.roles and not enabled(button(app, "install")), "fields in another order shown")
     app.destroy()

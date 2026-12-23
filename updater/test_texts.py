@@ -83,18 +83,22 @@ def main():
         check(f"btn.{b}" in texts.TEXT, f"btn.{b} text exists")
     for tk in runner.TICKS:
         check(f"tick.{tk}" in texts.TEXT, f"tick.{tk} text exists")
-    # every literal id the runner uses exists
-    src = open(os.path.join(HERE, "ringupdater", "runner.py"), encoding="utf-8").read()
-    ids = set()
-    for node in ast.walk(ast.parse(src)):
+    # every literal id the runner and its ring screen use exists
+    ids, nodes = set(), []
+    for name in ("runner.py", "ringscreen.py"):
+        with open(os.path.join(HERE, "ringupdater", name), encoding="utf-8") as f:
+            nodes += ast.walk(ast.parse(f.read()))
+    for node in nodes:
         if isinstance(node, ast.Constant) and isinstance(node.value, str) and re.fullmatch(
                 r"(find|list|details|grey|text|confirm|check|fix|warn|result|reason|notice|blocked|wait|fw|ok|todo|"
-                r"choice|tick|button|progress|step|ring)\.[a-z0-9_]+", node.value):
+                r"choice|tick|button|progress|step|ring|note)\.[a-z0-9_]+", node.value):
             ids.add(node.value)
     ids -= {"check.bin"}                                    # a file name
     ids |= {f"find.bt_denied_{x}" for x in ("windows", "macos", "linux")} | {f"reason.bt_{x}" for x in
                                                                               ("off", "denied", "missing")}
     ids = {i for i in ids if not i.endswith("_")}           # f-string prefixes, expanded above
+    check(len([i for i in ids if i.startswith("note.")]) == 6 and {"grey.same", "choice.v11", "text.name_model"} <= ids,
+          "the ring screen's ids are looked at")
     for i in sorted(ids):
         check(i in texts.TEXT or i in texts.OUTCOMES, f"runner id {i} has a text")
     for oid in ("result.check_bt", "result.holding_r09"):
@@ -105,9 +109,9 @@ def main():
     lab = texts.ring_label("r12", "EE01")
     check("R12" in lab and "EE:01" in lab and "DD" not in lab, "ring_label")
     check("Ring" in texts.ring_label("x", "EE01"), "ring_label unknown model")
-    check(texts.render(runner.Message("progress.send", (("done", 1), ("total", 2)))) == "Sending 1 of 2",
+    check(texts.render(texts.Message("progress.send", (("done", 1), ("total", 2)))) == "Sending 1 of 2",
           "render")
-    out = texts.render(runner.Message("result.check_stopped", (("reason", "reason.bt_off"),)))
+    out = texts.render(texts.Message("result.check_stopped", (("reason", "reason.bt_off"),)))
     check("reason." not in out and texts.TEXT["reason.bt_off"] in out, "render resolves a reason id")
     print(f"test_texts: {PASS[0]} passed, {len(FAIL)} failed")
     return 1 if FAIL else 0

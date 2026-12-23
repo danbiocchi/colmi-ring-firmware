@@ -72,7 +72,7 @@ def test_real_checkout():
     probe = ("import sys, os\n"
              f"sys.path.insert(0, {os.path.join(ROOT, 'tools')!r}); sys.path.insert(0, {HERE!r})\n"
              "import fakebleak; fakebleak.install()\n"
-             "from ringupdater import runner, journal, records, texts, startcheck\n"
+             "from ringupdater import runner, ringscreen, journal, records, texts, startcheck\n"
              f"t = os.path.normcase({os.path.join(ROOT, 'tools')!r})\n"
              "print('\\n'.join(sorted(os.path.basename(m.__file__) for m in list(sys.modules.values())\n"
              "      if getattr(m, '__file__', None) and os.path.normcase(os.path.dirname(m.__file__)) == t)))\n")

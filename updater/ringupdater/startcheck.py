@@ -23,7 +23,7 @@ from dataclasses import dataclass
 import knownbuilds                                          # tools/ is on sys.path (runner.py puts it there)
 import models
 import toolrun
-from ringupdater import hostcheck, journal, records
+from ringupdater import hostcheck, journal, records, texts
 
 MANIFEST_NAME = "updater_manifest.json"          # at the bundle root (frozen) / updater/build/ (source, optional)
 MANIFEST_SOURCE = os.path.join("updater", "build", MANIFEST_NAME)
@@ -56,7 +56,7 @@ class BundleError(Exception):
 
 @dataclass(frozen=True)
 class StartReport:
-    """What the start found. blocked = a runner.Message (A1 / A2 / folder) or None; damaged = A3 / A4 problems
+    """What the start found. blocked = a texts.Message (A1 / A2 / folder) or None; damaged = A3 / A4 problems
     (plain words; non-empty -> details only); journals = journal.JournalStatus list, most urgent first; cleaned /
     cleanup_failed = A6 counts; lazy_missing = TEST_ONLY modules reached only inside functions."""
     blocked: object
@@ -72,21 +72,16 @@ def bundle_root():
     return toolrun.repo_root()
 
 
-def _message(text_id, **fields):
-    from ringupdater import runner                          # lazy: runner imports this module
-    return runner.Message(text_id, tuple(sorted(fields.items())))
-
-
 @contextlib.contextmanager
 def instance_lock(paths):
     """A1. hostcheck.single_instance(paths.root) (context manager held by the entry for the window's lifetime);
     HostError("A1") -> blocked.a1_running when another copy holds it, blocked.a1_lock when it cannot be taken.
-    Yields None when the lock is held, else the blocked runner.Message (the entry shows the blocked window)."""
+    Yields None when the lock is held, else the blocked texts.Message (the entry shows the blocked window)."""
     try:
         cm = hostcheck.single_instance(paths.root)                                             # A1
         cm.__enter__()
     except hostcheck.HostError as ex:
-        yield _message("blocked.a1_running" if "already open" in ex.text else "blocked.a1_lock")
+        yield texts.msg("blocked.a1_running" if "already open" in ex.text else "blocked.a1_lock")
         return
     try:
         yield None
@@ -355,7 +350,7 @@ def run(paths, *, system_name=None):
     info = records.app_info(root)
     floor = hostcheck.os_floor(system_name)                                                     # A2
     if not floor.ok:
-        return StartReport(_message("blocked.a2_floor", need=floor.need, found=floor.found), (), (), 0, 0, info)
+        return StartReport(texts.msg("blocked.a2_floor", need=floor.need, found=floor.found), (), (), 0, 0, info)
     damaged = list(verify_bundle(root))                                                         # A3
     try:
         knownbuilds.self_check(build_py=os.path.join(root, "build.py"))                        # A4

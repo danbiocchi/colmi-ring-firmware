@@ -1,9 +1,10 @@
-"""runner.py -- the updater's sequence without a window: start checks, Find (identify), Screen 2 choices, the confirm
-dialog's host checks, steps 1-5 (pre-read, build, send, wait, check) and every result. It runs in the window process
-on one long-lived worker thread, never imports bleak, and starts the repo's own tools as child processes through
-toolrun with six fixed argument vectors (child_args). It talks to the window through `events` (a queue of plain
-UiEvent values) and Runner methods (thread-safe, non-blocking). Owner: M5. Interfaces: scratch interfaces2.md
-section 2 (API, state machine, every exit code at every step), interfaces.md section 4 (children).
+"""runner.py -- the updater's sequence without a window: start checks, Find (identify), the confirm dialog's host
+checks, steps 1-5 (pre-read, build, send, wait, check) and every result. Screen 2 (the choice, the texts, the view) is
+ringscreen.py's. It runs in the window process on one long-lived worker thread, never imports bleak, and starts the
+repo's own tools as child processes through toolrun with six fixed argument vectors (child_args). It talks to the
+window through `events` (a queue of plain UiEvent values) and Runner methods (thread-safe, non-blocking). Owner: M5.
+Interfaces: scratch interfaces2.md section 2 (API, state machine, every exit code at every step), interfaces.md
+section 4 (children).
 
 Gates kept here (Appendix A): D7, D8, D10 (decision), H4, V1, V6, V7, E6 (runner part), E4 (revert round trip and the
 second build), S7 (the confirm), A5 through journal.py; H1 held on the worker thread from step 1 to the result (H1-H3
@@ -42,6 +43,10 @@ import ringlink                                             # noqa: E402  (bleak
 import stockrebuild                                         # noqa: E402
 import toolrun                                              # noqa: E402
 from ringupdater import hostcheck, journal, records, startcheck, texts     # noqa: E402
+from ringupdater.ringscreen import (                         # noqa: E402
+    RingFacts, RingScreen, build_texts, is_stock_name, needs_charger_tick, shown_label, text_problem,
+    unsupported_reason)
+from ringupdater.texts import Message, msg                  # noqa: E402
 
 # ---- screens, steps, buttons, ticks
 SCREENS = ("start", "blocked", "waiting", "find", "list", "details", "confirm", "updating", "result")
@@ -55,31 +60,17 @@ TESTED_SYSTEMS = ("windows",)                               # systems where this
 CHILD_KINDS = ("identify", "preread", "build", "dryrun", "install", "check")
 IDLE = ("find", "list", "details", "result", "blocked")    # screens where About actions may run
 
-# ---- choices: a base choice (knownbuilds.OFFER_ORDER) and its texts; the target build key follows from both
-# (target_key). BASE_TEXTS: the text fields of each base that takes a text, top to bottom.
-FIELD_ORDER = ("greeting", "name")
-BASE_TEXTS = {base: tuple(sorted(kinds, key=FIELD_ORDER.index)) for model, bases in knownbuilds.OFFER_ORDER.items()
-              for base in bases for kinds in (knownbuilds.text_kinds(model, base),) if kinds}
-TEXT_DEFAULT = {"name": "", "greeting": models.GREETING_DEFAULT}      # the text of a field nobody has typed in
+# ---- builds and their texts (the choices of Screen 2 are ringscreen.py's)
 MODEL_TEXTS = {"r09": ("name",), "r12": ("greeting", "name")}         # the only texts a model's build.py chain takes
-CHOICE_TEXT_ID = {("r09", "v11"): "choice.v11", ("r09", "h1"): "choice.h1", ("r09", "stock"): "choice.stock_r09",
-                  ("r12", "r12h1"): "choice.r12h1", ("r12", "r12g2"): "choice.r12g2",
-                  ("r12", "stock"): "choice.stock_r12"}
 BUILD_STEP = {"h1": "h1", "v11": "1.1", "v11-named": "named", "r12h1": "r12h1", "r12g2": "r12g2",
               "r12g2-text": "r12g2", "r12h1-named": "r12named", "r12g2-named": "r12named",
               "r12g2-text-named": "r12named"}               # build.py --events "built" step of each target
 TEXT_PARENT = {"v11-named": "v11", "r12h1-named": "r12h1", "r12g2-text": "r12g2", "r12g2-named": "r12g2",
                "r12g2-text-named": "r12g2"}                 # E4 round trip: chain[1] must be this (own table, not
                                                             # read from knownbuilds)
-NAME_WHY = {"length": "text.name_length", "chars": "text.name_chars", "percent": "text.name_percent",
-            "blank": "text.name_blank", "model": "text.name_model"}   # models.name_problem -> text id
-# the words text.name_model shows (test_runner checks each one against models.name_problem), and a factory name
-NAME_REFUSED = {"r09": ("R12, RT11", "R09_12AB"), "r12": ("R09, RT09", "R12_12AB")}
 
 # ---- times
-MINUTES = {"r09": 13, "r12": 22}                            # Screen 2 "About N minutes" (plan 1, Windows)
 READ_MINUTES = {"r09": 5, "r12": 9}                         # confirm dialog step 1 and 5 (plan 5.1)
-RING_FULL_PERCENT = 100                                     # decision 6 fallback (T1/T4 may tune; owner)
 WAIT_POLL = 5.0                                             # s between lock checks on the waiting screen
 NOT_BACK_HOUR = 3600.0                                      # s after 05_pending before result.not_back_hour
 SHUTDOWN_WAIT = 5.0
@@ -112,17 +103,6 @@ CLOCK = Clock()
 
 
 @dataclass(frozen=True)
-class Message:
-    """A text id of texts.TEXT and its fields as (name, value) pairs; texts.t(id, **dict(fields))."""
-    id: str
-    fields: tuple = ()
-
-
-def msg(text_id, **fields):
-    return Message(text_id, tuple(sorted(fields.items())))
-
-
-@dataclass(frozen=True)
 class Row:
     """One ring-like device on the list screen (from the identify child's candidates rows)."""
     row: int
@@ -132,16 +112,6 @@ class Row:
     rssi: object                  # int | None
     can_hide: bool                # False when the child gave no mark token (fail closed)
     problem: object               # sysble problem word | None
-
-
-@dataclass(frozen=True)
-class Choice:
-    build: str                    # base choice key (knownbuilds.OFFER_ORDER)
-    label: Message
-    recommended: bool
-    text_kinds: tuple             # BASE_TEXTS of the build: () | ("name",) | ("greeting", "name")
-    enabled: bool
-    reason: object                # Message | None
 
 
 @dataclass(frozen=True)
@@ -180,36 +150,6 @@ class FindView:
 class ListView:
     rows: tuple                   # (Row, ...)
     message: object               # Message | None
-
-
-@dataclass(frozen=True)
-class TextField:
-    """One text field under the selected choice."""
-    kind: str                     # "name" | "greeting"
-    text: str
-    error: object = None          # Message | None
-    note: object = None           # Message | None (one line under the field)
-
-
-@dataclass(frozen=True)
-class DetailsView:
-    model: object                 # "r09" | "r12" | None (unsupported hardware)
-    name: str
-    key: str
-    hardware: str
-    hardware_ok: bool
-    firmware: str                 # DIS 2a26 as read (or "")
-    firmware_label: Message       # build label, fw.guess or fw.not_recognised
-    battery: object               # (percent, charging) | None
-    choices: tuple                # (Choice, ...); () when unsupported
-    selected: object              # base choice key | None
-    fields: tuple                 # (TextField, ...) of the selected choice, in BASE_TEXTS order
-    install_enabled: bool
-    install_reason: object        # Message | None (one sentence why it is grey)
-    install_label: str            # "install" | "start_again"
-    minutes: int
-    notice: object                # Message | None (holding / unexpected / check first for this ring)
-    can_check: bool               # Check again offered here (journal unexpected / check first for this key)
 
 
 @dataclass(frozen=True)
@@ -389,31 +329,6 @@ def parse_event(line):
     return ev
 
 
-def target_key(model, base, texts):
-    """The knownbuilds key of a choice with `texts` = {kind: text}: the base itself, or its build with the texts that
-    differ from their default (a greeting other than HELLO, a name). A missing text is its default (TEXT_DEFAULT); a
-    text the base does not take counts for nothing. ValueError for a base not offered for the model."""
-    if base not in knownbuilds.OFFER_ORDER.get(model, ()):
-        raise ValueError(f"not a choice for {model!r}: {base!r}")
-    takes, texts = BASE_TEXTS.get(base, ()), texts or {}
-    own = "greeting" in takes and not is_default_greeting(texts.get("greeting"))
-    named = "name" in takes and bool(texts.get("name"))
-    changed = [k for k, differs in (("greeting", own), ("name", named)) if differs]
-    return knownbuilds.build_with(model, base, changed).key
-
-
-def build_texts(model, target, texts):
-    """{kind: text} for build.py: exactly what makes `target`. A target whose base takes a greeting always gets one:
-    HELLO, spelled so, when its greeting is the default (its cells are; "HELL0" is the published r12g2). {} for a
-    target without texts."""
-    build, out = knownbuilds.KNOWN[model][target], {}
-    if "greeting" in BASE_TEXTS.get(build.parent if build.texts else build.key, ()):
-        out["greeting"] = texts["greeting"] if "greeting" in build.texts else models.GREETING_DEFAULT
-    if "name" in build.texts:
-        out["name"] = texts["name"]
-    return out
-
-
 def slot_texts(model, target, texts):
     """{kind: slot bytes} of exactly the slots `target` changes, holding `texts` (E4, E6). ValueError when a text is
     missing or does not fit its slot."""
@@ -421,84 +336,6 @@ def slot_texts(model, target, texts):
     if any(not (texts or {}).get(k) for k in kinds):
         raise ValueError("a text of this build is missing")
     return {k: slot_text(model, k, texts[k]) for k in kinds}
-
-
-def is_default_greeting(text):
-    """The ring stores 7-segment cells, not letters: "HELLO ", "HELL0" and "HeLLO" give the bytes of HELLO, so they
-    are the published r12g2 and not a text build. An empty text means the default."""
-    if not text or text == models.GREETING_DEFAULT:
-        return True
-    try:
-        return slot_text("r12", "greeting", text) == slot_text("r12", "greeting", models.GREETING_DEFAULT)
-    except ValueError:                                                    # cannot be shown: text_problem says so
-        return False
-
-
-def is_stock_name(name):
-    """True for a name the original firmware gives a ring of any model."""
-    return any(m.name_re.fullmatch(name) for m in models.MODELS.values())
-
-
-def shown_label(exact, guess):
-    """The words for the build on the ring (knownbuilds.Build or None each), or None. A guess that stands for several
-    builds shows its guess_label: never more than the header says."""
-    if exact is not None:
-        return exact.label
-    return (guess.guess_label or guess.label) if guess is not None else None
-
-
-def text_note(kind, text, base, *, exact=None, guess=None, name=""):
-    """The line under a text field, or None: how to change only the text, or that an unchanged field drops the ring's
-    own text. `base` = the choice, `exact` / `guess` = the Build the ring's header names, `name` = its advertised name.
-    A guess may stand for several builds (guess_label): the header then says that a text differs, not which one. The
-    advertised name settles the name (a stock name: no custom one); only what is settled is said as a fact."""
-    build = exact or guess
-    if build is None:
-        return None
-    several = exact is None and guess.guess_label is not None
-    if kind == "name" and text == "":
-        if exact is not None and exact.key == base:
-            return msg("note.name_add")
-        if "name" in build.texts and not (name and is_stock_name(name)):
-            return msg("note.name_maybe" if several and not name else "note.name_removed")
-    if kind == "greeting" and is_default_greeting(text):
-        if exact is not None and exact.key == base:
-            return msg("note.greeting_change")
-        if build.key == "r12g2-orig":
-            return msg("note.greeting_replaced")
-        if "greeting" in build.texts:
-            sure = not several or bool(name and is_stock_name(name))       # not the name, so it is the greeting
-            return msg("note.greeting_replaced" if sure else "note.greeting_maybe")
-    return None
-
-
-def text_problem(kind, text, model):
-    """E4 rules before any build: None or the Message why (NAME_WHY, text.greeting_length / greeting_chars /
-    greeting_blank). Name: models.name_problem; an empty name is no name (the name is optional). Greeting:
-    models.greeting_problem. ValueError for a text this model does not take."""
-    if not isinstance(text, str):
-        raise ValueError("a text is a string")
-    if kind not in MODEL_TEXTS.get(model, ()):
-        raise ValueError(f"no text {kind!r} for {model!r}")
-    if kind == "name":
-        why = models.name_problem(model, text) if text else None                          # E4
-        if why == "length":
-            return msg(NAME_WHY[why], most=models.MODELS[model].name_len[1])
-        if why == "model":
-            words, factory = NAME_REFUSED[model]
-            return msg(NAME_WHY[why], refused=words, factory=factory)
-        return msg(NAME_WHY[why]) if why is not None else None
-    if kind == "greeting":
-        why = models.greeting_problem(text)                                               # E4
-        if why == "length":
-            return msg("text.greeting_length")
-        if why == "blank":
-            return msg("text.greeting_blank")
-        if why is not None:                                                               # "chars": say which
-            bad = "".join(sorted({c for c in text if models.seg7_cell(c) is None}))
-            return msg("text.greeting_chars", chars=bad.encode("ascii", "backslashreplace").decode("ascii"))
-        return None
-    raise ValueError(f"unknown text kind {kind!r}")
 
 
 def slot_text(model, kind, text):
@@ -525,69 +362,12 @@ def slot_text(model, kind, text):
     return bytes(pre) + bytes(cells) + bytes(models.GREETING_MAX - len(cells)) + bytes(post)
 
 
-def needs_charger_tick(battery):
-    """Decision 6: the "ring on its charger" tick replaces the charging check only when the battery answer is
-    missing or a full ring reports not charging."""
-    return battery is None or (battery[0] == RING_FULL_PERCENT and not battery[1])
-
-
 def battery_ok(battery, tick_on_charger):
     """D10 / C8: charging and at least models.RING_BATTERY_MIN, or the decision-6 tick where it applies."""
     if needs_charger_tick(battery):
         return bool(tick_on_charger)
     percent, charging = battery
     return bool(charging) and isinstance(percent, int) and percent >= models.RING_BATTERY_MIN       # D10
-
-
-def unsupported_reason(identity, refused):
-    """Screen 2 for a ring identify refused (exit 14): the Message why Install is grey (interfaces2.md 2.6)."""
-    identity = identity or {}
-    hw, fw = identity.get("hardware") or "", identity.get("firmware") or ""
-    if refused is not None and refused.get("code") == "C5":
-        return msg("grey.layout")
-    model = models.MODELS.get(identity.get("model")) if isinstance(identity.get("model"), str) else None
-    if model is None or hw != model.hardware:
-        return msg("grey.hardware", hardware=hw or "?")
-    if model.key == "r09" and fw in model.shown_only:
-        return msg("grey.factory_r09")
-    if fw in model.shown_only:
-        return msg("grey.fw_shown_only", firmware=fw)
-    if fw in model.firmware and identity.get("supported"):
-        return msg("grey.layout")
-    return msg("grey.fw_unknown", firmware=fw or "?")
-
-
-def grey_reason(*, identity, header_build, journal_cls, damaged, battery, target, running, text_error, model):
-    """Screen 2: the Message why Install is grey, or None (plan Screen 2; first that applies): damaged; hardware /
-    firmware not supported; journal check_first / blocked; not recognised; not a proven receiver (D8); not charging
-    or below RING_BATTERY_MIN (unless the decision-6 fallback applies); the ring already runs the choice; text
-    error. `header_build` = the knownbuilds Build the header names (exact or guess), `running` = the exact build
-    key, `target` = the chosen target key."""
-    if damaged:                                                                           # A3 / A4
-        return msg("grey.damaged")
-    if not identity or not identity.get("supported") or model not in models.MODELS:     # C3 / C4
-        return unsupported_reason(identity, None)
-    if journal_cls in ("check_first", "busy"):                                            # A5
-        return msg("grey.check_first")
-    if journal_cls == "blocked":                                                          # A5 (V6 unexpected)
-        return msg("grey.unexpected")
-    if journal_cls not in ("free", "holding"):
-        return msg("grey.check_first")
-    if header_build is None:                                                              # C7 / D6
-        return msg("grey.not_recognised")
-    if not header_build.proven_receiver:                                                  # D8
-        return msg("grey.not_proven")
-    if not needs_charger_tick(battery):                                                   # C8 / D10
-        percent, charging = battery
-        if not charging:
-            return msg("grey.not_charging")
-        if not (isinstance(percent, int) and percent >= models.RING_BATTERY_MIN):
-            return msg("grey.low_battery", minimum=models.RING_BATTERY_MIN)
-    if target is not None and running is not None and target == running:                 # E6
-        return msg("grey.same")
-    if text_error is not None:                                                            # E4
-        return text_error
-    return None
 
 
 def _kind(ev):
@@ -992,13 +772,11 @@ class Runner:
         self.view = None
         self.damaged = False
         self.journals = ()
-        self.ring = None                                  # the identified ring (Screen 2)
+        self.ring = None                                  # the identified ring: model, key, facts (RingFacts), ref,
+                                                          # salt, mtu; only model and key for a check after a restart
+        self.ring_screen = RingScreen()                   # Screen 2: the choice, the texts, what Try again gives back
         self.rows = ()                                    # list screen rows, with tokens kept here only
         self.tokens = {}
-        self.choice = None
-        self.texts = {}                                   # {kind: text} as typed; a name stays when the choice changes
-        self.keep = None                                  # (key, model, choice, texts) for Try again / Start again
-        self.text_errors = {}                             # {kind: Message | None}
         self.last = None                                  # the last result's context (check_again, start_again)
         self.stop_flag = False
         self.shutting = False
@@ -1451,13 +1229,11 @@ class Runner:
                 (self.screen == "find" and self.view is not None and self.view.busy):
             return self._ignored("find")
         self._refresh_journals()
-        if self.screen == "result":                       # Try again / Start again: the same ring gets the same choice
-            r = self.ring or {}
-            self.keep = (r.get("key"), r.get("model"), self.choice, dict(self.texts)) if self.choice else None
-        elif self.screen == "details":
-            self.keep = None
+        if self.screen == "details":
+            self.ring_screen.forget()
+        else:                                             # Try again / Start again: the same ring gets the same choice
+            self.ring_screen.leave(remember=self.screen == "result")
         self.ring, self.rows, self.tokens, self.stop_flag, self.last = None, (), {}, False, None
-        self.choice, self.texts, self.text_errors = None, {}, {}
         salt = secrets.token_hex(16)                                                       # new per Find
         self._show("find", self._find_view(busy=True))
         sess = session("identify", handle_salt=salt, not_mine=self._tokens(), mark_salt=self.settings.mark_salt,
@@ -1476,17 +1252,8 @@ class Runner:
             if not ring or not (isinstance(ring.get("key"), str) and models.KEY_RE.fullmatch(ring["key"])):
                 return self._show("find", self._find_view(message=msg("find.internal")))
             self.ring = self._ring_from(res, salt, dec)
-            self._restore_choice()
-            return self._show_details()
+            return self._open_details()
         return self._show("find", self._find_view(message=dec.message))
-
-    def _restore_choice(self):
-        """After Try again or Start again: the choice and texts of the run that stopped, only for the same ring."""
-        keep, self.keep = self.keep, None
-        if keep is None or not self.ring["supported"] or keep[:2] != (self.ring["key"], self.ring["model"]):
-            return
-        self.choice, self.texts = keep[2], keep[3]
-        self.text_errors = {k: text_problem(k, t, self.ring["model"]) for k, t in self.texts.items()}
 
     def _tokens(self, but=None):
         """The Not mine marks a child gets. `but` = the key of a ring that is being checked: its own mark is left out,
@@ -1505,17 +1272,16 @@ class Runner:
         battery = None
         if bat and type(bat.get("percent")) is int and isinstance(bat.get("charging"), bool):
             battery = (bat["percent"], bat["charging"])
-        r = {"model": model, "key": ring["key"], "name": _clean_name(ring.get("name")), "rssi": ring.get("rssi"),
-             "ref": ring.get("ref") if _hex64(ring.get("ref")) else None, "salt": salt, "identity": ident,
-             "hardware": str(ident.get("hardware") or "")[:64], "firmware": str(ident.get("firmware") or "")[:64],
-             "supported": supported, "exact": exact, "guess": guess, "battery": battery,
-             "mtu": mtu.get("value") if mtu else None, "unsupported": None if supported else dec.message}
-        self._detail(model=model or ident.get("model"), hardware=r["hardware"], firmware=r["firmware"],
+        facts = RingFacts(ring["key"], model, _clean_name(ring.get("name")), ident, supported, exact, guess, battery,
+                          None if supported else dec.message)
+        r = {"model": facts.model, "key": facts.key, "facts": facts, "salt": salt,
+             "ref": ring.get("ref") if _hex64(ring.get("ref")) else None, "mtu": mtu.get("value") if mtu else None}
+        self._detail(model=model or ident.get("model"), hardware=facts.hardware, firmware=facts.firmware,
                      build_now=shown_label(exact, guess) or "not recognised",
-                     battery=_battery_text(battery), mtu=r["mtu"], name=r["name"],
+                     battery=_battery_text(battery), mtu=r["mtu"], name=facts.name,
                      journal_state=journal.status(self.paths, r["key"]).state)
-        if r["name"] and not is_stock_name(r["name"]):
-            self._add_secret(r["name"])
+        if facts.name and not is_stock_name(facts.name):
+            self._add_secret(facts.name)
         return r
 
     def _add_secret(self, text):
@@ -1577,92 +1343,30 @@ class Runner:
     def _journal_of(self, key):
         return journal.status(self.paths, key)
 
-    def _base_target(self):
-        """(base choice, {kind: text} of its fields, target build key)."""
-        base = self.choice
-        given = {k: self.texts.get(k, TEXT_DEFAULT[k]) for k in BASE_TEXTS.get(base, ())}
-        return base, given, target_key(self.ring["model"], base, given)
-
-    def _details_view(self):
-        r = self.ring
-        st = self._journal_of(r["key"])
-        model = r["model"]
-        if r["exact"] is not None:
-            label = msg("fw.build", current=r["exact"].label)
-        elif r["guess"] is not None:
-            label = msg("fw.guess", current=shown_label(None, r["guess"]))
-        else:
-            label = msg("fw.not_recognised" if r["supported"] else "fw.unknown")
-        notice, can_check = None, st.cls in ("check_first", "blocked", "busy")
-        ring = texts.ring_label(model, r["key"])
-        if st.cls in ("check_first", "busy"):
-            notice = msg("notice.check_first", ring=ring)
-        elif st.cls == "blocked":
-            notice = msg("notice.unexpected", ring=ring)
-        elif st.cls == "holding":
-            proven = model in models.MODELS and models.MODELS[model].restart_proven
-            notice = msg("notice.holding_restart" if proven else "notice.holding_r09", ring=ring)
-        if not r["supported"]:
-            m = r["identity"].get("model")
-            hw_ok = isinstance(m, str) and m in models.MODELS and r["hardware"] == models.MODELS[m].hardware
-            if r["firmware"]:                                 # read, only not one this program updates
-                label = msg("fw.build", current=r["firmware"])
-            return DetailsView(m if hw_ok else None, r["name"], r["key"], r["hardware"], hw_ok, r["firmware"], label,
-                               r["battery"], (), None, (), False, r["unsupported"] or unsupported_reason(
-                                   r["identity"], None), "install", 0, notice, can_check)
-        running = r["exact"].key if r["exact"] is not None else None
-        choices = []
-        for base in knownbuilds.OFFER_ORDER[model]:
-            # a choice with a text stays open: the same firmware with another name or greeting is an update (until the
-            # text differs, grey_reason greys Install)
-            same = running is not None and base not in BASE_TEXTS and running == target_key(model, base, {})
-            choices.append(Choice(base, msg(CHOICE_TEXT_ID[(model, base)]), base == knownbuilds.RECOMMENDED[model],
-                                  BASE_TEXTS.get(base, ()), not same, msg("grey.same") if same else None))
-        cut = (st.record or {}).get("target") if st.cls == "holding" else None
-        cut = cut.get("build") if isinstance(cut, dict) else None
-        cut = TEXT_PARENT.get(cut, cut)                       # the base choice an interrupted send was installing
-        if self.choice is None and any(c.build == cut and c.enabled for c in choices):
-            self.choice = cut
-        if self.choice is None or not any(c.build == self.choice and c.enabled for c in choices):
-            rec = next((c.build for c in choices if c.recommended and c.enabled), None)
-            self.choice = rec or next((c.build for c in choices if c.enabled), choices[0].build)
-        base, given, target = self._base_target()
-        fields = tuple(TextField(k, t, self.text_errors.get(k), text_note(
-            k, t, base, exact=r["exact"], guess=r["guess"], name=r["name"])) for k, t in given.items())
-        err = next((f.error for f in fields if f.error is not None), None)                 # E4: any field stops it
-        reason = grey_reason(identity=r["identity"], header_build=r["exact"] or r["guess"], journal_cls=st.cls,
-                             damaged=self.damaged, battery=r["battery"], target=target, running=running,
-                             text_error=err, model=model)
-        restart = st.cls == "holding" and models.MODELS[model].restart_proven and cut in (None, base)
-        return DetailsView(model, r["name"], r["key"], r["hardware"], True, r["firmware"], label, r["battery"],
-                           tuple(choices), self.choice, fields, reason is None, reason,
-                           "start_again" if restart else "install", MINUTES[model], notice, can_check)
+    def _open_details(self):
+        """Screen 2 for the ring just identified. Its journal is read once, so the choice and the view agree."""
+        st = self._journal_of(self.ring["key"])
+        self.ring_screen.open(self.ring["facts"], st)
+        self._show("details", self.ring_screen.view(st, self.damaged))
 
     def _show_details(self):
-        self._show("details", self._details_view())
+        self._show("details", self.ring_screen.view(self._journal_of(self.ring["key"]), self.damaged))
 
     def _cmd_choose_target(self, build):
-        if self.screen != "details" or self.ring is None or not self.ring["supported"]:
+        if self.screen != "details" or self.ring is None or not self.ring["facts"].supported \
+                or not self.ring_screen.choose(build):
             return self._ignored("choose_target")
-        ok = [c.build for c in self.view.choices if c.enabled]
-        if build not in ok:
-            return self._ignored("choose_target")
-        self.choice = build
         self._show_details()
 
     def _cmd_set_text(self, kind, text):
-        if self.screen != "details" or self.ring is None or not self.ring["supported"]:
+        if self.screen != "details" or self.ring is None or not self.ring["facts"].supported \
+                or not self.ring_screen.write(kind, text):
             return self._ignored("set_text")
-        if kind not in BASE_TEXTS.get(self.choice, ()) or not isinstance(text, str):
-            return self._ignored("set_text")
-        text = text[:64]
-        self.texts[kind] = text
-        self.text_errors[kind] = text_problem(kind, text, self.ring["model"])
         self._show_details()
 
     def _cmd_back(self):
         if self.screen in ("details", "list", "result"):
-            self.choice, self.texts, self.text_errors, self.keep = None, {}, {}, None
+            self.ring_screen.forget()
             self._refresh_journals()
             return self._show("find", self._find_view())
         self._ignored("back")
@@ -1678,29 +1382,29 @@ class Runner:
     def _cmd_install(self):
         if self.screen != "details" or not self.view.install_enabled:
             return self._ignored("install")
-        r = self.ring
-        _base, given, target = self._base_target()
+        r, facts = self.ring, self.ring["facts"]
+        target = self.ring_screen.target()                                                  # S7: asked for once
         checks, blocking, warnings = host_checks(self.system, None, CLOCK.utcnow(), awake=self._awake_trial())
         ring_checks = []
-        if not needs_charger_tick(r["battery"]):
-            ok = battery_ok(r["battery"], False)
-            ring_checks.append(Check(ok, msg("check.ring_charging", percent=r["battery"][0]) if ok else
+        if not needs_charger_tick(facts.battery):
+            ok = battery_ok(facts.battery, False)
+            ring_checks.append(Check(ok, msg("check.ring_charging", percent=facts.battery[0]) if ok else
                                      msg("check.ring_not_charging", minimum=models.RING_BATTERY_MIN)))
             if not ok and blocking is None:
                 blocking = msg("fix.ring_charger")
         ticks = ["phone_bt_off"]
         if self.system not in TESTED_SYSTEMS:
             ticks.append("first_on_system")
-        if needs_charger_tick(r["battery"]):                                               # decision 6
+        if needs_charger_tick(facts.battery):                                               # decision 6
             ticks.append("ring_on_charger")
         ticks.append("understand")
-        tb = knownbuilds.KNOWN[r["model"]][target]
-        now_label = shown_label(r["exact"], r["guess"]) or texts.t("fw.not_recognised")
+        tb = knownbuilds.KNOWN[r["model"]][target.key]
+        now_label = shown_label(facts.exact, facts.guess) or texts.t("fw.not_recognised")
         view = ConfirmView(msg("confirm.title", target=tb.label, model=models.MODELS[r["model"]].label,
                                key2=texts.key2(r["key"])), msg("confirm.now", current=now_label),
                            tuple(ring_checks) + checks, tuple(ticks), blocking, warnings,
                            msg("confirm.what", read=READ_MINUTES[r["model"]]), msg("confirm.risk"))
-        self._confirm = {"ticks": frozenset(ticks), "blocking": blocking, "target": target, "texts": given}
+        self._confirm = {"ticks": frozenset(ticks), "blocking": blocking, "target": target}
         self._show("confirm", view)
 
     def _cmd_cancel(self):
@@ -1717,7 +1421,7 @@ class Runner:
         self._confirm = None
         # D10 / decision 6: the charger tick counts only where the confirm offered it (a tick the window sends
         # unasked must not stand in for a battery answer that goes missing at the pre-read)
-        self._sequence(c["target"], c["texts"], "ring_on_charger" in c["ticks"] & ticks)
+        self._sequence(c["target"], "ring_on_charger" in c["ticks"] & ticks)
 
     # ---------------------------------------------------------------- the sequence (steps 1-5)
     def _step(self, n, state="running", *, can_stop=None, can_close=None):
@@ -1733,28 +1437,28 @@ class Runner:
         self._show("updating", ProgressView(n, tuple(self.states), stop, close, title))
         self._detail(step=f"{n} {STEPS[n - 1]}")
 
-    def _sequence(self, target, given, tick):
-        r = self.ring
+    def _sequence(self, target, tick):
+        r, facts = self.ring, self.ring["facts"]
         model, key = r["model"], r["key"]
         self.stop_flag = False
         self.states = ["todo"] * 5
         seq_id = secrets.token_hex(16)                                                    # per confirm
         work = os.path.join(self.paths.work_dir, seq_id)
-        wanted = build_texts(model, target, given)
+        wanted = build_texts(model, target)
         greeting = wanted.get("greeting")
         self.secrets = tuple(x for k, x in wanted.items() if (k, x) != ("greeting", models.GREETING_DEFAULT))
         for x in self.secrets:
             self._add_secret(x)
-        tb = knownbuilds.KNOWN[model][target]
+        tb = knownbuilds.KNOWN[model][target.key]
         self._detail(target=tb.label, greeting=greeting, outcome=None, stop_code=None, old_inflash=None,
                      stock_file=None, target_file=None, target_inflash=None, check_inflash=None, restart=None)
         self.rec = records.RunRecord(self.paths, "run", key)
         self.rec.secrets = self.secrets
         self.rec.set(app=self.info.version, commit=self.info.commit, flavor=self.info.flavor, system=self.system,
-                     model=model, hardware=r["hardware"], firmware=r["firmware"], target=target,
-                     build_now=(r["exact"] or r["guess"]).key if (r["exact"] or r["guess"]) else None,
-                     battery=list(r["battery"]) if r["battery"] else None, mtu=r["mtu"], journal_writes=[])
-        self.seq = {"id": seq_id, "work": work, "model": model, "key": key, "target_key": target,
+                     model=model, hardware=facts.hardware, firmware=facts.firmware, target=target.key,
+                     build_now=facts.build.key if facts.build else None,
+                     battery=list(facts.battery) if facts.battery else None, mtu=r["mtu"], journal_writes=[])
+        self.seq = {"id": seq_id, "work": work, "model": model, "key": key, "target_key": target.key,
                     "wrote_preparing": False, "times": {}, "exit_codes": {}}
         self.last = {"model": model, "key": key, "ref": r["ref"], "salt": r["salt"], "install_code": None}
         self._step(1)
@@ -1766,7 +1470,7 @@ class Runner:
             self._release_awake()
             return self._result("result.host_awake")
         try:
-            self._run_sequence(model, key, target, given, tick, seq_id, work)
+            self._run_sequence(model, key, target, tick, seq_id, work)
         finally:
             self._release_awake()
             self._set_close(True)
@@ -1807,8 +1511,8 @@ class Runner:
             self._detail(stop_code=f"{ref.get('code')} {ref.get('kind')}")
         self.rec.save()
 
-    def _run_sequence(self, model, key, target, given, tick, seq_id, work):
-        r = self.ring
+    def _run_sequence(self, model, key, target, tick, seq_id, work):
+        r, facts = self.ring, self.ring["facts"]
         st = self._journal_of(key)                                                         # A5 again
         if st.cls == "busy":
             return self._result("result.journal_busy")
@@ -1833,7 +1537,7 @@ class Runner:
         common = dict(model=model, key=key, handle_salt=r["salt"], mark_salt=self.settings.mark_salt,
                       work=work, records=self.paths.records_dir)
         # ---- step 1: pre-read (read only)
-        expect = {"hardware": r["hardware"], "firmware": [r["firmware"]]}
+        expect = {"hardware": facts.hardware, "firmware": [facts.firmware]}
         sess = session("preread", handle_ref=r["ref"], not_mine=self._tokens(),
                        known_names=list(self.settings.known_names), expect=expect, **common)
         res = self._timed("preread", lambda: self._run_child("preread", model, sess, step=1))
@@ -1853,8 +1557,8 @@ class Runner:
         battery = (bat["percent"], bat["charging"]) if bat and type(bat.get("percent")) is int and \
             isinstance(bat.get("charging"), bool) else None
         got = preread_gates(model, inflash, image_event=res.last("image", file="app.bin"),
-                            firmware=ident.get("firmware"), battery=battery, tick_on_charger=tick, target=target,
-                            texts=given)
+                            firmware=ident.get("firmware"), battery=battery, tick_on_charger=tick, target=target.key,
+                            texts=target.texts)
         if isinstance(got, Decision):
             return self._before_02(got.outcome)
         match, stock, chain = got
@@ -1876,7 +1580,7 @@ class Runner:
             return self._before_02("result.stopped_by_you")
         # ---- step 2: build (offline) and the dry run
         self._step(2)
-        tgt = self._timed("build", lambda: self._build(model, target, given, work, again, inflash))
+        tgt = self._timed("build", lambda: self._build(model, target, work, again, inflash))
         if isinstance(tgt, Decision):
             return self._before_02(tgt.outcome)
         self._detail(target_file=tgt["file_sha256"], target_inflash=tgt["inflash_sha256"])
@@ -1898,7 +1602,7 @@ class Runner:
         if st.cls in ("check_first", "blocked"):                                           # A5
             return self._before_02("result.check_first")
         journal_before = st.state
-        new_name = build_texts(model, target, given).get("name")
+        new_name = build_texts(model, target).get("name")
         if new_name:                                                                       # S3: before step 3
             try:
                 with self._lock:
@@ -1932,7 +1636,7 @@ class Runner:
         self._step(4, can_stop=False, can_close=True)
         self._countdown(models.MODELS[model].after_05_wait)                                # V1
         self._check(model, key, tgt, old, r["ref"], install_code=dict(dec.fields).get("install_code"),
-                    hardware=r["hardware"], salt=r["salt"])
+                    hardware=facts.hardware, salt=r["salt"])
 
     def _read_out(self, res, step, folder):
         """The bytes of the build's `built` file for `step` under `folder` (never outside it), and its event."""
@@ -1952,30 +1656,30 @@ class Runner:
         except OSError:
             return None, ev
 
-    def _build(self, model, target, given, work, stock, running_inflash):
+    def _build(self, model, target, work, stock, running_inflash):
         """Step 2: the target file in target.bin (written and re-hashed), or a Decision."""
-        if target == "stock":                                                              # decision 4
+        if target.key == "stock":                                                            # decision 4
             tgt = stock_target(model, stock, running_inflash)
             data = stock
         else:
-            wanted = build_texts(model, target, given)
-            outs = ("out", "out2") if target in TEXT_PARENT else ("out",)                  # E4: built twice
+            wanted = build_texts(model, target)
+            outs = ("out", "out2") if target.key in TEXT_PARENT else ("out",)              # E4: built twice
             files, built = [], None
             for out in outs:
                 self._emit("progress", progress=Progress(2, outs.index(out), len(outs), "build", None,
-                                                         msg("progress.build", step=BUILD_STEP[target])))
+                                                         msg("progress.build", step=BUILD_STEP[target.key])))
                 res = self._run_child("build", model, None, work=work, texts=wanted, out=out, step=2)
                 self._child_rec(f"build_{out}", res)
-                dec = decide_build(res, target)
+                dec = decide_build(res, target.key)
                 if dec.outcome:
                     return dec
-                data, ev = self._read_out(res, BUILD_STEP[target], os.path.join(work, ringlink.WORK_FILES[out]))
+                data, ev = self._read_out(res, BUILD_STEP[target.key], os.path.join(work, ringlink.WORK_FILES[out]))
                 files.append(data)
                 built = built or ev
                 if self.stop_flag:
                     return Decision(outcome="result.stopped_by_you")
-            tgt = build_gates(model, target, built, files[0], files[1] if len(files) > 1 else None,
-                              running_inflash, given)
+            tgt = build_gates(model, target.key, built, files[0], files[1] if len(files) > 1 else None,
+                              running_inflash, target.texts)
             data = files[0]
         if isinstance(tgt, Decision):
             return tgt
@@ -2122,7 +1826,7 @@ class Runner:
             key, ref, salt = self.last["key"], self.last.get("ref"), self.last.get("salt")
             install_code = self.last.get("install_code")
         elif self.screen == "details" and self.ring is not None and self.view.can_check:
-            key, ref, salt, hardware = self.ring["key"], self.ring["ref"], self.ring["salt"], self.ring["hardware"]
+            key, ref, salt, hardware = self.ring["key"], self.ring["ref"], self.ring["salt"], self.ring["facts"].hardware
         elif self.screen == "find" and not self.view.busy and self._urgent() is not None and \
                 self._urgent().cls in ("check_first", "blocked"):
             key = self._urgent().key                                                       # after a restart
@@ -2152,7 +1856,7 @@ class Runner:
         """An unreadable journal (interfaces2.md 2.6): identify, then a preread-kind read of that key; a known build
         -> journal old (note "checked by identity"), else unexpected; then Screen 1. Read only."""
         salt = secrets.token_hex(16)
-        self.choice, self.texts, self.text_errors, self.keep = None, {}, {}, None      # another ring may answer
+        self.ring_screen.forget()                                                      # another ring may answer
         self._show("find", self._find_view(busy=True))
         sess = session("identify", handle_salt=salt, not_mine=self._tokens(but=key),
                        mark_salt=self.settings.mark_salt, known_names=list(self.settings.known_names),
@@ -2165,11 +1869,11 @@ class Runner:
                 return self._show_list(res)
             if dec.screen == "details" and ring.get("key"):
                 self.ring = self._ring_from(res, salt, dec)
-                return self._show_details()
+                return self._open_details()
             return self._show("find", self._find_view(message=dec.message))
         self.ring = self._ring_from(res, salt, dec)
         if ring.get("key") != key or not self.ring["ref"] or self.ring["model"] not in models.MODELS:
-            return self._show_details()                                   # another ring (or unsupported): its own
+            return self._open_details()                                   # another ring (or unsupported): its own
         model = self.ring["model"]
         self.last = {"model": model, "key": key, "ref": self.ring["ref"], "salt": salt, "install_code": None}
         work = os.path.join(self.paths.work_dir, secrets.token_hex(16))       # (Check again on its result)
@@ -2180,7 +1884,7 @@ class Runner:
         sess = session("preread", model=model, key=key, handle_ref=self.ring["ref"], handle_salt=salt,
                        not_mine=self._tokens(but=key), mark_salt=self.settings.mark_salt,
                        known_names=list(self.settings.known_names),
-                       expect={"hardware": self.ring["hardware"], "firmware": [self.ring["firmware"]]},
+                       expect={"hardware": self.ring["facts"].hardware, "firmware": [self.ring["facts"].firmware]},
                        work=work, records=self.paths.records_dir)
         self.states = ["done", "done", "done", "done", "todo"]
         self._step(5)

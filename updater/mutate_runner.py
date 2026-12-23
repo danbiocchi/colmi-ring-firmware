@@ -5,7 +5,8 @@
 Each mutant weakens one gate or changes one transition in a COPY of updater/ (temp folder; the repo is never
 edited), then runs the tests named for it against the copy (M5_REPO_ROOT points the copy's tests at the real tools,
 read only). A mutant dies when a test fails or hangs past its limit. No Bluetooth: the tests use fakebleak only.
---list prints the names and checks that every mutant's old text still occurs exactly once (exit 2 if not).
+--list prints the names and checks that every mutant's old text still occurs exactly once and that its tests exist
+(exit 2 if not).
 --jobs N runs N mutants (and N baseline test sets) at once, each in its own copy (default 1).
 """
 import concurrent.futures
@@ -23,46 +24,53 @@ LIMIT = 900                                                 # seconds per mutant
 
 R, J, RC, SC, T, W = "ringupdater/runner.py", "ringupdater/journal.py", "ringupdater/records.py", \
     "ringupdater/startcheck.py", "ringupdater/texts.py", "ringupdater/window.py"
+S = "ringupdater/ringscreen.py"
 PURE = [("test_runner.py", ["test_pure", "test_gates", "test_decide_tables"])]
+SCREEN = [("test_ringscreen.py", [])]                       # each entry names the test that kills it
 WIN = [("test_window.py", ["test_two_fields", "test_details_install"])]      # needs a display
 
 # (name, file, old text, new text, tests); or (name, file, [(old, new), ...], None, tests). Every old text
 # must occur exactly once.
 MUTANTS = [
     # ---- texts and choices (E4)
-    ("E4 name length", R, "            return msg(NAME_WHY[why], most=models.MODELS[model].name_len[1])",
-     "            return None", PURE),
-    ("E4 name chars, percent and blank", R, "        return msg(NAME_WHY[why]) if why is not None else None",
-     "        return None", PURE),
-    ("E4 name imitates a model", R, "            return msg(NAME_WHY[why], refused=words, factory=factory)",
-     "            return None", PURE),
-    ("E4 the other model's name rule", R, "why = models.name_problem(model, text) if text else None",
-     "why = models.name_problem(\"r09\", text) if text else None", PURE),
+    ("E4 name length", S, "            return msg(NAME_WHY[why], most=models.MODELS[model].name_len[1])",
+     "            return None", SCREEN),                # test_text_errors
+    ("E4 name chars, percent and blank", S, "        return msg(NAME_WHY[why]) if why is not None else None",
+     "        return None", SCREEN),                # test_text_errors
+    ("E4 name imitates a model", S, "            return msg(NAME_WHY[why], refused=words, factory=factory)",
+     "            return None", SCREEN),                # test_text_errors
+    ("E4 the other model's name rule", S, "why = models.name_problem(model, text) if text else None",
+     "why = models.name_problem(\"r09\", text) if text else None", SCREEN),                # test_text_errors
     ("E4 a text the model does not take", R, "    if given:\n        raise ValueError(\"a text this model's",
      "    if False:\n        raise ValueError(\"a text this model's", PURE),
     # the greeting rule itself (models.greeting_problem) has its mutants in tools/mutate_ringupdate.py
-    ("E4 greeting length", R, "            return msg(\"text.greeting_length\")", "            return None", PURE),
-    ("E4 greeting chars", R, "            return msg(\"text.greeting_chars\", chars=bad.encode(\"ascii\", \"backslashreplace\").decode(\"ascii\"))",
-     "            return None", PURE),
-    ("E4 greeting blank", R, "            return msg(\"text.greeting_blank\")", "            return None", PURE),
+    ("E4 greeting length", S, "            return msg(\"text.greeting_length\")", "            return None", SCREEN),                # test_text_errors
+    ("E4 greeting chars", S, "            return msg(\"text.greeting_chars\", chars=bad.encode(\"ascii\", \"backslashreplace\").decode(\"ascii\"))",
+     "            return None", SCREEN),                # test_text_errors
+    ("E4 greeting blank", S, "            return msg(\"text.greeting_blank\")", "            return None", SCREEN),                # test_text_errors
     # ---- battery, grey reasons
     ("D10 percent", R, "percent >= models.RING_BATTERY_MIN       # D10", "percent >= 0       # D10", PURE),
     ("D10 charging", R, "return bool(charging) and isinstance(percent, int)", "return isinstance(percent, int)",
      PURE),
     ("decision 6 tick", R, "        return bool(tick_on_charger)\n", "        return True\n", PURE),
-    ("grey damaged", R, "    if damaged:                                                                           # A3 / A4\n        return msg(\"grey.damaged\")",
-     "    if False:\n        return msg(\"grey.damaged\")", PURE),
-    ("grey A5 check first", R, [("if journal_cls in (\"check_first\", \"busy\"):", "if journal_cls in (\"busy\",):"),
-                                ("    if journal_cls not in (\"free\", \"holding\"):\n", "    if False:\n")], None, PURE),
-    ("grey A5 unexpected", R, "if journal_cls == \"blocked\":                                                          # A5 (V6 unexpected)",
-     "if False:", PURE),
-    ("grey D8", R, "    if not header_build.proven_receiver:                                                  # D8",
-     "    if False:", PURE),
-    ("grey C7", R, "    if header_build is None:                                                              # C7 / D6\n        return msg(\"grey.not_recognised\")",
-     "    if header_build is None:\n        return None", PURE),
-    ("grey same", R, "if target is not None and running is not None and target == running:", "if False:", PURE),
-    ("grey text error", R, "    if text_error is not None:                                                            # E4\n        return text_error",
-     "    if False:\n        return text_error", PURE),
+    ("grey damaged", S, "    if damaged:                                                                           # A3 / A4",
+     "    if False:", SCREEN),                                # test_grey, as the next nine
+    ("grey C3 / C4", S, "    if not ring.identity.get(\"supported\") or ring.model not in models.MODELS:             # C3 / C4",
+     "    if False:", SCREEN),
+    ("grey A5 check first", S, "    if journal_cls not in (\"free\", \"holding\"):", "    if journal_cls not in (\"free\", \"holding\", \"check_first\"):",
+     SCREEN),
+    ("grey A5 busy or unknown", S, "    if journal_cls not in (\"free\", \"holding\"):", "    if journal_cls == \"check_first\":", SCREEN),
+    ("grey A5 unexpected", S, "    if journal_cls == \"blocked\":                                                          # A5 (V6 unexpected)",
+     "    if False:", SCREEN),
+    ("grey D8", S, "    if not ring.build.proven_receiver:                                                    # D8",
+     "    if False:", SCREEN),
+    ("grey C7", S, "    if ring.build is None:                                                                # C7 / D6\n        return msg(\"grey.not_recognised\")",
+     "    if ring.build is None:\n        return None", SCREEN),
+    ("grey D10 charging", S, "        if not charging:\n", "        if False:\n", SCREEN),
+    ("grey D10 percent", S, "percent >= models.RING_BATTERY_MIN):", "percent >= 0):", SCREEN),
+    ("grey same", S, "    if ring.exact is not None and ring.exact.key == target:", "    if False:", SCREEN),
+    ("grey text error", S, "    return text_error                                                                     # E4",
+     "    return None", SCREEN),                              # test_grey, test_text_errors
     # ---- pre-read gates (D6-D10, E6, D9)
     ("app.bin vs image event", R, "            or _sha(inflash) != image_event.get(\"inflash_sha256\"):",
      "            or False:", PURE),
@@ -160,8 +168,8 @@ MUTANTS = [
      [("test_runner.py", ["test_tamper"])]),
     ("restart only proven", R, "restart = st.cls == \"holding\" and models.MODELS[model].restart_proven              # I11",
      "restart = st.cls == \"holding\"              # I11", [("test_runner.py", ["test_install_codes"])]),
-    ("Start again label only proven", R, "restart = st.cls == \"holding\" and models.MODELS[model].restart_proven and cut",
-     "restart = st.cls == \"holding\" and cut", [("test_runner.py", ["test_install_codes"])]),
+    ("Start again label only proven", S, "restart = status.cls == \"holding\" and models.MODELS[ring.model].restart_proven \\",
+     "restart = status.cls == \"holding\" \\", SCREEN),        # test_interrupted: a holding R09 shows Install
     ("V5 check.bin vs event", R, "        if data is None or not ev or _sha(data) != ev.get(\"inflash_sha256\"):",
      "        if data is None:", [("test_runner.py", ["test_tamper"])]),
     ("A6 at the end", R, "            shutil.rmtree(seq[\"work\"], ignore_errors=True)                                 # A6 at the end",
@@ -191,28 +199,48 @@ MUTANTS = [
     ("S3 name before step 3", R, "                    records.add_known_name(self.paths, self.settings, new_name)",
      "                    pass", [("test_runner.py", ["test_e2e"])]),
     # ---- review 3 (each mutant restores the behaviour before the second 1.0.0 draft at one point)
-    ("greeting by its cells", R, "own = \"greeting\" in takes and not is_default_greeting(texts.get(\"greeting\"))",
-     "own = \"greeting\" in takes and (texts.get(\"greeting\") or \"HELLO\") != \"HELLO\"",
-     [("test_runner.py", ["test_review3"])]),
-    ("a text choice stays open", R, "same = running is not None and base not in BASE_TEXTS and",
-     "same = running is not None and", [("test_runner.py", ["test_review3"])]),
-    ("Try again only for the same ring", R, "or keep[:2] != (self.ring[\"key\"], self.ring[\"model\"]):", "or False:",
-     [("test_runner.py", ["test_review3"])]),
-    ("Start again offers the cut firmware", R, "            self.choice = cut\n", "            pass\n",
+    ("greeting by its cells", S, "    return _cells(text) == _cells(models.GREETING_DEFAULT)", "    return text == models.GREETING_DEFAULT",
+     SCREEN),                                               # test_default_greeting
+    ("a greeting padded to the ring's cells", S, "+ [0] * (models.GREETING_MAX - len(text))", "", SCREEN),       # test_default_greeting
+    ("a text choice stays open", S, "same = ring.exact is not None and not kinds and", "same = ring.exact is not None and",
+     SCREEN),                                               # test_same_firmware
+    ("another ring gets the kept choice", S, "if kept is not None and kept[:2] == (ring.key, ring.model):",
+     "if kept is not None:", SCREEN),                       # test_keep: another key, another model
+    ("Try again keeps the choice", S, "            wanted, self._texts = kept[2:]", "            wanted = None", SCREEN),       # test_keep
+    ("the kept choice is used up", S, "        kept, self._kept = self._kept, None\n", "        kept = self._kept\n", SCREEN),  # test_keep
+    ("a closed choice is never selected", S, "        if wanted not in is_open:", "        if wanted is None:", SCREEN),  # test_interrupted
+    ("Start again offers the cut firmware", S, "            wanted = _interrupted_base(ring, status)", "            wanted = None",
+     SCREEN),                                               # test_interrupted
+    ("a build with texts counts as its base", S, "    return build.parent if build is not None and build.texts else key", "    return key",
+     SCREEN),                                               # test_interrupted
+    ("an exact build is its own base", S, "if build is not None and build.texts else key", "if build is not None else key",
+     SCREEN),                                               # test_interrupted: r12g2 is not r12h1, stock is not none
+    ("another firmware is not Start again", S, "            and _interrupted_base(ring, status) in (None, base)\n", "            and True\n",
+     SCREEN),                                               # test_interrupted
+    ("view changes nothing", S, "        base, target = self._choice, self.target()\n",
+     "        base, target = self._choice, self.target()\n        self._choice = _interrupted_base(ring, status) or base\n",
+     SCREEN),                                               # test_view
+    ("S7 a Target follows the typing", S, "        return Target(_target_key(self._ring.model, self._choice, given), MappingProxyType(given))",
+     "        self._texts = dict(self._texts, **given)\n        return Target(_target_key(self._ring.model, self._choice, given), MappingProxyType(self._texts))",
+     SCREEN),                                               # test_target_fixed
+    ("leave remembers for Try again only", R, "self.ring_screen.leave(remember=self.screen == \"result\")", "self.ring_screen.leave()",
      [("test_runner.py", ["test_review3"])]),
     ("busy: no second ring", R, "other = j.cls == \"check_first\"", "other = True",
      [("test_runner.py", ["test_review3"])]),
     ("a check finds its hidden ring", R, "if h.key != but]", "]", [("test_runner.py", ["test_review3"])]),
     ("identity check starts empty", R,
-     "        self.choice, self.texts, self.text_errors, self.keep = None, {}, {}, None      # another ring may answer",
+     "        self.ring_screen.forget()                                                      # another ring may answer",
      "        pass", [("test_runner.py", ["test_review3"])]),
     # ---- several text fields
-    ("a guess says only what is known", R, "sure = not several or bool(name and is_stock_name(name))", "sure = True",
-     [("test_runner.py", ["test_review3"])]),
-    ("a text only for the choice's own fields", R, "if kind not in BASE_TEXTS.get(self.choice, ()) or not",
-     "if not", [("test_runner.py", ["test_fields"])]),
-    ("an error in any field", R, "err = next((f.error for f in fields if f.error is not None), None)",
-     "err = fields[0].error if fields else None", [("test_runner.py", ["test_fields"])]),
+    ("a guess says only what is known", S, "sure = not several or bool(name and is_stock_name(name))", "sure = True",
+     SCREEN),                                               # test_notes
+    ("a text only for the choice's own fields", S, "or kind not in text_fields(self._ring.model, self._choice) or not",
+     "or not", SCREEN),                                     # test_fields
+    ("an error in any field", S, "error = next((f.error for f in fields if f.error is not None), None)",
+     "error = fields[0].error if fields else None", SCREEN),      # test_fields
+    ("the confirm dialog takes no choice", R, "        if self.screen != \"details\" or self.ring is None or not self.ring[\"facts\"].supported \\\n                or not self.ring_screen.choose(build):",
+     "        if self.ring is None or not self.ring[\"facts\"].supported \\\n                or not self.ring_screen.choose(build):",
+     [("test_runner.py", ["test_fields"])]),
     ("two fields: a timer each", W, "        self._stop_timer(kind)                                   # its own",
      "        for k in list(self._text_afters):\n            self._stop_timer(k)  # its own", WIN),
     ("two fields: Install waits for both", W, "        self._text_pending.discard(kind)", "        self._text_pending.clear()",
@@ -287,7 +315,7 @@ MUTANTS = [
     ("A3 window tools", SC, "    for rel in tuple(toolrun.TOOLS.values()) + WINDOW_TOOLS:",
      "    for rel in tuple(toolrun.TOOLS.values()):", [("test_startcheck.py", [])]),
     ("A3 lazy only", SC, "                if not lazy:", "                if False:", [("test_startcheck.py", [])]),
-    ("A1 running", SC, "        yield _message(\"blocked.a1_running\" if \"already open\" in ex.text else \"blocked.a1_lock\")\n        return",
+    ("A1 running", SC, "        yield texts.msg(\"blocked.a1_running\" if \"already open\" in ex.text else \"blocked.a1_lock\")\n        return",
      "        yield None\n        return", [("test_startcheck.py", [])]),
     # ---- texts
     ("render reason", T, "    fields = {k: (TEXT[v] if isinstance(v, str) and v.startswith(\"reason.\") and v in TEXT else v)",
@@ -384,16 +412,34 @@ def anchors_fit(todo):
     return good
 
 
+def tests_exist(todo):
+    """True if every test script named by `todo` exists and holds each test function named with it; the others are
+    printed. (An unknown name would run nothing.)"""
+    good = True
+    for m in todo:
+        for script, args in m[4]:
+            path = os.path.join(HERE, script)
+            body = ""
+            if os.path.isfile(path):
+                with open(path, encoding="utf-8") as f:
+                    body = f.read()
+            for name in [a for a in args if f"\ndef {a}(" not in body] if body else [script]:
+                print(f"BAD MUTANT {m[0]!r}: no test {name} in {script}")
+                good = False
+    return good
+
+
 def main(argv):
     listing, jobs, only = parse(argv)
     if listing:
         for m in MUTANTS:
             print(m[0])
-        good = anchors_fit(MUTANTS)
-        print(f"mutate_runner: {len(MUTANTS)} mutants, {'every old text fits' if good else 'some do not fit'}")
+        good = all([anchors_fit(MUTANTS), tests_exist(MUTANTS)])
+        print(f"mutate_runner: {len(MUTANTS)} mutants, "
+              f"{'every old text fits and every test exists' if good else 'some do not fit'}")
         return 0 if good else 2
     todo = [m for m in MUTANTS if not only or m[0] in only]
-    if not anchors_fit(todo):
+    if not all([anchors_fit(todo), tests_exist(todo)]):
         return 2
     # the unmutated copy must pass first (else a "kill" proves nothing)
     base = tempfile.mkdtemp(prefix="m5-mutate-base-")

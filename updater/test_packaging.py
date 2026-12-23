@@ -307,7 +307,7 @@ sys.frozen, sys._MEIPASS = True, tree
 sys.path[:0] = [os.path.join(tree, "tools"), updater]
 bad = []
 for mod in ("ringupdater.runner", "ringupdater.window", "ringupdater.journal", "ringupdater.records",
-            "ringupdater.startcheck", "ringupdater.texts", "selftest"):
+            "ringupdater.ringscreen", "ringupdater.startcheck", "ringupdater.texts", "selftest"):
     try:
         importlib.import_module(mod)
     except Exception as ex:

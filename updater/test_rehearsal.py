@@ -37,7 +37,7 @@ import knownbuilds                                          # noqa: E402
 import models                                               # noqa: E402
 import rehearsal_ring                                       # noqa: E402
 import toolrun                                              # noqa: E402
-from ringupdater import hostcheck, journal, records, runner, startcheck     # noqa: E402
+from ringupdater import hostcheck, journal, records, ringscreen, runner, startcheck     # noqa: E402
 
 PY = sys.executable
 MAIN = os.path.join(HERE, "rehearsal", "rehearsal_main.py")
@@ -237,15 +237,15 @@ class Harness:
     def update(self, key, choice, given=None):
         """Find, pick the ring whose key is `key`, choose, install, confirm; the result view."""
         self.r.find()
-        v = self.wait(runner.DetailsView, runner.FindView, runner.ListView)
-        assert isinstance(v, runner.DetailsView) and v.key == key, v
+        v = self.wait(ringscreen.DetailsView, runner.FindView, runner.ListView)
+        assert isinstance(v, ringscreen.DetailsView) and v.key == key, v
         if choice != v.selected:
             assert choice in [c.build for c in v.choices if c.enabled], (choice, v.choices)
             self.r.choose_target(choice)
-            v = self.wait(runner.DetailsView)
+            v = self.wait(ringscreen.DetailsView)
         for kind, text in (given or {}).items():
             self.r.set_text(kind, text)
-            v = self.wait(runner.DetailsView)
+            v = self.wait(ringscreen.DetailsView)
         if not v.install_enabled:
             return v
         self.r.install()
