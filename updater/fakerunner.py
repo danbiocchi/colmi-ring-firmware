@@ -12,6 +12,8 @@ import queue
 from ringupdater import runner as R
 from ringupdater import texts
 
+import knownbuilds                                        # tools/ is on sys.path (runner puts it there)
+
 ISSUES_URL = "https://github.com/OWNER/colmi-ring-firmware/issues/new"
 KEY = "EE01"
 
@@ -133,7 +135,7 @@ def M(text_id, **fields):
 
 def _choices(model, selected_enabled=True):
     out = []
-    for build in R.BASE_CHOICES[model]:
+    for build in knownbuilds.OFFER_ORDER[model]:
         out.append(R.Choice(build, M(R.CHOICE_TEXT_ID[(model, build)]), build in ("v11", "r12h1"),
                             R.BASE_TEXTS.get(build, ()), selected_enabled, None))
     return tuple(out)

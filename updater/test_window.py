@@ -24,6 +24,7 @@ fakebleak.install(WORLD)
 
 import tkinter as tk                                             # noqa: E402
 
+import knownbuilds                                               # noqa: E402
 import models                                                    # noqa: E402
 
 from ringupdater import runner as R                              # noqa: E402
@@ -511,10 +512,10 @@ def test_targets():
         check([_text(r) for r in radios] == [W.say(t) for t in labels], f"{model}: offered {[_text(r) for r in radios]}")
         check(f"choice_{extra.build}" not in app.roles, f"{model}: a target outside decision 2 is shown")
         builds = [str(r.cget("value")) for r in radios]
-        check(builds == list(R.BASE_CHOICES[model]), f"{model}: builds {builds}")
-        app.roles["choice_" + R.BASE_CHOICES[model][1]].invoke()
+        check(builds == list(knownbuilds.OFFER_ORDER[model]), f"{model}: builds {builds}")
+        app.roles["choice_" + knownbuilds.OFFER_ORDER[model][1]].invoke()
         pump(app, root, 1)
-        check(fr.calls[-1] == ("choose_target", R.BASE_CHOICES[model][1]), f"{model}: choose_target")
+        check(fr.calls[-1] == ("choose_target", knownbuilds.OFFER_ORDER[model][1]), f"{model}: choose_target")
     show(app, fr, root, sample_views()["details_r09"])
     check(any(_text(w) == W.say("field.name") for w in all_widgets(root)), "R09 1.1: name field")
     check("text_greeting" not in app.roles, "R09 1.1: no greeting field")

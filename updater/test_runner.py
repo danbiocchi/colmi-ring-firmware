@@ -296,7 +296,7 @@ def happy(folder, model, running, target, given=None, *, battery=(84, True), che
 DEFAULT_TARGET = {"r09": "h1", "r12": "r12h1"}
 
 
-BASE_OF = {k: k.split("-")[0] for k in runner.TEXT_PARENT}       # v11-named -> v11, r12g2-text-named -> r12g2, ...
+BASE_OF = runner.TEXT_PARENT       # v11-named -> v11, r12g2-text-named -> r12g2, ...
 
 
 def scripted(model="r12", running="stock", target=None, given=None, mods=None, *, choice=None, prior=None,
@@ -314,7 +314,7 @@ def scripted(model="r12", running="stock", target=None, given=None, mods=None, *
             rec["state"] = prior[3] if prior[3:] else prior[0]
             ringlink.journal_save(journal.path_for(paths, KEY), rec)
     h = H(model, running, system=system, script=sc, root=folder)
-    v = h.sequence(choice=choice or (target if target in runner.BASE_CHOICES[model] else BASE_OF.get(target)),
+    v = h.sequence(choice=choice or (target if target in knownbuilds.OFFER_ORDER[model] else BASE_OF.get(target)),
                    given=given)
     return h, v
 
@@ -392,13 +392,16 @@ def test_pure():
             ("r12", "stock", {"greeting": "HI", "name": "Bob"}, "stock")):
         got = runner.target_key(model, base, given)
         check(got == want, f"target {model} {base} {given}: {got}")
-        made = runner.build_texts(got, dict(runner.TEXT_DEFAULT, **given))
+        made = runner.build_texts(model, got, dict(runner.TEXT_DEFAULT, **given))
         kinds = {"v11-named": {"name"}, "r12h1-named": {"name"}, "r12g2": {"greeting"}, "r12g2-text": {"greeting"},
                  "r12g2-named": {"greeting", "name"}, "r12g2-text-named": {"greeting", "name"}}.get(got, set())
         check(set(made) == kinds and all(made[k] == (given[k] if k in given and given[k] != "HELL0" else "HELLO")
                                          for k in made), f"build texts of {got}: {made}")
     # the tables: every target the program can build has a step, a parent like knownbuilds', and only offered builds
-    for model, bases in runner.BASE_CHOICES.items():
+    check(dict(knownbuilds.OFFER_ORDER) == {"r09": ("v11", "h1", "stock"), "r12": ("r12h1", "r12g2", "stock")}
+          and runner.BASE_TEXTS == {"v11": ("name",), "r12h1": ("name",), "r12g2": ("greeting", "name")},
+          "the base choices, and the text fields of each, top to bottom (none: no row)")
+    for model, bases in knownbuilds.OFFER_ORDER.items():
         for base in bases:
             for name in ("", "Bob"):
                 for greeting in ("HELLO", "HI"):
@@ -443,10 +446,12 @@ def test_pure():
     p = runner.text_problem("greeting", "HELLO!w", "r12")
     check(p.id == "text.greeting_chars" and dict(p.fields)["chars"] == "!w", "greeting bad characters named")
     import build_r12greet
-    check(set(build_r12greet.SEG7) == set(runner.SEG7_CHARS) and build_r12greet.SEG7 == runner._SEG7_MAP,
-          "SEG7 copy equals build_r12greet.SEG7")
-    for t in ("HELLO", "Hi 2026", "a-b_c", "0123456789"):
-        check(runner.slot_text("r12", "greeting", t) == build_r12greet.encode_greeting(t), f"greeting bytes {t}")
+    check(build_r12greet.SEG7 == dict(models.SEG7), "models.SEG7 equals the builder's own copy")
+    for t, cells in (("HELLO", "767938383f"), ("Hi 2026", "7610005b3f5b7d"), ("a-b_c", "77407c0858"),
+                     ("0123456789", "3f065b4f666d7d077f6f"), ("NopQrStUuYJl", "545c7367506d783e1c6e1e38")):
+        want = bytes(4) + bytes.fromhex(cells).ljust(16, b"\0") + bytes(5)
+        check(runner.slot_text("r12", "greeting", t) == want, f"greeting bytes {t}")
+        check(build_r12greet.encode_greeting(t) == want, f"greeting bytes {t}: the builder's encoder")
     check(runner.slot_text("r09", "name", "Bob") == b"Bob".ljust(16, b"\0") and
           runner.slot_text("r12", "name", "Blue R12") == b"Blue R12".ljust(20, b"\0"), "name bytes")
     for model, kind, text in (("r09", "name", "x" * 16), ("r12", "name", "x" * 20), ("r09", "greeting", "HI")):

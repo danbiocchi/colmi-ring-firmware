@@ -1,13 +1,14 @@
 """mutate_ringupdate.py -- mutation check of the one engine (M1): weakens one gate at a time in a temporary copy of
-tools/ and runs the suites that must notice. No Bluetooth, no ring, no firmware file.
+tools/ and build.py and runs the suites that must notice. No Bluetooth, no ring, no firmware file.
 
-Each mutation names its file (ringupdate.py, ringlink.py or ringcheck.py) and its Appendix A code. The copy is
-<tmp>/proj/tools/ (so the tools' PROJECT is <tmp>/proj); the suites run there with -I -B, their temp folder inside
-<tmp>. A mutation is killed when a suite prints a FAIL line (and exits non-zero); a run that only crashes without a
-FAIL line, or passes, counts as surviving. Suites per file:
+Each mutation names its file (ringupdate.py, ringlink.py, ringcheck.py or models.py) and its Appendix A code. The copy
+is <tmp>/proj/tools/ and <tmp>/proj/build.py (so the tools' PROJECT is <tmp>/proj); the suites run there with -I -B,
+their temp folder inside <tmp>. A mutation is killed when a suite prints a FAIL line (and exits non-zero); a run that
+only crashes without a FAIL line, or passes, counts as surviving. Suites per file:
     ringupdate.py -> test_ringupdate.py --quick
     ringcheck.py  -> test_ringcheck.py --quick
     ringlink.py   -> test_ringlink.py, then test_ringupdate.py --quick, then test_ringcheck.py --quick
+    models.py     -> test_models.py (the greeting rule)
 (stopping at the first suite that kills it). Both models are covered: the suites run every case for the R09 and the
 R12 where it applies.
 
@@ -28,10 +29,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TIME_LIMIT = 900
 SUITES = {"ringupdate.py": (("test_ringupdate.py", "--quick"),),
           "ringcheck.py": (("test_ringcheck.py", "--quick"),),
-          "ringlink.py": (("test_ringlink.py",), ("test_ringupdate.py", "--quick"), ("test_ringcheck.py", "--quick"))}
+          "ringlink.py": (("test_ringlink.py",), ("test_ringupdate.py", "--quick"), ("test_ringcheck.py", "--quick")),
+          "models.py": (("test_models.py",),)}
 F = "if False:"
 
-U, L, C = "ringupdate.py", "ringlink.py", "ringcheck.py"
+U, L, C, M = "ringupdate.py", "ringlink.py", "ringcheck.py", "models.py"
 MUTATIONS = [
     # ---- ringupdate.py: the image (U1-U12, E5)
     ("U1 fwbuild FAIL checks ignored", U, 'for lvl, m in img.checks() if lvl == "FAIL"]',
@@ -399,6 +401,10 @@ MUTATIONS = [
     ("I2 the watchdog has no hard timer", L,
      "threading.Timer(seconds, self._bark), threading.Timer(seconds + models.HARD_GRACE, self._exit)]",
      "threading.Timer(seconds, self._bark)]"),
+    # ---- models.py: the greeting rule (E4)
+    ("E4 greeting length", M, "    if not 1 <= len(text) <= GREETING_MAX:", "    " + F),
+    ("E4 greeting characters", M, "    if any(seg7_cell(c) is None for c in text):", "    " + F),
+    ("E4 greeting of spaces only", M, '    if not text.strip(" "):', "    " + F),
 ]
 
 
@@ -412,6 +418,7 @@ def copy_tools(tmp, fname=None, old=None, new=None):
     for n in os.listdir(HERE):
         if n.endswith(".py"):
             shutil.copy(os.path.join(HERE, n), folder)
+    shutil.copy(os.path.join(os.path.dirname(HERE), "build.py"), os.path.dirname(folder))      # test_models imports it
     if fname:
         p = os.path.join(folder, fname)
         with open(p, encoding="utf-8") as f:

@@ -1,8 +1,8 @@
 """models.py -- the two rings this project updates, as data: identity strings, names, image layout, limits, time
-limits and the published stock sha256 values, plus the pure name rules (name_key, claimed_model, name_problem,
-may_advertise). No I/O, no Bluetooth: ringlink, ringupdate, ringcheck, sysble, stockrebuild, knownbuilds and the
-updater read every ring fact from here, and test_models.py pins each value against the tools that already use it
-(build.py, fwbuild.py, r12update.py, r12read.py, fwupdate.py, r09_find.py).
+limits and the published stock sha256 values, plus the pure text rules (name_key, claimed_model, name_problem,
+may_advertise, seg7_cell, greeting_problem). No I/O, no Bluetooth: ringlink, ringupdate, ringcheck, sysble,
+stockrebuild, knownbuilds and the updater read every ring fact from here, and test_models.py pins each value against
+the tools that already use it (build.py, fwbuild.py, r12update.py, r12read.py, fwupdate.py, r09_find.py).
 
     import models
     m = models.MODELS["r09"]          # or models.R09 / models.R12
@@ -108,7 +108,15 @@ RING_ADV_PREFIX = bytes.fromhex("fee7")
 # ---- names (S3, S4, S6; E4)
 RINGLIKE = re.compile(r"COLMI|\bR[01]\d_|\bR[01]\d\b", re.I)      # any name that may be a ring (r12update U16)
 STOCK_LIKE = re.compile(r"COLMI R1|COLMI Ring|RING 2", re.I)      # in no custom name, either model (E4)
-GREETING_DEFAULT, GREETING_MAX = "HELLO", 16              # characters; the set is build_r12greet.SEG7
+GREETING_DEFAULT, GREETING_MAX = "HELLO", 16              # characters, each one a key of SEG7 in either case
+
+# ---- the characters a 7-segment cell of the R12's screen can show, and their segment bits (a=0x01 b=0x02 c=0x04
+# d=0x08 e=0x10 f=0x20 g=0x40). build_r12greet.py holds its own copy on purpose (E4); test_runner.py compares the two.
+SEG7 = MappingProxyType({
+    " ": 0x00, "-": 0x40, "_": 0x08, "0": 0x3F, "1": 0x06, "2": 0x5B, "3": 0x4F, "4": 0x66, "5": 0x6D, "6": 0x7D,
+    "7": 0x07, "8": 0x7F, "9": 0x6F, "A": 0x77, "b": 0x7C, "C": 0x39, "c": 0x58, "d": 0x5E, "E": 0x79, "F": 0x71,
+    "G": 0x3D, "H": 0x76, "h": 0x74, "I": 0x30, "i": 0x10, "J": 0x1E, "L": 0x38, "n": 0x54, "O": 0x3F, "o": 0x5C,
+    "P": 0x73, "q": 0x67, "r": 0x50, "S": 0x6D, "t": 0x78, "U": 0x3E, "u": 0x1C, "y": 0x6E})
 KEY_RE = re.compile(r"[0-9A-F]{4}")                       # a ring key: last two address bytes, upper-case hex
 
 SYSTEMS = ("windows", "macos", "linux")
@@ -236,3 +244,25 @@ def may_advertise(model_key, name):
     name_problem accepts. KeyError for an unknown model."""
     stock = isinstance(name, str) and MODELS[model_key].name_re.fullmatch(name)
     return bool(stock) or name_problem(model_key, name) is None
+
+
+# ---- the R12's greeting (E4). Pure functions.
+def seg7_cell(ch):
+    """The cell value for one character: its own, else its upper case's, else its lower case's (the screen shows some
+    letters in one case only). None when a cell cannot show it; 0 is the space."""
+    return next((SEG7[c] for c in (ch, ch.upper(), ch.lower()) if c in SEG7), None)
+
+
+def greeting_problem(text):
+    """E4. Why `text` cannot be the R12's greeting, or None.
+      "length"   not 1 to GREETING_MAX characters       "chars"   a character a 7-segment cell cannot show
+      "blank"    only spaces"""
+    if not isinstance(text, str):
+        return "chars"
+    if not 1 <= len(text) <= GREETING_MAX:
+        return "length"
+    if any(seg7_cell(c) is None for c in text):
+        return "chars"
+    if not text.strip(" "):
+        return "blank"
+    return None

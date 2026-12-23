@@ -608,7 +608,7 @@ the milestones M1-M8 cited in the code come from an unpublished plan; the code i
 
 | Path | What it is |
 |---|---|
-| `tools/models.py` | the two rings as data: identity strings, names, layout, limits, waits, stock sha256, owner switch `restart_proven` (R12 True, R09 False) |
+| `tools/models.py` | the two rings as data: identity strings, layout, limits, waits, stock sha256, the rules for a name and a greeting, owner switch `restart_proven` (R12 True, R09 False) |
 | `tools/knownbuilds.py` | every known build by sha256 (exact or name/greeting family), what a ring may run, receive or be given; owner switches `V11_PROVEN_RECEIVER`, `R12G2_PROVEN_RECEIVER` (both True); `self_check()` (A4) against `build.py` `PUBLISHED` |
 | `tools/stockrebuild.py` | rebuilds the stock file from a ring's in-flash image by undoing known layers; sha256 must equal the stock value (D9) |
 | `tools/ringlink.py` | the one Link to a ring (connect, identity, layout, 6E40 `03`/`c0` only, DE5B pieces), child protocol, journal file and lock, records, scrubber, watchdog |

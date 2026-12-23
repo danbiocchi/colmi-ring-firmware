@@ -40,12 +40,11 @@ MUTANTS = [
      "why = models.name_problem(\"r09\", text) if text else None", PURE),
     ("E4 a text the model does not take", R, "    if given:\n        raise ValueError(\"a text this model's",
      "    if False:\n        raise ValueError(\"a text this model's", PURE),
-    ("E4 greeting length", R, "if not 1 <= len(text) <= models.GREETING_MAX:",
-     "if not 0 <= len(text) <= models.GREETING_MAX:", PURE),
-    ("E4 greeting chars", R, "        if bad:                                                                           # E4",
-     "        if False:", PURE),
-    ("E4 greeting blank", R, [("        if not text.strip(\" \"):                                                           # E4\n            return msg(\"text.greeting_blank\")",
-                               "        if False:\n            return msg(\"text.greeting_blank\")")], None, PURE),
+    # the greeting rule itself (models.greeting_problem) has its mutants in tools/mutate_ringupdate.py
+    ("E4 greeting length", R, "            return msg(\"text.greeting_length\")", "            return None", PURE),
+    ("E4 greeting chars", R, "            return msg(\"text.greeting_chars\", chars=bad.encode(\"ascii\", \"backslashreplace\").decode(\"ascii\"))",
+     "            return None", PURE),
+    ("E4 greeting blank", R, "            return msg(\"text.greeting_blank\")", "            return None", PURE),
     # ---- battery, grey reasons
     ("D10 percent", R, "percent >= models.RING_BATTERY_MIN       # D10", "percent >= 0       # D10", PURE),
     ("D10 charging", R, "return bool(charging) and isinstance(percent, int)", "return isinstance(percent, int)",

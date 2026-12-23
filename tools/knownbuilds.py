@@ -171,10 +171,8 @@ KNOWN = MappingProxyType({
 RECOMMENDED = MappingProxyType({"r09": "v11", "r12": "r12h1"})
 OFFER_ORDER = MappingProxyType({"r09": ("v11", "h1", "stock"), "r12": ("r12h1", "r12g2", "stock")})
 
-# build_r12greet.SEG7 values: the bytes a 7-segment greeting cell can hold (test_stockrebuild pins this set)
-SEG7_VALUES = frozenset((0x00, 0x06, 0x07, 0x08, 0x10, 0x1C, 0x1E, 0x30, 0x38, 0x39, 0x3D, 0x3E, 0x3F, 0x40, 0x4F,
-                         0x50, 0x54, 0x58, 0x5B, 0x5C, 0x5E, 0x66, 0x67, 0x6D, 0x6E, 0x6F, 0x71, 0x73, 0x74, 0x76,
-                         0x77, 0x78, 0x79, 0x7C, 0x7D, 0x7F))
+# the bytes a 7-segment greeting cell can hold (test_stockrebuild pins this set against build_r12greet.SEG7)
+SEG7_VALUES = frozenset(models.SEG7.values())
 GREETING_PRE, GREETING_POST = 4, 5                         # blank cells around the 16 text cells (build_r12greet)
 
 TEXT_SLOTS = MappingProxyType({
@@ -360,7 +358,7 @@ def with_defaults(model, inflash, kinds):
 def text_valid(slot, text):
     """True if `text` is a slot value a builder can make: name = 1 to slot length - 1 printable ASCII then NUL padding
     (build_named, build_r12named), and no % when the slot is a format text (the R12's: its default holds one);
-    greeting = 4 zero bytes, 16 cells each a build_r12greet.SEG7 value with at least one non-zero, 5 zero bytes.
+    greeting = 4 zero bytes, 16 cells each a models.SEG7 value with at least one non-zero, 5 zero bytes.
     A name that imitates a model is not looked for here (models.name_problem, before a build)."""
     if not isinstance(text, (bytes, bytearray)) or len(text) != len(slot.default):
         return False
@@ -455,6 +453,26 @@ def offered(model):
         out.append(KNOWN[model][key])
         out += [b for b in KNOWN[model].values() if b.texts and b.parent == key and b.offered]
     return out
+
+
+def text_kinds(model, base):
+    """The kinds of text the program may give the exact build `base`: every kind one of its offered families holds, in
+    TEXT_SLOTS order; () for a build that takes none. KeyError if the model or the build is unknown."""
+    base = KNOWN[model][base].key
+    kinds = {k for b in KNOWN[model].values() if b.texts and b.parent == base and b.offered for k in b.texts}
+    return tuple(s.kind for s in TEXT_SLOTS[model] if s.kind in kinds)
+
+
+def build_with(model, base, kinds):
+    """The Build that is the exact build `base` with exactly the texts `kinds` (any order) changed: `base` itself for
+    none. KeyError if the model or `base` is unknown, or the table has no such family."""
+    build, want = KNOWN[model][base], frozenset(kinds)
+    if not want:
+        return build
+    fams = [b for b in KNOWN[model].values() if b.texts and b.parent == base and frozenset(b.texts) == want]
+    if len(fams) != 1:
+        raise KeyError(f"{model} {base} with {sorted(want)}")
+    return fams[0]
 
 
 def _need(cond, text):

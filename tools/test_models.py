@@ -282,6 +282,31 @@ def t_may_advertise():
         check(True, "")
 
 
+def t_greeting():
+    """E4: models.greeting_problem and seg7_cell, fixed answers; the builder's own encoder refuses the same texts."""
+    p = M.greeting_problem
+    for text, want in (("HELLO", None), ("HI 2026", None), ("A", None), ("H" * 16, None), (" -- ", None),
+                       ("", "length"), ("H" * 17, "length"), (" " * 17, "length"),
+                       (" ", "blank"), ("    ", "blank"), (" " * 16, "blank"),
+                       ("HELLO!", "chars"), ("w", "chars"), ("K", "chars"), ("A\tB", "chars"), ("caf\u20ac", "chars"),
+                       ("jBDQRl", None),                   # each in the map in the other case only
+                       (None, "chars"), (b"HELLO", "chars"), (7, "chars")):
+        eq(p(text), want, f"E4 greeting {text!r}")
+    for ch, want in ((" ", 0), ("H", 0x76), ("h", 0x74), ("B", 0x7C), ("b", 0x7C), ("e", 0x79), ("E", 0x79),
+                     ("w", None), ("!", None), ("\u20ac", None)):
+        eq(M.seg7_cell(ch), want, f"the 7-segment cell of {ch!r}")
+    eq(p(M.GREETING_DEFAULT), None, "E4 the default greeting is allowed")
+    import build_r12greet
+    eq(M.GREETING_MAX, build_r12greet.GREETING_CELLS, "E4 greeting length = the builder's cells")
+    for text in ("HELLO", "jBDQRl", "", "H" * 17, "    ", "w", "HELLO!", "A\tB"):
+        try:
+            build_r12greet.encode_greeting(text)
+            made = True
+        except ValueError:
+            made = False
+        eq(made, p(text) is None, f"E4 greeting {text!r}: the rule and the builder agree")
+
+
 def t_builders():
     eq((fwbuild.WRAP, fwbuild.HDR, fwbuild.MAGIC, fwbuild.DIGEST_OFF, fwbuild.BODY_SAFE_MAX, fwbuild.OTA_TOTAL_MAX,
         fwbuild.NOT_READY), (M.WRAP, M.HDR, M.MAGIC, M.DIGEST_OFF, M.BODY_SAFE_MAX, M.TOTAL_MAX, M.NOT_READY),
@@ -328,7 +353,8 @@ def t_engine():
 
 
 def main():
-    for t in (t_old_literals, t_r12, t_shared, t_r09, t_advertising, t_names, t_may_advertise, t_builders, t_engine):
+    for t in (t_old_literals, t_r12, t_shared, t_r09, t_advertising, t_names, t_may_advertise, t_greeting, t_builders,
+              t_engine):
         try:
             t()
         except Exception as ex:

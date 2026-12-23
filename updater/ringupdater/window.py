@@ -11,7 +11,7 @@ Gates kept here as a second line behind the runner (the runner decides; the wind
   S7   Install on the confirm dialog only when nothing blocks, every check passed and every required tick is set.
   I16  No Stop in steps 3 and 4; closing the window while the update is sent is refused with a plain text.
   decision 1  macOS and Linux: the "first on this system" tick is always required until a real run exists there.
-  decision 2  only the targets of runner.BASE_CHOICES are shown for each model, each with its own label.
+  decision 2  only the targets of knownbuilds.OFFER_ORDER are shown for each model, each with its own label.
   A3   once the runner says this copy is damaged, Install stays off for the rest of the run.
   A1   the entry (__main__.py) opens this window only while it holds the one-copy lock.
 """
@@ -31,7 +31,8 @@ from ringupdater import runner as R
 from ringupdater import texts
 from ringupdater import hostcheck
 
-import models                                             # tools/ is on sys.path (runner puts it there)
+import knownbuilds                                        # tools/ is on sys.path (runner puts it there)
+import models
 
 POLL_MS = 100                     # interfaces2.md 2.1: poll runner.events every 100 ms
 EVENTS_PER_TICK = 50              # at most this many events per poll, so a burst never stalls the window
@@ -386,9 +387,9 @@ class App:
 
     # ---- Screen 2
     def _offered(self, v):
-        """decision 2: exactly the runner's base choices for this model, in that order, each with the label and text
+        """decision 2: exactly the program's base choices for this model, in that order, each with the label and text
         fields of its own build; anything else is dropped."""
-        allowed = R.BASE_CHOICES.get(v.model, ())
+        allowed = knownbuilds.OFFER_ORDER.get(v.model, ())
         by = {c.build: c for c in v.choices if c.build in allowed
               and getattr(c.label, "id", None) == R.CHOICE_TEXT_ID.get((v.model, c.build))
               and c.text_kinds == R.BASE_TEXTS.get(c.build, ())}

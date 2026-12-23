@@ -932,6 +932,29 @@ LAYER_COUNTS = {("r09", "v11"): (18, 0), ("r09", "v10"): (103, 1), ("r09", "h1")
                 ("r12", "r12h1"): (31, 1), ("r12", "r12u1"): (5, 2)}
 
 
+def test_build_with():
+    """The texts a base may be given, and the build that is a base with exactly those texts changed."""
+    for model, takes in (("r09", {"v11": ("name",)}), ("r12", {"r12h1": ("name",), "r12g2": ("name", "greeting")})):
+        for key, b in K.KNOWN[model].items():               # 1.0 has a named family that is not offered: takes none
+            check(K.text_kinds(model, key) == takes.get(key, ()), f"text_kinds {model} {key}: {takes.get(key, ())}",
+                  K.text_kinds(model, key))
+            check(K.build_with(model, key, ()) is b, f"build_with {model} {key} and no text: the build itself")
+    for model, base, kinds, want in (("r09", "v11", ("name",), "v11-named"), ("r12", "r12h1", ("name",), "r12h1-named"),
+                                     ("r12", "r12g2", ("greeting",), "r12g2-text"),
+                                     ("r12", "r12g2", ("name",), "r12g2-named"),
+                                     ("r12", "r12g2", ("name", "greeting"), "r12g2-text-named"),
+                                     ("r12", "r12g2", ("greeting", "name"), "r12g2-text-named")):
+        got = K.build_with(model, base, kinds)
+        check(got is K.KNOWN[model][want], f"build_with {model} {base} {kinds}: {got.key}")
+    for args in (("r09", "h1", ("name",)), ("r09", "stock", ("name",)), ("r09", "v11", ("greeting",)),
+                 ("r12", "r12h1", ("greeting",)), ("r12", "r12h1", ("name", "greeting")), ("r12", "stock", ("name",)),
+                 ("r12", "r12g2-orig", ("name",)), ("r12", "r12g2-named", ("greeting",)), ("r12", "v11", ()),
+                 ("r99", "stock", ())):
+        check(raises(lambda: K.build_with(*args), KeyError) is not None, f"build_with refuses {args}")
+    for args in (("r12", "v11"), ("r99", "stock")):
+        check(raises(lambda: K.text_kinds(*args), KeyError) is not None, f"text_kinds refuses {args}")
+
+
 def test_real_table():
     check(raises(K.self_check, AssertionError) is None, "A4: the real table passes self_check with the repo's build.py")
     pub = K.published_sha256()
@@ -955,6 +978,7 @@ def test_real_table():
           and [b.key for b in K.offered("r12")] == ["r12h1", "r12h1-named", "r12g2", "r12g2-text", "r12g2-named",
                                                       "r12g2-text-named", "stock"],
           "offered (decision 2): R09 1.1, 1.1 named, h1, stock; R12 r12h1, r12g2, their named / greeting forms, stock")
+    test_build_with()
     test_real_families()
     for model, m in models.MODELS.items():
         check(K.identify_by_header(model, m.firmware[0], bytes(HDR)) == K.HeaderMatch(),

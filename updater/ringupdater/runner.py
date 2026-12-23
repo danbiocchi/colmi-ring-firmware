@@ -55,9 +55,11 @@ TESTED_SYSTEMS = ("windows",)                               # systems where this
 CHILD_KINDS = ("identify", "preread", "build", "dryrun", "install", "check")
 IDLE = ("find", "list", "details", "result", "blocked")    # screens where About actions may run
 
-# ---- choices: a base choice and its texts; the target build key follows from both (target_key)
-BASE_CHOICES = {"r09": ("v11", "h1", "stock"), "r12": ("r12h1", "r12g2", "stock")}
-BASE_TEXTS = {"v11": ("name",), "r12h1": ("name",), "r12g2": ("greeting", "name")}      # its fields, top to bottom
+# ---- choices: a base choice (knownbuilds.OFFER_ORDER) and its texts; the target build key follows from both
+# (target_key). BASE_TEXTS: the text fields of each base that takes a text, top to bottom.
+FIELD_ORDER = ("greeting", "name")
+BASE_TEXTS = {base: tuple(sorted(kinds, key=FIELD_ORDER.index)) for model, bases in knownbuilds.OFFER_ORDER.items()
+              for base in bases for kinds in (knownbuilds.text_kinds(model, base),) if kinds}
 TEXT_DEFAULT = {"name": "", "greeting": models.GREETING_DEFAULT}      # the text of a field nobody has typed in
 MODEL_TEXTS = {"r09": ("name",), "r12": ("greeting", "name")}         # the only texts a model's build.py chain takes
 CHOICE_TEXT_ID = {("r09", "v11"): "choice.v11", ("r09", "h1"): "choice.h1", ("r09", "stock"): "choice.stock_r09",
@@ -73,8 +75,6 @@ NAME_WHY = {"length": "text.name_length", "chars": "text.name_chars", "percent":
             "blank": "text.name_blank", "model": "text.name_model"}   # models.name_problem -> text id
 # the words text.name_model shows (test_runner checks each one against models.name_problem), and a factory name
 NAME_REFUSED = {"r09": ("R12, RT11", "R09_12AB"), "r12": ("R09, RT09", "R12_12AB")}
-# build_r12greet.SEG7 characters (test_runner pins this set against the builder; the window may not import it)
-SEG7_CHARS = frozenset(" -_0123456789AbCcdEFGHhIiJLnOoPqrStUuy")
 
 # ---- times
 MINUTES = {"r09": 13, "r12": 22}                            # Screen 2 "About N minutes" (plan 1, Windows)
@@ -136,7 +136,7 @@ class Row:
 
 @dataclass(frozen=True)
 class Choice:
-    build: str                    # base choice key (BASE_CHOICES)
+    build: str                    # base choice key (knownbuilds.OFFER_ORDER)
     label: Message
     recommended: bool
     text_kinds: tuple             # BASE_TEXTS of the build: () | ("name",) | ("greeting", "name")
@@ -390,23 +390,26 @@ def parse_event(line):
 
 
 def target_key(model, base, texts):
-    """The knownbuilds key of a choice with `texts` = {kind: text}: the base itself, + "-text" with a greeting other
-    than HELLO (r12g2), + "-named" with a name (v11, r12h1, r12g2). A missing text is its default (TEXT_DEFAULT); a
+    """The knownbuilds key of a choice with `texts` = {kind: text}: the base itself, or its build with the texts that
+    differ from their default (a greeting other than HELLO, a name). A missing text is its default (TEXT_DEFAULT); a
     text the base does not take counts for nothing. ValueError for a base not offered for the model."""
-    if base not in BASE_CHOICES.get(model, ()):
+    if base not in knownbuilds.OFFER_ORDER.get(model, ()):
         raise ValueError(f"not a choice for {model!r}: {base!r}")
     takes, texts = BASE_TEXTS.get(base, ()), texts or {}
     own = "greeting" in takes and not is_default_greeting(texts.get("greeting"))
-    return base + ("-text" if own else "") + ("-named" if "name" in takes and texts.get("name") else "")
+    named = "name" in takes and bool(texts.get("name"))
+    changed = [k for k, differs in (("greeting", own), ("name", named)) if differs]
+    return knownbuilds.build_with(model, base, changed).key
 
 
-def build_texts(target, texts):
-    """{kind: text} for build.py: exactly what makes `target`. The greeting is HELLO, spelled so, for a target whose
-    greeting is the default (its cells are; "HELL0" is the published r12g2). {} for a target without texts."""
-    out = {}
-    if target.startswith("r12g2"):
-        out["greeting"] = texts["greeting"] if "-text" in target else models.GREETING_DEFAULT
-    if target.endswith("-named"):
+def build_texts(model, target, texts):
+    """{kind: text} for build.py: exactly what makes `target`. A target whose base takes a greeting always gets one:
+    HELLO, spelled so, when its greeting is the default (its cells are; "HELL0" is the published r12g2). {} for a
+    target without texts."""
+    build, out = knownbuilds.KNOWN[model][target], {}
+    if "greeting" in BASE_TEXTS.get(build.parent if build.texts else build.key, ()):
+        out["greeting"] = texts["greeting"] if "greeting" in build.texts else models.GREETING_DEFAULT
+    if "name" in build.texts:
         out["name"] = texts["name"]
     return out
 
@@ -469,15 +472,10 @@ def text_note(kind, text, base, *, exact=None, guess=None, name=""):
     return None
 
 
-def _seg7_ok(ch):
-    return any(c in SEG7_CHARS for c in (ch, ch.upper(), ch.lower()))
-
-
 def text_problem(kind, text, model):
     """E4 rules before any build: None or the Message why (NAME_WHY, text.greeting_length / greeting_chars /
-    greeting_blank). Name: models.name_problem, the only copy of the rule; an empty name is no name (the name is
-    optional). Greeting: 1..models.GREETING_MAX, every character a 7-segment cell can show, not only spaces (build.py
-    refuses that too: build_r12greet.GREETING_BLANK). ValueError for a text this model does not take."""
+    greeting_blank). Name: models.name_problem; an empty name is no name (the name is optional). Greeting:
+    models.greeting_problem. ValueError for a text this model does not take."""
     if not isinstance(text, str):
         raise ValueError("a text is a string")
     if kind not in MODEL_TEXTS.get(model, ()):
@@ -491,13 +489,14 @@ def text_problem(kind, text, model):
             return msg(NAME_WHY[why], refused=words, factory=factory)
         return msg(NAME_WHY[why]) if why is not None else None
     if kind == "greeting":
-        if not 1 <= len(text) <= models.GREETING_MAX:                                     # E4
+        why = models.greeting_problem(text)                                               # E4
+        if why == "length":
             return msg("text.greeting_length")
-        bad = "".join(sorted({c for c in text if not _seg7_ok(c)}))
-        if bad:                                                                           # E4
-            return msg("text.greeting_chars", chars=bad.encode("ascii", "backslashreplace").decode("ascii"))
-        if not text.strip(" "):                                                           # E4
+        if why == "blank":
             return msg("text.greeting_blank")
+        if why is not None:                                                               # "chars": say which
+            bad = "".join(sorted({c for c in text if models.seg7_cell(c) is None}))
+            return msg("text.greeting_chars", chars=bad.encode("ascii", "backslashreplace").decode("ascii"))
         return None
     raise ValueError(f"unknown text kind {kind!r}")
 
@@ -513,7 +512,7 @@ def slot_text(model, kind, text):
         if len(raw) >= len(slot.default):
             raise ValueError("name too long for the slot")
         return raw.ljust(len(slot.default), b"\0")
-    seg = getattr(knownbuilds, "SEG7_MAP", None) or _SEG7_MAP
+    seg = models.SEG7
     cells = []
     for ch in text:
         for c in (ch, ch.upper(), ch.lower()):
@@ -524,14 +523,6 @@ def slot_text(model, kind, text):
             raise ValueError("a character a 7-segment cell cannot show")
     pre, post = knownbuilds.GREETING_PRE, knownbuilds.GREETING_POST
     return bytes(pre) + bytes(cells) + bytes(models.GREETING_MAX - len(cells)) + bytes(post)
-
-
-# build_r12greet.SEG7 (pinned by test_runner against the builder)
-_SEG7_MAP = {" ": 0x00, "-": 0x40, "_": 0x08, "0": 0x3F, "1": 0x06, "2": 0x5B, "3": 0x4F, "4": 0x66, "5": 0x6D,
-             "6": 0x7D, "7": 0x07, "8": 0x7F, "9": 0x6F, "A": 0x77, "b": 0x7C, "C": 0x39, "c": 0x58, "d": 0x5E,
-             "E": 0x79, "F": 0x71, "G": 0x3D, "H": 0x76, "h": 0x74, "I": 0x30, "i": 0x10, "J": 0x1E, "L": 0x38,
-             "n": 0x54, "O": 0x3F, "o": 0x5C, "P": 0x73, "q": 0x67, "r": 0x50, "S": 0x6D, "t": 0x78, "U": 0x3E,
-             "u": 0x1C, "y": 0x6E}
 
 
 def needs_charger_tick(battery):
@@ -1621,7 +1612,7 @@ class Runner:
                                    r["identity"], None), "install", 0, notice, can_check)
         running = r["exact"].key if r["exact"] is not None else None
         choices = []
-        for base in BASE_CHOICES[model]:
+        for base in knownbuilds.OFFER_ORDER[model]:
             # a choice with a text stays open: the same firmware with another name or greeting is an update (until the
             # text differs, grey_reason greys Install)
             same = running is not None and base not in BASE_TEXTS and running == target_key(model, base, {})
@@ -1749,7 +1740,7 @@ class Runner:
         self.states = ["todo"] * 5
         seq_id = secrets.token_hex(16)                                                    # per confirm
         work = os.path.join(self.paths.work_dir, seq_id)
-        wanted = build_texts(target, given)
+        wanted = build_texts(model, target, given)
         greeting = wanted.get("greeting")
         self.secrets = tuple(x for k, x in wanted.items() if (k, x) != ("greeting", models.GREETING_DEFAULT))
         for x in self.secrets:
@@ -1907,7 +1898,7 @@ class Runner:
         if st.cls in ("check_first", "blocked"):                                           # A5
             return self._before_02("result.check_first")
         journal_before = st.state
-        new_name = build_texts(target, given).get("name")
+        new_name = build_texts(model, target, given).get("name")
         if new_name:                                                                       # S3: before step 3
             try:
                 with self._lock:
@@ -1967,7 +1958,7 @@ class Runner:
             tgt = stock_target(model, stock, running_inflash)
             data = stock
         else:
-            wanted = build_texts(target, given)
+            wanted = build_texts(model, target, given)
             outs = ("out", "out2") if target in TEXT_PARENT else ("out",)                  # E4: built twice
             files, built = [], None
             for out in outs:
