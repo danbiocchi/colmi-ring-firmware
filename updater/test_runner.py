@@ -7,6 +7,11 @@ replaced (interfaces.md 5.4) by updater/faketool.py: "ring" runs the REAL ringch
 fakebleak + fakering_py (one persistent synthetic ring per world file), "build" stands in for build.py (real builds
 need the vendor files), "script" is a scripted child for the exit-code tables. Every image is synthetic.
 
+Tests that only ask what a child's answer means are marked @in_memory(): toolrun.run_tool is replaced and the "script"
+and "build" children are played in this process (faketool.MemoryChild) by the code the processes run.
+test_child_contract holds both kinds of child against each other. Tests about processes (kill, Stop, crash, detach, the
+real tools) are marked @real_processes and fail when run_tool is not the real one.
+
 Covers: both models end to end (details only; Original COLMI; 1.1 with a name; r12h1; r12g2 with a greeting); every
 child exit code at every step -> screen and text (tables written here from interfaces2.md 2.6, not from the
 runner); a crash between every pair of journal writes, then a restart (05 maybe sent goes to Check, never Install);
@@ -30,8 +35,10 @@ import fakebleak                                            # noqa: E402
 fakebleak.install()
 import contextlib                                           # noqa: E402
 import datetime                                             # noqa: E402
+import functools                                            # noqa: E402
 import getpass                                              # noqa: E402
 import glob                                                 # noqa: E402
+import inspect                                              # noqa: E402
 import json                                                 # noqa: E402
 import math                                                 # noqa: E402
 import queue                                                # noqa: E402
@@ -114,6 +121,48 @@ class FastClock(runner.Clock):
 
 
 runner.CLOCK = FastClock()
+
+
+# ------------------------------------------------------------------------------------------ the two kinds of child
+RUN_TOOL = toolrun.run_tool                                 # starts processes
+
+
+def memory_run_tool(name, args, stdin_json=None, *, out=None, detach=False):
+    """toolrun.run_tool without a process: the same command, the same JSON line on stdin, a faketool.MemoryChild. It
+    keeps I16 in sight, which no child in memory can show: install starts detached, every other kind does not."""
+    argv = toolrun.command(name, args)
+    kind = stdin_json.get("kind") if isinstance(stdin_json, dict) else name
+    check(detach is (kind == "install") and out is None, f"I16: {name} {kind} started with detach={detach}, out={out}")
+    if not all(isinstance(x, str) for x in argv):
+        raise TypeError(f"a process takes strings only: {argv}")
+    p = faketool.MemoryChild(argv[argv.index(FT) + 1:])
+    if stdin_json is not None:
+        try:
+            p.stdin.write(json.dumps(stdin_json) + "\n")
+            p.stdin.flush()
+        except OSError:
+            pass
+    return p
+
+
+@contextlib.contextmanager
+def in_memory():
+    """Inside, or in a test marked with it, the runner's children are played in this process."""
+    check(toolrun.run_tool is RUN_TOOL, "in_memory: run_tool was already replaced")
+    toolrun.run_tool = memory_run_tool
+    try:
+        yield
+    finally:
+        toolrun.run_tool = RUN_TOOL
+
+
+def real_processes(test):
+    """Marks a test whose children must be real processes."""
+    @functools.wraps(test)
+    def run():
+        check(toolrun.run_tool is RUN_TOOL, f"{test.__name__}: run_tool is the real one")
+        test()
+    return run
 
 
 # ------------------------------------------------------------------------------------------ harness
@@ -572,61 +621,31 @@ def CR(kind, code, ref=None, flags=None, stop=False, events=()):
 
 
 def test_decide_tables():
-    """Every exit code of every child -> decision, as pure functions (interfaces2.md 2.6). The e2e tables below run
-    the same rows through real child processes."""
+    """Exit codes -> decision, as pure functions (interfaces2.md 2.6): the rows test_identify_codes, test_preread_codes,
+    test_build_codes, test_dryrun_codes, test_install_codes and test_check_codes do not put through the runner with
+    the same facts, and those a decide_* mutant dies by."""
     # identify
-    for code, ref, want in ((0, None, ("details", None)), (14, ("C3", "x"), ("details", "*")),
-                            (10, ("S4", "many"), ("list", None)), (10, ("S4", "none"), ("find", "find.none")),
-                            (10, ("S6", "twins"), ("find", "find.twins")),
-                            (10, ("S5", "mismatch"), ("find", "find.mismatch")), (10, None, ("find", "find.mismatch")),
-                            (12, ("S1", "off"), ("find", "find.bt_off")),
-                            (12, ("S1", "denied"), ("find", "find.bt_denied_linux")),
-                            (12, ("S1", "missing"), ("find", "find.bt_missing")),
-                            (12, ("S2", "scan_failed"), ("find", "find.scan_failed")),
-                            (13, None, ("find", "find.connect")), (11, None, ("find", "find.read")),
-                            (15, None, ("find", "find.read")), (16, None, ("find", "find.read")),
-                            (20, None, ("find", "find.read")), (2, None, ("find", "find.internal")),
-                            (17, None, ("find", "find.internal")), (None, None, ("find", "find.internal"))):
+    for code, ref, want in ((10, None, ("find", "find.mismatch")), (None, None, ("find", "find.internal"))):
         d = runner.decide_identify(CR("identify", code, ref), "linux")
         got = (d.screen, d.message.id if d.message else None)
-        ok = got[0] == want[0] and (want[1] == "*" and got[1] or got[1] == want[1])
-        check(ok, f"decide_identify {code} {ref}: {got}")
+        check(got == want, f"decide_identify {code} {ref}: {got}")
     # preread
-    for code, ref, stop, want in ((0, None, False, None), (14, None, False, "result.not_same_ring"),
-                                  (24, None, False, "result.not_recognised"),
-                                  (10, ("S4", "none"), False, "result.not_found"),
-                                  (10, ("S4", "many"), False, "result.many"),
-                                  (10, ("S6", "twins"), False, "result.twins"),
-                                  (10, ("I2", "other_ring"), False, "result.not_same_ring"),
-                                  (10, ("S5", "mismatch"), False, "result.mismatch"),
-                                  (12, ("S1", "off"), False, "result.bt_off"),
-                                  (12, ("S1", "denied"), False, "result.bt_denied"),
-                                  (12, ("S1", "missing"), False, "result.bt_missing"),
-                                  (12, ("S2", "scan_failed"), False, "result.scan_failed"),
-                                  (13, None, False, "result.connect"), (11, None, False, "result.read_stopped"),
-                                  (16, None, False, "result.read_stopped"), (15, None, False, "result.record"),
-                                  (20, None, True, "result.stopped_by_you"), (20, None, False, "result.read_stopped"),
-                                  (2, None, False, "result.internal_unchanged"),
+    for code, ref, stop, want in ((20, None, True, "result.stopped_by_you"),
                                   (19, None, False, "result.internal_unchanged"),
                                   (None, None, False, "result.internal_unchanged")):
         d = runner.decide_preread(CR("preread", code, ref, stop=stop))
-        check(d.outcome == want and (want is None or d.journal == "stopped_before_02"),
+        check(d.outcome == want and d.journal == "stopped_before_02",
               f"decide_preread {code} {ref}: {d.outcome}")
     # build and dry run
-    for code, ref, stop, want in ((0, None, False, None), (1, ("E4", "name"), False, "result.name_refused"),
-                                  (1, ("E4", "greeting"), False, "result.name_refused"),
+    for code, ref, stop, want in ((1, ("E4", "greeting"), False, "result.name_refused"),
                                   (1, ("E4", "other"), False, "result.build_failed"),
-                                  (1, ("E1", "stock"), False, "result.build_failed"),
                                   (2, None, False, "result.build_failed"), (None, None, False, "result.build_failed"),
                                   (0, None, True, "result.stopped_by_you")):
         d = runner.decide_build(CR("build", code, ref, stop=stop), "h1")
         check(d.outcome == want, f"decide_build {code} {ref} stop={stop}: {d.outcome}")
     n = runner.dryrun_frames(0x2850)
-    for code, ev, stop, want in ((0, {"type": "frames", "total": n}, False, None),
-                                 (0, {"type": "frames", "total": n + 1}, False, "result.build_failed"),
+    for code, ev, stop, want in ((0, {"type": "frames", "total": n + 1}, False, "result.build_failed"),
                                  (0, {"type": "frames", "total": float(n)}, False, "result.build_failed"),
-                                 (0, None, False, "result.build_failed"), (18, None, False, "result.image_refused"),
-                                 (2, None, False, "result.internal_unchanged"),
                                  (None, None, False, "result.internal_unchanged"),
                                  (0, {"type": "frames", "total": n}, True, "result.stopped_by_you")):
         d = runner.decide_dryrun(CR("dryrun", code, events=[ev] if ev else [], stop=stop), 0x2850)
@@ -638,37 +657,15 @@ def test_decide_tables():
                 (23, None, {}, None, None, "check"), (11, None, {"sent_05": True}, None, None, "check"),
                 (11, None, {}, "05_pending", None, "check"), (11, None, {}, "unreadable", None, "check"),
                 (11, None, {}, "busy", None, "check"), (None, None, {}, "05_pending", None, "check"),
-                (11, None, {"sent_02": True}, "stopped_after_02", None, hold),
-                (20, None, {}, "stopped_after_02", None, hold), (None, None, {}, "02_pending", None, hold),
+                (None, None, {}, "02_pending", None, hold),
                 (13, None, {"sent_02": True}, "stopped_before_02", None, hold),
                 (10, ("A5", "journal"), {}, "05_pending", None, "check"),
                 (10, ("A5", "journal"), {}, "stopped_before_02", None, "result.check_first"),
-                (10, ("I11", "journal"), {}, "stopped_before_02", None,
-                 "result.internal_unchanged" if model == "r12" else "result.holding_r09"),
-                (10, ("H4", "stale"), {}, None, None, "result.stale"),
-                (10, ("S4", "none"), {}, None, None, "result.not_found"),
-                (10, ("S4", "many"), {}, None, None, "result.many"),
-                (10, ("S6", "twins"), {}, None, None, "result.twins"),
-                (10, ("S5", "mismatch"), {}, None, None, "result.mismatch"),
                 (10, ("S4", "not_candidate"), {}, None, None, "result.not_found"),
                 (10, ("S5", "no_key"), {}, None, None, "result.mismatch"),
-                (10, ("I2", "other_ring"), {}, None, None, "result.not_same_ring"),
-                (10, ("E8", "image"), {}, None, None, "result.stopped_before_02"),
-                (12, ("S1", "off"), {}, None, None, "result.bt_off"),
-                (12, ("S1", "denied"), {}, None, None, "result.bt_denied"),
-                (12, ("S1", "missing"), {}, None, None, "result.bt_missing"),
-                (12, ("S2", "scan_failed"), {}, None, None, "result.scan_failed"),
-                (13, None, {}, None, None, "result.connect"), (14, None, {}, None, None, "result.not_same_ring"),
-                (17, None, {}, None, None, "result.mtu"), (18, None, {}, None, None, "result.image_refused"),
-                (15, None, {}, None, None, "result.record"),
                 (21, None, {}, "stopped_before_02", "stopped_after_02", hold),
                 (21, None, {}, "stopped_before_02", "02_pending", hold),
                 (21, None, {}, "stopped_before_02", "new", "result.mid_update_foreign"),
-                (21, None, {}, "stopped_before_02", None, "result.mid_update_foreign"),
-                (11, None, {}, "stopped_before_02", None, "result.stopped_before_02"),
-                (16, None, {}, "stopped_before_02", None, "result.stopped_before_02"),
-                (20, None, {}, "stopped_before_02", None, "result.stopped_before_02"),
-                (2, None, {}, None, None, "result.stopped_before_02"),
                 (19, None, {}, None, None, "result.stopped_before_02"),
                 (None, None, {}, "stopped_before_02", None, "result.stopped_before_02")]
         for code, ref, flags, after, before, want in rows:
@@ -679,10 +676,8 @@ def test_decide_tables():
                 check(dict(d.fields).get("install_code") == code, "install code carried to the check")
     # check
     S = models.CHECK_SCAN_SECONDS
-    for code, ref, el, since, want in ((0, None, 0, 0, "check"), (19, None, 0, 0, "check"), (17, None, 0, 0, "check"),
-                                       (24, None, 0, 0, "result.unexpected"), (14, None, 0, 0, "result.unexpected"),
-                                       (10, ("S4", "none"), 0, 0, "retry"), (10, ("I2", "other_ring"), 0, 0, "retry"),
-                                       (13, None, 0, 0, "retry"), (12, ("S2", "scan_failed"), 0, 0, "retry"),
+    for code, ref, el, since, want in ((17, None, 0, 0, "check"), (24, None, 0, 0, "result.unexpected"),
+                                       (14, None, 0, 0, "result.unexpected"),
                                        (10, ("S4", "none"), S - 1, 0, "retry"),
                                        (10, ("S4", "none"), S, 0, "result.not_back"),
                                        (13, None, S + 1, runner.NOT_BACK_HOUR, "result.not_back"),
@@ -695,10 +690,6 @@ def test_decide_tables():
                                        (10, ("S6", "twins"), 0, 0, "result.check_stopped"),
                                        (10, ("S5", "mismatch"), 0, 0, "result.check_stopped"),
                                        (11, None, 0, 0, "result.check_stopped"),
-                                       (15, None, 0, 0, "result.check_stopped"),
-                                       (16, None, 0, 0, "result.check_stopped"),
-                                       (20, None, 0, 0, "result.check_stopped"),
-                                       (2, None, 0, 0, "result.check_stopped"),
                                        (None, None, 0, 0, "result.check_stopped")):
         d = runner.decide_check(CR("check", code, ref), elapsed=el, since_05=since)
         got = "check" if d.check else "retry" if d.retry else d.outcome
@@ -714,6 +705,7 @@ def test_decide_tables():
 
 
 # ------------------------------------------------------------------------------------------ 2. end to end, real tools
+@real_processes
 def test_details_only():
     for model, build, hw, fw, want in (
             ("r09", "stock", None, None, None),
@@ -762,6 +754,7 @@ def e2e(model, running, choice, given, want_build, label):
     return h
 
 
+@real_processes
 def test_e2e():
     h = e2e("r09", "h1", "stock", None, "stock", "R09 Original COLMI")
     h.close()
@@ -804,6 +797,7 @@ def _named_r12(running, given, **kw):
     return H("r12", rings=[faketool.ring_spec(tmp, "r12", running, texts=given, **kw)], root=tmp)
 
 
+@real_processes
 def test_e2e_r12_texts():
     """An R12 with its own name (and greeting): found without its model in the name, recognised, updated with new
     texts, found again under the new name, and put back to stock (real tools, fake Bluetooth)."""
@@ -866,6 +860,7 @@ def test_e2e_r12_texts():
         h.close()
 
 
+@real_processes
 def test_list_names():
     """Several rings: a ring with its own name, or none, is listed without a model and can be marked Not mine."""
     tmp = tempfile.mkdtemp(dir=TMPBASE)
@@ -885,6 +880,7 @@ def test_list_names():
     h.close()
 
 
+@in_memory()
 def test_fields():
     """The calls of Screen 2 arrive: a choice, a text; what the screen refuses is ignored; the confirm dialog takes
     neither. What the screen makes of them: test_ringscreen.py."""
@@ -947,6 +943,160 @@ def privacy(h, secrets_):
 
 
 # ------------------------------------------------------------------------------------------ 3. exit codes, every step
+AT = "2026-01-02T03:04:05Z"
+
+
+def contract_child(kind, entry, *, stop=False, model="r12", sess=None):
+    """One child of `kind` with this script `entry` (None: the stand-in for build.py) through Runner._run_child of a
+    runner that is not started; `stop` presses Stop when its first line has arrived. Everything that is left of it:
+    the ChildResult, the files, the journal and the script file, with the test's folder taken out."""
+    tmp = tempfile.mkdtemp(dir=TMPBASE)
+    entry = dict(entry or {})
+    if "files" in entry:
+        entry["files"] = {n: src(tmp, "given.src", data) if data is not None else os.path.join(tmp, "missing.src")
+                          for n, data in entry["files"].items()}
+    h = H(model, script={} if kind == "build" and not entry else {kind: [entry]}, root=tmp, start=False)
+    work = os.path.join(tmp, "work")
+    os.makedirs(work)
+    src(work, "stock.bin", faketool.FILES[model]["stock"])
+    jp = journal.path_for(h.paths, KEY)
+    m = models.MODELS[model]
+    note = {"build": "r12h1", "file_sha256": "a" * 64, "inflash_sha256": "b" * 64, "dis_firmware": m.firmware[0],
+            "length": 100}
+    old = {k: v for k, v in note.items() if k != "file_sha256"}
+    values = {"handle_salt": "1" * 32, "mark_salt": "2" * 32, "work": work, "records": h.paths.records_dir}
+    if kind != "identify":
+        values.update(model=model, key=KEY)
+    if kind in ("dryrun", "check", "install"):
+        values.update(target=note, old=old)
+    if kind in ("preread", "check", "install"):
+        values.update(handle_ref=REF, expect={"hardware": m.hardware, "firmware": [m.firmware[0]] * (
+            2 if kind == "check" else 1)})
+    if kind == "install":
+        values.update(journal=jp, preread_at=AT)
+    if kind != "build" and sess is None:
+        sess = runner.session(kind, **values)
+    child_line, texts_ = h.r._child_line, {"name": "Blue R12", "greeting": "HI 2026"} if kind == "build" else None
+
+    def first_line(res, *args):
+        child_line(res, *args)
+        if stop and not res.stop_pressed and len(res.events) == 1:
+            h.r.stop()
+    h.r._child_line = first_line
+    res = h.r._run_child(kind, None if kind == "identify" else model, sess, work=work, texts=texts_)
+    files = {}
+    for top, _dirs, names in os.walk(tmp):
+        for n in names:
+            with open(os.path.join(top, n), "rb") as f:
+                files[os.path.relpath(os.path.join(top, n), tmp)] = f.read().replace(
+                    json.dumps(tmp)[1:-1].encode(), b"TMP")
+    said = json.loads(files.pop("script.json"))
+    return dict(vars(res), files={n: sha(b) for n, b in files.items()}, script=said,
+                journal=ringlink.journal_load(jp))
+
+
+@real_processes
+def test_child_contract():
+    """A child in memory and a child process with the same script leave the runner the same ChildResult, the same files
+    and the same journal, and answer the same to wait, kill and a closed stdin."""
+    f2, f5 = {"type": "flag", "name": "sent_02", "state": True}, {"type": "flag", "name": "sent_05", "state": True}
+    check(inspect.signature(memory_run_tool) == inspect.signature(RUN_TOOL), "contract: run_tool's signature")
+    killed = faketool.KILLED
+    rows = [  # (name, kind, entry, keywords, code, raw code, a fact of its own)
+        ("ok", "identify", {"events": ident_events("r12", "stock")}, {}, 0, 0,
+         lambda r: r["events"][-2]["value"] == 247),
+        ("refused", "preread", {"code": 10, "events": [refused("S4", "none")]}, {}, 10, 10,
+         lambda r: r["refused"]["kind"] == "none"),
+        ("a session the tool refuses", "preread", {}, {"sess": {"v": 1, "kind": "none"}}, None, 2,
+         lambda r: r["refused"]["kind"] == "session" and "used" not in r["script"]),
+        ("a session that is no object", "dryrun", {}, {"sess": ["x"]}, None, 2,
+         lambda r: r["refused"]["kind"] == "session" and "used" not in r["script"]),
+        ("Stop", "check", {"wait_stop": True}, {"stop": True}, 20, 20,
+         lambda r: r["stopped"]["code"] == "D3" and r["stop_pressed"]),
+        ("Stop kills a dry run", "dryrun", {"sleep": 60}, {"stop": True}, None, killed,
+         lambda r: r["exit_event"] is None and r["stop_pressed"]),
+        ("Stop kills a build", "build", {"sleep": 60}, {"stop": True}, None, killed,
+         lambda r: r["exit_event"] is None and r["stop_pressed"]),
+        ("other lines", "preread", {"lines": ["a message", "{broken", "", '{"type": "unknown", "t": 0}']}, {}, 0, 0,
+         lambda r: r["other_lines"] == 4),
+        ("no exit event", "check", {"no_exit": True}, {}, None, 0, lambda r: r["hello"] and r["exit_event"] is None),
+        ("killed by itself", "install", {"code": 9, "no_exit": True, "journal": ["connecting"], "at": AT}, {}, None, 9,
+         lambda r: r["journal"]["state"] == "connecting"),
+        ("another code in the exit event", "check", {"code": 0, "exit_event_code": 13}, {}, None, 0,
+         lambda r: r["exit_event"]["code"] == 13),
+        ("no hello", "identify", {"no_hello": True}, {}, None, 0, lambda r: r["hello"] is None),
+        ("another tool's hello", "dryrun", {"hello": {"tool": "ringcheck"}}, {}, None, 0, lambda r: r["hello"]),
+        ("a file", "preread", {"files": {"app.bin": b"\x01\x0d\x0a\x1a" * 9}}, {}, 0, 0,
+         lambda r: r["files"][os.path.join("work", "app.bin")] == sha(b"\x01\x0d\x0a\x1a" * 9)),
+        ("the script fails", "preread", {"files": {"app.bin": None}}, {}, None, 1, lambda r: r["other_lines"] > 0),
+        ("journal and flags", "install", {"code": 22, "journal": ["connecting", "02_pending", "05_pending"], "at": AT,
+                                          "events": [f2, f5]}, {}, 22, 22,
+         lambda r: r["journal"]["state"] == "05_pending" and len(r["journal"]["history"]) == 3 and r["flags"] == {
+             "journal": "05_pending", "journal_05": True, "sent_02": True, "sent_05": True}),
+        ("a scripted build", "build", {"code": 1, "events": [refused("E4", "name")]}, {}, 1, 1,
+         lambda r: r["refused"]["code"] == "E4"),
+        ("a build", "build", None, {}, 0, 0,
+         lambda r: r["files"][os.path.join("work", "out", "r12", "named.bin")] == sha(tgt_file(
+             "r12", "r12g2-text-named", {"name": "Blue R12", "greeting": "HI 2026"})))]
+    for name, kind, entry, kw, code, raw, fact in rows:
+        real = contract_child(kind, entry, **kw)
+        with in_memory():
+            mem = contract_child(kind, entry, **kw)
+        if name == "the script fails":                      # a traceback: the frames differ
+            real["other_lines"], mem["other_lines"] = min(1, real["other_lines"]), min(1, mem["other_lines"])
+        diff = {k: (real[k], mem[k]) for k in real if real[k] != mem[k]}
+        check(not diff and real.keys() == mem.keys(), f"contract {name}: process and memory differ in {diff}")
+        check((real["code"], real["raw_code"]) == (code, raw) and fact(real),
+              f"contract {name}: {real['code']} {real['raw_code']} {real['events']}")
+    # the Popen itself: wait with a time limit, end of file on stdin, close and kill from another thread
+    for run_tool in (RUN_TOOL, memory_run_tool):
+        who = run_tool.__name__
+        for how, want in (("close", 20), ("kill", killed)):
+            h = H("r12", script={"identify": [{"wait_stop": True}]}, start=False)
+            sess = runner.session("identify", handle_salt="1" * 32, mark_salt="2" * 32, work=h.tmp, records=h.tmp)
+            p = run_tool(*runner.child_args("identify"), sess)
+            lines = iter(p.stdout)
+            check(json.loads(next(lines))["type"] == "hello", f"contract {who}: the first line comes at once")
+            try:
+                p.wait(timeout=0.2)
+                check(False, f"contract {who}: wait has a time limit")
+            except subprocess.TimeoutExpired:
+                check(True, "")
+            p.stdin.close() if how == "close" else p.kill()
+            rest = [json.loads(x)["type"] for x in lines]
+            check(rest == (["stopped", "exit"] if how == "close" else []) and p.wait(timeout=30) == want,
+                  f"contract {who} {how}: {rest} {p.wait(timeout=30)}")
+            p.kill()                                        # an ended child: nothing happens
+            check(p.wait() == want, f"contract {who} {how}: the exit code stays")
+            p.stdin.close()
+            p.stdout.close()
+
+
+def whole_run(model):
+    """One scripted sequence of `model` from Find to the result: what the person saw and what the children were asked."""
+    h, v = scripted(model)
+    with open(h.script_path, encoding="utf-8") as f:
+        used = json.load(f)["used"]
+    got = {"result": v, "screens": [type(e.view).__name__ for e in h.seen if e.type == "screen"],
+           "journal": [x[0] for x in h.journal().record["history"]], "kinds": _kinds(h), "used": used,
+           "work": h.work_empty()}
+    h.close()
+    return got
+
+
+@real_processes
+def test_scripted_run():
+    """One whole scripted run per model with real processes; the same run in memory looks the same."""
+    for model in ("r12", "r09"):
+        real = whole_run(model)
+        with in_memory():
+            mem = whole_run(model)
+        check(outcome(real["result"]) == "result.done" and real["journal"][-1] == "new" and real["work"] and
+              real["kinds"] == ["identify", "preread", "dryrun", "install", "check"], f"{model} scripted run: {real}")
+        check(real == mem, f"{model} scripted run: process {real} memory {mem}")
+
+
+@in_memory()
 def test_identify_codes():
     rows = [
         (0, None, None, "DetailsView", None), (10, "many", None, "ListView", None),
@@ -1038,6 +1188,7 @@ def refused(code, kind):
     return {"type": "refused", "code": code, "kind": kind, "text": "x"}
 
 
+@in_memory()
 def test_preread_codes():
     rows = [(14, None, "result.not_same_ring"), (24, None, "result.not_recognised"),
             (10, "none", "result.not_found"), (10, "many", "result.many"), (10, "twins", "result.twins"),
@@ -1086,6 +1237,7 @@ def test_preread_codes():
         h.close()
 
 
+@in_memory()
 def test_build_codes():
     for name, entry, want in (
             ("E4 name refused", {"code": 1, "events": [refused("E4", "name")]}, "result.name_refused"),
@@ -1120,6 +1272,7 @@ def test_build_codes():
         h.close()
 
 
+@in_memory()
 def test_dryrun_codes():
     for name, entry, want in (
             ("no frames", {"code": 0}, "result.build_failed"),
@@ -1152,6 +1305,7 @@ def test_dryrun_codes():
 HOLD = {"r09": "result.holding_r09", "r12": "result.holding"}
 
 
+@in_memory()
 def test_install_codes():
     f2, f5 = {"type": "flag", "name": "sent_02", "state": True}, {"type": "flag", "name": "sent_05", "state": True}
     rows = [  # (name, entry, want, journal after)
@@ -1200,8 +1354,6 @@ def test_install_codes():
         ("2", {"code": 2}, "result.stopped_before_02", "stopped_before_02"),
         ("unknown", {"code": 1, "no_exit": True, "journal": ["connecting"]}, "result.stopped_before_02",
          "stopped_before_02")]
-    if QUICK:
-        rows = rows[:4] + rows[7:11] + rows[27:29]
     for model in ("r12", "r09"):
         for name, entry, want, jstate in rows:
             want = HOLD[model] if want == "HOLD" else want
@@ -1230,6 +1382,7 @@ def test_install_codes():
         h.close()
 
 
+@in_memory()
 def test_check_codes():
     other = refused
     rows = [("17 old", 17, None, "old", "result.old", "old"),
@@ -1254,8 +1407,6 @@ def test_check_codes():
             ("20", 20, None, None, "result.check_stopped", "05_pending"),
             ("2", 2, None, None, "result.check_stopped", "05_pending"),
             ("unknown", 1, None, None, "result.check_stopped", "05_pending")]
-    if QUICK:
-        rows = rows[:4] + rows[6:7] + rows[16:17]
     for name, code, ref, to, want, jstate in rows:
         folder = tempfile.mkdtemp(dir=TMPBASE)
         sc = happy(folder, "r12", "stock", "r12h1", check_to=to or "target")
@@ -1269,8 +1420,9 @@ def test_check_codes():
         check(h.journal().state == jstate, f"check {name}: journal {h.journal().state} (want {jstate})")
         n = json.load(open(h.script_path))["used"].get("check", 0)
         check((n > 1) == (want == "result.not_back"), f"check {name}: automatic repeat only when not back ({n})")
-        if want == "result.check_stopped":
-            check(dict(v.what.fields).get("reason") is not None, "check stopped: reason field")
+        if want in ("result.check_stopped", "result.check_bt"):
+            why = ("reason.bt_" if want == "result.check_bt" else "reason.") + (ref[1] if ref else "none")
+            check(dict(v.what.fields).get("reason") == texts.t(why), f"check {name}: {v.what.fields} (want {why})")
         texts.render(v.what)
         check(h.work_empty(), f"check {name}: work deleted")
         h.close()
@@ -1296,6 +1448,7 @@ def test_check_codes():
     h.close()
 
 
+@real_processes
 def test_tamper():
     """Gates against a file changed behind the runner's back: stock.bin (E1, runner side) and check.bin against the
     check child's image event (V5)."""
@@ -1342,6 +1495,7 @@ def restart_screen(model, journal_bytes, *, ring_build="stock", ring_state=None,
     return h, h.first
 
 
+@real_processes
 def test_crash_restart():
     """A crash between every pair of journal writes: snapshots of the journal after each write of one real R12
     sequence (the runner's writes in this process, ringupdate's in its child), then a new Runner on each."""
@@ -1410,6 +1564,7 @@ def test_crash_restart():
         check(new_sha == sha(faketool.inflash_of(tgt_file(model, DEFAULT_TARGET[model]))), "crash run ring new")
 
 
+@real_processes
 def test_child_crash():
     """The install child dies (os._exit) right after a journal write: the runner decides by the journal."""
     for model, n, want, jstate in (("r12", 1, "result.stopped_before_02", "stopped_before_02"),
@@ -1438,6 +1593,7 @@ def test_child_crash():
 
 
 # ------------------------------------------------------------------------------------------ 5. Stop, unexpected
+@real_processes
 def test_stop():
     for kind, step, want in (("preread", 1, "result.stopped_by_you"), ("check", 5, "result.check_stopped")):
         folder = tempfile.mkdtemp(dir=TMPBASE)
@@ -1496,6 +1652,7 @@ def test_stop():
     h.close()
 
 
+@in_memory()
 def test_unexpected_blocks():
     h, v = scripted("r12", check_to="other")
     check(outcome(v) == "result.unexpected" and h.journal().state == "unexpected", "unexpected result")
@@ -1526,6 +1683,7 @@ def test_unexpected_blocks():
     h2.close()
 
 
+@real_processes
 def test_a5_race():
     """A5 again at the start of the sequence: the journal changes on disk between Screen 2 and Install (another
     copy of the program, a restore): nothing starts."""
@@ -1548,6 +1706,7 @@ def test_a5_race():
         h.close()
 
 
+@in_memory()
 def test_confirm_rules():
     folder = tempfile.mkdtemp(dir=TMPBASE)
     sc = happy(folder, "r12", "stock", "r12h1")
@@ -1690,6 +1849,7 @@ def test_review2():
             check(False, f"{part.__name__} raised {type(ex).__name__}: {ex}")
 
 
+@in_memory()
 def _r2_part1():
     # 1. "Could not finish checking" because Bluetooth was off (result.check_bt) offers only Check again: it must run
     #    a new read-only check, not be ignored (the person was stuck on that panel)
@@ -1706,6 +1866,7 @@ def _r2_part1():
     h.close()
 
 
+@real_processes
 def _r2_part2():
     # 2. I16: the window may not close once the install child is about to start (the builder refused close only
     #    after the child had started, so a close granted a moment earlier left the send running without a window)
@@ -1727,6 +1888,7 @@ def _r2_part2():
     h.close()
 
 
+@in_memory()
 def _r2_part3():
     # 3. A5: an install child whose exit code or flag says 05 went out while the journal on disk does not say
     #    05_pending; the check then finds no ring. The ring must stay "check first" (the builder left
@@ -1759,6 +1921,7 @@ def _r2_part3():
             h2.close()
 
 
+@real_processes
 def _r2_part4():
     # 4. A5 busy: another program's install still holds the journal lock; Check again on Screen 2 must not start
     #    an identify or a read of that ring (the builder ran the identity check, i.e. contacted it)
@@ -1793,6 +1956,7 @@ def _r2_part4():
     h.close()
 
 
+@in_memory()
 def _r2_part5():
     # 5. An unreadable journal: the identity check stops (connection lost) -> "Could not finish checking": its
     #    Check again must run the identity check again (the builder ignored it: no context for the press)
@@ -1815,6 +1979,7 @@ def _r2_part5():
     h.close()
 
 
+@in_memory()
 def _r2_part6():
     # 6. No dead end: a panel without Try again (here: the build failed) has Finish, which goes to Screen 1
     h, v = scripted("r09", "stock", "h1", mods={"build": [{"code": 1, "events": [refused("E3", "published")]}]})
@@ -1824,6 +1989,7 @@ def _r2_part6():
     h.close()
 
 
+@in_memory()
 def _r2_part7():
     # 7. D10 / decision 6: Screen 2 read the battery (84 %, charging), so the confirm did not offer the charger
     #    tick; the pre-read then gets no battery answer. A window that sends every tick anyway must not pass D10
@@ -1848,6 +2014,7 @@ def _other_ring(entry, key="EE02"):
     return json.loads(json.dumps(entry).replace(KEY, key))
 
 
+@in_memory()
 def _r3_greeting():
     # 1. The ring stores 7-segment cells: a greeting that gives the bytes of HELLO is HELLO (it used to pass Screen 2
     #    as another greeting and then always ended in "A safety check failed"); which ones: test_ringscreen.py
@@ -1859,6 +2026,7 @@ def _r3_greeting():
     h.close()
 
 
+@in_memory()
 def _r3_keep():
     # 3. Try again after a stop: the same ring keeps the choice and the name; another ring, or Finish, does not
     h, v = scripted("r09", "stock", "v11-named", {"name": "Nimbus"}, mods={"preread": [{"code": 16}]})
@@ -1891,6 +2059,7 @@ def _r3_keep():
     h.close()
 
 
+@real_processes
 def _r3_start_again():
     # 4. Start again offers the firmware that was being sent, also after the program was closed
     tmp = tempfile.mkdtemp(dir=TMPBASE)
@@ -1909,6 +2078,7 @@ def _r3_start_again():
     h.close()
 
 
+@in_memory()
 def _r3_other_ring():
     # 5. A ring that never came back must not lock out the others; its own gate stays
     folder = tempfile.mkdtemp(dir=TMPBASE)
@@ -1935,6 +2105,7 @@ def _r3_other_ring():
         check("finish" in texts.OUTCOMES[oid].buttons, f"{oid}: a way back to Screen 1")
 
 
+@in_memory()
 def _r3_identity_reset():
     # 6. Check again on an unreadable journal can find another ring: it must not get the first ring's name
     folder = tempfile.mkdtemp(dir=TMPBASE)
@@ -1956,6 +2127,7 @@ def _r3_identity_reset():
     h.close()
 
 
+@real_processes
 def _r3_hidden_ring():
     # 8. The unchecked ring marked Not mine to reach another ring: its check must still find it. It used to end in
     #    "Your ring has not come back. It may not be starting up." for a healthy ring
@@ -2002,6 +2174,7 @@ def _r3_hidden_ring():
     h.close()
 
 
+@in_memory()
 def _r3_default_greeting_details():
     # 9. HELLO in another spelling installs the published r12g2: Copy details says so, not "custom greeting"
     for text, want in (("HeLLO", True), ("HELL0", True), ("HI", False)):
@@ -2013,6 +2186,7 @@ def _r3_default_greeting_details():
         h.close()
 
 
+@in_memory()
 def _r3_same_ring_identity():
     # 10. The identity check forgets what was picked before it, and with the same ring it shows no Screen 2, so nothing
     #     is picked after it either: a Find then selects the firmware an interrupted send names
@@ -2070,7 +2244,7 @@ def test_no_bleak_in_window_process():
 def main():
     t0 = time.time()
     tests = [test_pure, test_gates, test_decide_tables, test_no_bleak_in_window_process, test_details_only, test_e2e,
-             test_e2e_r12_texts, test_list_names, test_fields,
+             test_e2e_r12_texts, test_list_names, test_fields, test_child_contract, test_scripted_run,
              test_identify_codes, test_preread_codes, test_build_codes, test_dryrun_codes, test_install_codes,
              test_check_codes, test_crash_restart, test_child_crash, test_stop, test_unexpected_blocks,
              test_confirm_rules, test_start_paths, test_tamper, test_a5_race, test_review2, test_review3]

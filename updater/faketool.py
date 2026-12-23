@@ -18,13 +18,24 @@ bytes. Every image here is synthetic (fakering_py.synthetic_image).
                                                 build.py's events.
      faketool.py script SCRIPT.json TOOL ARGS... a scripted child: validates the session line, prints the given
                                                 events, writes the given files, exits with the given code.
+
+3. The same "build" and "script" children without a process: MemoryChild plays them in a thread and answers as the
+   Popen the runner gets. What such a child does stands once, in build_lines and script_lines: generators that write
+   the files and the journal on the way, yield each stdout line and return the exit code. "ring" children run whole
+   tools and are always processes.
 """
 import hashlib
 import json
 import os
+import queue
 import runpy
+import signal
 import struct
+import subprocess
 import sys
+import threading
+import time
+import traceback
 from types import MappingProxyType
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -332,14 +343,14 @@ def run_ring(world_path, tool, args):
 
 
 # ------------------------------------------------------------------------------------------ the fake build.py
-def _emit(ev):
+def _line(ev):
     ev.setdefault("t", 0.0)
-    sys.stdout.write(json.dumps(ev) + "\n")
-    sys.stdout.flush()
+    return json.dumps(ev) + "\n"
 
 
-def run_build(world_path, args):
-    """build.py MODEL --stock S [--greeting=T] [--name=T] --out DIR --events, with synthetic images."""
+def build_lines(world_path, args):
+    """build.py MODEL --stock S [--greeting=T] [--name=T] --out DIR --events, with synthetic images: a generator of
+    its stdout lines that returns the exit code."""
     spec = read_world(world_path) if world_path and os.path.isfile(world_path) else {}
     opts = spec.get("build", {})
     model = args[0]
@@ -348,17 +359,17 @@ def run_build(world_path, args):
     name = next((a.split("=", 1)[1] for a in args if a.startswith("--name=")), None)
     greeting = next((a.split("=", 1)[1] for a in args if a.startswith("--greeting=")), None)
     KNOWN = __getattr__("KNOWN")
-    _emit({"type": "hello", "tool": "build.py", "version": 1, "protocol": ringlink.PROTOCOL, "kind": "build",
-           "model": model})
+    yield _line({"type": "hello", "tool": "build.py", "version": 1, "protocol": ringlink.PROTOCOL, "kind": "build",
+                 "model": model})
     with open(stock, "rb") as f:
         data = f.read()
     if sha(data) != KNOWN[model]["stock"].file_sha256:                                  # E1
-        _emit({"type": "refused", "code": "E1", "kind": "stock", "text": "not the stock file"})
-        _emit({"type": "exit", "code": 1, "name": "refused"})
+        yield _line({"type": "refused", "code": "E1", "kind": "stock", "text": "not the stock file"})
+        yield _line({"type": "exit", "code": 1, "name": "refused"})
         return 1
     if opts.get("refuse"):
-        _emit({"type": "refused", "code": opts["refuse"][0], "kind": opts["refuse"][1], "text": "refused"})
-        _emit({"type": "exit", "code": 1, "name": "refused"})
+        yield _line({"type": "refused", "code": opts["refuse"][0], "kind": opts["refuse"][1], "text": "refused"})
+        yield _line({"type": "exit", "code": 1, "name": "refused"})
         return 1
     steps = [("h1", "h1"), ("1.0", "v10"), ("1.1", "v11")] if model == "r09" else [("r12h1", "r12h1")]
     if greeting is not None:
@@ -367,7 +378,7 @@ def run_build(world_path, args):
         steps.append(("named" if model == "r09" else "r12named", steps[-1][1] + "-named"))
     flip = opts.get("flip_out2") and os.path.basename(out) == "out2"
     for step, key in steps:
-        _emit({"type": "step", "name": step})
+        yield _line({"type": "step", "name": step})
         f = bytearray(target_file(model, key, dict({"name": name, "greeting": greeting}, **opts.get("swap", {}))))
         if opts.get("corrupt") == step or flip and KNOWN[model][key].texts:
             f[0x200] ^= 1
@@ -377,24 +388,26 @@ def run_build(world_path, args):
             fh.write(f)
         exact = not KNOWN[model][key].texts
         pub = ("match" if sha(f) == KNOWN[model][key].file_sha256 else "differs") if exact else "none"
-        _emit({"type": "built", "step": step, "file": BUILD_FILES[step], "sha256": sha(f),
-               "inflash_sha256": sha(inflash_of(bytes(f))), "published": pub})
-    _emit({"type": "exit", "code": 0, "name": "ok"})
+        yield _line({"type": "built", "step": step, "file": BUILD_FILES[step], "sha256": sha(f),
+                     "inflash_sha256": sha(inflash_of(bytes(f))), "published": pub})
+    yield _line({"type": "exit", "code": 0, "name": "ok"})
     return 0
 
 
 # ------------------------------------------------------------------------------------------ the scripted child
-def run_script(script_path, tool, args):
+def script_lines(script_path, tool, args, stdin, sleep):
+    """The next entry of the script for this child's kind: a generator of its stdout lines that returns the exit code.
+    `stdin` gives the session line and Stop, `sleep(seconds)` waits."""
     with open(script_path, encoding="utf-8") as f:
         script = json.load(f)
     s = None
     if tool in ("ringcheck", "ringupdate"):
         try:
-            s = ringlink.read_session(sys.stdin, tool)
+            s = ringlink.read_session(stdin, tool)
         except ringlink.Refused as ex:
-            _emit({"type": "hello", "tool": tool, "version": 1, "protocol": 1, "kind": None, "model": None})
-            _emit({"type": "refused", "code": "args", "kind": "session", "text": ex.text})
-            _emit({"type": "exit", "code": 2, "name": "args"})
+            yield _line({"type": "hello", "tool": tool, "version": 1, "protocol": 1, "kind": None, "model": None})
+            yield _line({"type": "refused", "code": "args", "kind": "session", "text": ex.text})
+            yield _line({"type": "exit", "code": 2, "name": "args"})
             return 2
         kind = s["kind"]
     else:
@@ -407,9 +420,9 @@ def run_script(script_path, tool, args):
     with open(script_path, "w", encoding="utf-8") as f:
         json.dump(script, f)
     if not entry.get("no_hello"):
-        _emit(dict({"type": "hello", "tool": tool if tool != "build" else "build.py", "version": 1,
-                    "protocol": ringlink.PROTOCOL, "kind": kind,
-                    "model": s["model"] if s else args[0]}, **entry.get("hello", {})))
+        yield _line(dict({"type": "hello", "tool": tool if tool != "build" else "build.py", "version": 1,
+                          "protocol": ringlink.PROTOCOL, "kind": kind,
+                          "model": s["model"] if s else args[0]}, **entry.get("hello", {})))
     for name, src in (entry.get("files") or {}).items():
         with open(src, "rb") as fh:
             data = fh.read()
@@ -426,38 +439,182 @@ def run_script(script_path, tool, args):
         rec.setdefault("sequence", "0" * 32)
         rec["history"] = list(rec.get("history") or []) + [[st, at, "ringupdate"]]
         ringlink.journal_save(s["journal"], rec)
-        _emit({"type": "flag", "name": "journal", "state": st})
+        yield _line({"type": "flag", "name": "journal", "state": st})
     if entry.get("sleep"):
-        import time
-        time.sleep(entry["sleep"])
+        sleep(entry["sleep"])
     for ev in entry.get("events") or []:
-        _emit(dict(ev))
+        yield _line(dict(ev))
     for line in entry.get("lines") or []:
-        sys.stdout.write(line + "\n")
+        yield line + "\n"
     if entry.get("wait_stop"):
         while True:
-            line = sys.stdin.readline()
+            line = stdin.readline()
             if not line or line.strip() == ringlink.STOP_LINE:
                 break
-        _emit({"type": "stopped", "code": "D3", "kind": "interrupted", "text": "stopped", "sent_02": False,
-               "sent_05": False})
-        _emit({"type": "exit", "code": 20, "name": "interrupted"})
+        yield _line({"type": "stopped", "code": "D3", "kind": "interrupted", "text": "stopped", "sent_02": False,
+                     "sent_05": False})
+        yield _line({"type": "exit", "code": 20, "name": "interrupted"})
         return 20
     code = entry.get("code", 0)
     if not entry.get("no_exit"):
-        _emit({"type": "exit", "code": entry.get("exit_event_code", code), "name": "x"})
-    sys.stdout.flush()
+        yield _line({"type": "exit", "code": entry.get("exit_event_code", code), "name": "x"})
     return code
 
 
+# ------------------------------------------------------------------------------------------ playing a child
+def lines_of(argv, stdin, sleep):
+    """The generator of a "build" or "script" child; `argv` = the arguments of faketool.py."""
+    if argv[0] == "build":
+        return build_lines(argv[1], argv[2:])
+    if argv[0] == "script":
+        return script_lines(argv[1], argv[2], argv[3:], stdin, sleep)
+    raise ValueError(f"no such child: {argv[0]!r}")
+
+
+def play(lines, write):
+    """write(line) for every line of the generator; its exit code."""
+    while True:
+        try:
+            line = next(lines)
+        except StopIteration as end:
+            return end.value
+        write(line)
+
+
+KILLED = 1 if sys.platform == "win32" else -signal.SIGKILL      # the exit code Popen gives for a killed child
+
+
+class _Killed(BaseException):
+    """Ends the thread of a killed MemoryChild at its next line, wait or read."""
+
+
+class _Stdin:
+    """A child's stdin in memory: the runner writes and closes, the script reads whole lines ("" at end of file)."""
+
+    def __init__(self, killed):
+        self._killed, self._ended = killed, False
+        self._text, self._closed, self._cond = "", False, threading.Condition()
+
+    def write(self, text):
+        with self._cond:
+            if self._closed:
+                raise ValueError("I/O operation on closed file")
+            if self._ended:
+                raise BrokenPipeError("the child has ended")
+            self._text += text
+            self._cond.notify_all()
+        return len(text)
+
+    def flush(self):
+        pass
+
+    def close(self):
+        with self._cond:
+            self._closed = True
+            self._cond.notify_all()
+
+    def readline(self, limit=-1):
+        with self._cond:
+            while True:
+                if self._killed.is_set():
+                    raise _Killed()
+                n = self._text.find("\n") + 1
+                if n or self._closed or 0 <= limit <= len(self._text):
+                    n = n or len(self._text)
+                    n = min(n, limit) if limit >= 0 else n
+                    line, self._text = self._text[:n], self._text[n:]
+                    return line
+                self._cond.wait()
+
+    def wake(self, ended=False):
+        """The child was killed, or it has `ended`: a waiting readline looks again, a later write finds no reader."""
+        with self._cond:
+            self._ended = self._ended or ended
+            self._cond.notify_all()
+
+
+class _Stdout:
+    """A child's stdout in memory: one thread iterates it while another may close it, as with a pipe."""
+
+    def __init__(self):
+        self._lines, self.closed = queue.Queue(), False
+
+    def put(self, line):
+        if self.closed:
+            raise BrokenPipeError("nobody reads this child")
+        self._lines.put(line)
+
+    def end(self):
+        self._lines.put(None)
+
+    def __iter__(self):
+        while True:
+            line = self._lines.get()
+            if line is None:
+                self.end()                                  # end of file stays
+                return
+            yield line
+
+    def close(self):
+        self.closed = True
+        self.end()
+
+
+class MemoryChild:
+    """A "build" or "script" child without a process, as far as the runner uses a Popen: stdin (write, flush, close),
+    stdout (iterated, closed), wait(timeout), kill(). `argv` = the arguments of faketool.py. A thread plays it; the
+    exit code and then the end of stdout come after its last file and journal write. It never prints."""
+
+    def __init__(self, argv):
+        self.args, self.returncode = list(argv), None
+        self._killed, self._ended = threading.Event(), threading.Event()
+        self.stdin, self.stdout = _Stdin(self._killed), _Stdout()
+        threading.Thread(target=self._run, name=f"child-{argv[0]}", daemon=True).start()
+
+    def _run(self):
+        try:
+            code = play(lines_of(self.args, self.stdin, self._sleep), self._write)
+        except _Killed:
+            code = KILLED
+        except Exception:                                   # as a process: the traceback on stdout, exit code 1
+            code = 1
+            for line in traceback.format_exc().splitlines(True):
+                if not self.stdout.closed:
+                    self.stdout.put(line)
+        self.returncode = code
+        self.stdin.wake(ended=True)
+        self._ended.set()
+        self.stdout.end()
+
+    def _write(self, line):
+        if self._killed.is_set():
+            raise _Killed()
+        self.stdout.put(line)
+
+    def _sleep(self, seconds):
+        if self._killed.wait(seconds):
+            raise _Killed()
+
+    def wait(self, timeout=None):
+        if not self._ended.wait(timeout):
+            raise subprocess.TimeoutExpired(self.args, timeout)
+        return self.returncode
+
+    def kill(self):
+        self._killed.set()
+        self.stdin.wake()
+
+
+def _print(line):
+    sys.stdout.write(line)
+    sys.stdout.flush()
+
+
 def main(argv):
-    mode = argv[0]
-    if mode == "ring":
+    if argv[0] == "ring":
         return run_ring(argv[1], argv[2], argv[3:])
-    if mode == "build":
-        return run_build(argv[1], argv[2:])
-    if mode == "script":
-        return run_script(argv[1], argv[2], argv[3:])
+    if argv[0] in ("build", "script"):
+        return play(lines_of(argv, sys.stdin, time.sleep), _print)
     sys.stderr.write("usage: faketool.py ring|build|script ...\n")
     return 2
 

@@ -710,7 +710,7 @@ without them those parts print SKIP and exit 0.
 | `tools/check_stockrebuild_real.py PATH...` | stock rebuild on real read-backs | read-backs |
 | `updater/test_hostcheck.py`, `test_journal.py`, `test_records.py`, `test_startcheck.py`, `test_texts.py`, `test_packaging.py` | updater modules, bundle rules, CI lists | none |
 | `updater/test_ringscreen.py` | Screen 2 in-process: choices, texts, notes, grey reasons, Try again, the target | none |
-| `updater/test_runner.py [--quick] [test_NAME...]` | the runner with real children on fakes | none |
+| `updater/test_runner.py [--quick] [test_NAME...]` | the runner with real children on fakes; exit-code tables with scripted children in memory, and one contract test for both kinds of child | none |
 | `updater/test_window.py` | the window over the scripted runner (Linux: `xvfb-run -a`) | none |
 | `updater/test_rehearsal.py [--r09-stock P] [--r12-stock P]` | rehearsal gates; with both stocks, end to end through the real runner on emulated rings | optional |
 | `tools/mutate_ringupdate.py [--check] [--jobs N] [--only TEXT]` | one gate weakened per copy of `tools/`; every mutant must be killed | none |
