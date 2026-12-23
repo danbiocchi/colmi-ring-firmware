@@ -173,6 +173,15 @@ python -I -B tools/r12read.py --phase A --fw IMG --allow-non-stock-file --addres
 | 0 | the ring equals the stock file |
 | 17 | the ring differs from the file |
 
+An R12 with a custom name is read back the same way: give `--expect-name` the name it has now, exactly as you built it
+(for example `--expect-name "Blue R12"`), and `--address` its address. After you install a named image, that is the new
+name, not the one you gave `r12update.py`. A custom name does not carry the address, so only the device at that address
+with exactly that name is used, and the run stops if another device has the same name. As for every ring, the hardware
+string must be the R12's before anything is read from its memory.
+
+`r12update.py` still takes only the original name (`COLMI R12_EEFF`). To update a ring that has a custom name, use the
+updater program ([updater guide](updater.md)).
+
 ## Keep the read-backs private
 
 > [!IMPORTANT]

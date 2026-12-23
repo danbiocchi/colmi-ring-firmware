@@ -1,8 +1,8 @@
 """models.py -- the two rings this project updates, as data: identity strings, names, image layout, limits, time
-limits and the published stock sha256 values, plus the pure name rules (name_key, claimed_model, name_problem). No I/O,
-no Bluetooth: ringlink, ringupdate, ringcheck, sysble, stockrebuild, knownbuilds and the updater read every ring fact
-from here, and test_models.py pins each value against the tools that already use it (build.py, fwbuild.py,
-r12update.py, r12read.py, fwupdate.py, r09_find.py).
+limits and the published stock sha256 values, plus the pure name rules (name_key, claimed_model, name_problem,
+may_advertise). No I/O, no Bluetooth: ringlink, ringupdate, ringcheck, sysble, stockrebuild, knownbuilds and the
+updater read every ring fact from here, and test_models.py pins each value against the tools that already use it
+(build.py, fwbuild.py, r12update.py, r12read.py, fwupdate.py, r09_find.py).
 
     import models
     m = models.MODELS["r09"]          # or models.R09 / models.R12
@@ -229,3 +229,10 @@ def name_problem(model_key, name):
             or claimed_model(name) not in (None, model_key)):
         return "model"
     return None
+
+
+def may_advertise(model_key, name):
+    """May a `model_key` ring advertise `name`: a stock name of that model (as written), or a custom name that
+    name_problem accepts. KeyError for an unknown model."""
+    stock = isinstance(name, str) and MODELS[model_key].name_re.fullmatch(name)
+    return bool(stock) or name_problem(model_key, name) is None

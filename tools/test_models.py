@@ -259,6 +259,29 @@ def t_names():
     eq(set(build_r12named.NAME_TEXT), {"length", "chars", "percent", "blank", "model"}, "build_r12named has every code")
 
 
+def t_may_advertise():
+    """What a ring of one model may advertise: its stock names as written, or a custom name E4 accepts."""
+    may = M.may_advertise
+    for k, stock in (("r09", ("COLMI Ring 2", "R09_AB12", "R09_ab12")),
+                     ("r12", ("R12_AB12", "COLMI R12_AB12", "colmi r12_ab12"))):
+        other = "r12" if k == "r09" else "r09"
+        own, most = M.MODELS[k].label, M.MODELS[k].name_len[1]
+        for name in stock:
+            eq((may(k, name), may(other, name)), (True, False), f"{name!r}: a stock name of the {k} only")
+        for name in ("Blue Band", "Blue " + own, own, "x", "A" * most):
+            eq((may(k, name), M.name_problem(k, name)), (True, None), f"{k}: the custom name {name!r}")
+        for name in ("", "   ", "A" * (most + 1), "a\tb", "caf\u00e9", None, b"Blue", 7, "My RING 2", "COLMI R1x",
+                     "Blue " + M.MODELS[other].label):
+            eq(may(k, name), False, f"{k}: not {name!r}")
+    eq((may("r09", "50%"), may("r12", "50%")), (True, False), "a % only where the slot is no format text")
+    eq((may("r09", "r09_ab12"), may("r09", "colmi ring 2")), (False, False), "an R09 stock name in another case")
+    try:
+        may("r99", "Blue Band")
+        check(False, "may_advertise of an unknown model must raise")
+    except KeyError:
+        check(True, "")
+
+
 def t_builders():
     eq((fwbuild.WRAP, fwbuild.HDR, fwbuild.MAGIC, fwbuild.DIGEST_OFF, fwbuild.BODY_SAFE_MAX, fwbuild.OTA_TOTAL_MAX,
         fwbuild.NOT_READY), (M.WRAP, M.HDR, M.MAGIC, M.DIGEST_OFF, M.BODY_SAFE_MAX, M.TOTAL_MAX, M.NOT_READY),
@@ -305,7 +328,7 @@ def t_engine():
 
 
 def main():
-    for t in (t_old_literals, t_r12, t_shared, t_r09, t_advertising, t_names, t_builders, t_engine):
+    for t in (t_old_literals, t_r12, t_shared, t_r09, t_advertising, t_names, t_may_advertise, t_builders, t_engine):
         try:
             t()
         except Exception as ex:

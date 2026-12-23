@@ -9,6 +9,11 @@ same bytes. Each sha256 is of the image file.
 
 The updater is a program, not firmware. It has its own version numbers and its own entry, first below.
 
+## Not released yet
+
+- `r12read.py` and `ringcheck.py` read back a ring that has a custom name: give that name with `--expect-name`.
+  `r12update.py` still takes only the original name, so a ring with a custom name is updated with the updater program.
+
 ## Colmi Ring Updater 1.1.0
 
 - R12 with a custom name: the program now finds it, recognises its firmware, updates it and restores the original COLMI

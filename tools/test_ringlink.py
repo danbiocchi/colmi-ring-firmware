@@ -312,7 +312,7 @@ def t_records():
 # ------------------------------------------------------------------------------------------ command-line target
 def t_select():
     R12 = models.R12
-    N = "COLMI R12_EE01"
+    N, B = "COLMI R12_EE01", "Blue R12"
     cases = [
         ("the R12 chosen; the listed R09 left alone", [(A9, "COLMI Ring 2"), (A1, N)], [A9], A1, N, "target"),
         ("R09 name at an unlisted address", [(A3, "R09_EE03"), (A1, N)], [A9], A1, N, "r09-unlisted"),
@@ -324,7 +324,27 @@ def t_select():
         ("--address on the banned list", [(A1, N)], [A1], A1, N, "args"),
         ("a nameless device is never chosen", [(A1, "")], [A9], A1, None, "none"),
         ("the target not advertising", [(A2, "COLMI R12_EE02")], [A9], A1, None, "none"),
-    ]
+        # a custom --expect-name: exactly that name at exactly --address, every other rule as above
+        ("a custom name at --address", [(A9, "COLMI Ring 2"), (A1, B)], [A9], A1, B, "target"),
+        ("a custom name without the model's number", [(A1, "Blue Band")], [A9], A1, "Blue Band", "target"),
+        ("a custom name without --address", [(A1, B)], [A9], None, B, "args"),
+        ("a custom name at another address", [(A2, B)], [A9], A1, B, "none"),
+        ("another custom name at --address", [(A1, "Blue Band")], [A9], A1, B, "none"),
+        ("a custom name is exact", [(A1, "blue r12")], [A9], A1, B, "none"),
+        ("a stock name at --address, a custom one expected", [(A1, N)], [A9], A1, B, "none"),
+        ("a custom name at --address, a stock one expected", [(A1, B)], [A9], A1, N, "none"),
+        ("a custom name at --address, no name expected", [(A1, B)], [A9], A1, None, "none"),
+        ("a nameless device, a custom name expected", [(A1, None)], [A9], A1, B, "none"),
+        ("another R12 near a named one", [(A2, "COLMI R12_EE02"), (A1, B)], [A9], A1, B, "target"),
+        ("a custom name with an unlisted R09 near", [(A3, "R09_EE03"), (A1, B)], [A9], A1, B, "r09-unlisted"),
+        ("a custom name with a named unlisted R09 near", [(A1, B), (A3, "Blue R09")], [A9], A1, B, "r09-unlisted"),
+        ("a custom name with an R12 on the banned address", [(A9, "COLMI R12_9904"), (A1, B)], [A9], A1, B, "banned"),
+        ("a custom name with a name/address mismatch near", [(A2, "COLMI R12_9999"), (A1, B)], [A9], A1, B,
+         "mismatch"),
+        ("a custom name, --address on the banned list", [(A1, B)], [A1], A1, B, "args"),
+        ("the same address heard twice with a custom name", [(A1, B), (A1.lower(), B)], [A9], A1, B, "many"),
+    ] + [(f"a name no R12 may have ({x!r})", [(A1, x)], [A9], A1, x, "args")
+         for x in ("R09_EE01", "Blue R09", "My RING 2", "", "   ", "A" * 20, "50% off", "caf\u00e9")]
     for label, found, banned, addr, name, want in cases:
         try:
             got = "target" if ringlink.select_target(found, banned, addr, name, R12) else "?"
@@ -332,14 +352,24 @@ def t_select():
             got = ex.kind
         check(got == want, f"U16 select_target: {label} -> {want} (got {got})")
     try:
-        ringlink.select_target([(A1, N), (A3, "COLMI R12_EE03")], [A9], A1, N, models.R09)
+        ringlink.select_target([(A1, N), (A3, "COLMI R12_EE03")], [A9], A1, "R09_EE01", models.R09)
         got = "target"
     except ringlink.CliRefused as ex:
         got = ex.kind
     check(got == "r12-unlisted", "U16 R09 runs refuse an unlisted R12 the same way")
+    try:
+        ringlink.select_target([(A1, N)], [A9], A1, N, models.R09)
+        got = "target"
+    except ringlink.CliRefused as ex:
+        got = ex.kind
+    check(got == "args", "U16 an R09 run never takes an R12's name as --expect-name")
+    check(ringlink.select_target([(A1, "Blue Band"), (A9, "COLMI Ring 2")], [A9], A1, "Blue Band", models.R09) == A1,
+          "U16 a named R09 is selected the same way")
     check(ringlink.name_twins([(A1, N), (A2, N)], A1, N) == [A2], "S6 name_twins finds the other device")
     check(ringlink.name_twins([(A1, "COLMI Ring 2"), (A9, "COLMI Ring 2")], A1, "COLMI Ring 2", [A9]) == [],
           "S6 the shared stock name on a --not-address device is not a twin")
+    check(ringlink.name_twins([(A1, B), (A2, B), (A9, B), (A3, "Blue Band")], A1, B, [A9]) == [A2, A9],
+          "S6 a custom name on any other device is a twin, on a --not-address device too")
 
     async def find(md):
         w = fakebleak.install(fakebleak.World(sysble_name()))

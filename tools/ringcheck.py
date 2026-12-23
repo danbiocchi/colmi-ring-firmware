@@ -29,7 +29,8 @@ digest exits 24. The runner decides D6-D10 and V6 from app.bin / check.bin (stoc
         --expect-name "COLMI R12_EEFF" --not-address AA:BB:CC:DD:EE:01 --confirm "phase A read"
 
 A real command-line run needs --confirm, --address, --expect-name and a non-empty --not-address list (the devices
-that must never be contacted, restored rule; plan 4.2). Records: out/ring-dumps/<model>/<stamp>-<phase>/ (manifest
+that must never be contacted, restored rule; plan 4.2). --expect-name is the name the ring advertises now: the original
+one, or its custom name (models.may_advertise). Records: out/ring-dumps/<model>/<stamp>-<phase>/ (manifest
 with the address tail only); session records: <records>/<stamp>-<kind>-<KEY>.json.
 Exit codes: 0 done (phase A: equals the stock image / the target) | 2 bad arguments | 10 refused, nothing contacted |
 11 stopped after connecting | 12 scan failed | 13 connection failed | 14 identity refused, no c0 sent | 15 record not
@@ -718,8 +719,9 @@ def real_run_problem(args, model):
     if not isinstance(go, str) or not go.strip() or len(go) > 2000:
         return "a real run needs --confirm (your own note for this run, recorded in its manifest)"
     name = getattr(args, "expect_name", None)
-    if not isinstance(name, str) or not model.name_re.fullmatch(name):
-        return f"a real run needs --expect-name with the {model.label}'s advertised name"
+    if not models.may_advertise(model.key, name):
+        return ("a real run needs --expect-name with the name the ring advertises: the original "
+                f"{model.label} name, or the custom name it was given")
     try:
         target = norm_addr(getattr(args, "address", None))
         banned = {norm_addr(a) for a in (getattr(args, "not_address", None) or [])}
@@ -845,7 +847,7 @@ def parse(argv=None, model=None):
     p.add_argument("--not-address", metavar="ADDR", action="append", default=[],
                    help="an address that must never be contacted (repeatable; a real run needs at least one)")
     p.add_argument("--address", metavar="ADDR", help="the ring's Bluetooth address (real runs)")
-    p.add_argument("--expect-name", metavar="NAME", help="the ring's advertised name (real runs)")
+    p.add_argument("--expect-name", metavar="NAME", help="the name the ring advertises, original or custom (real runs)")
     p.add_argument("--scan-seconds", type=float, default=models.SCAN_SECONDS)
     p.add_argument("--chunk", type=int, default=DEFAULT_CHUNK, help=f"bytes per c0 request, {MIN_CHUNK}..512")
     p.add_argument("--out", help="output base folder (default out/ring-dumps); never a firmware folder")
@@ -887,8 +889,9 @@ def parse(argv=None, model=None):
             p.error("the --address address is also given as --not-address")
     except ValueError:
         p.error("addresses must be six hex bytes separated by colons")
-    if not args.expect_name or not mdl.name_re.fullmatch(args.expect_name):
-        p.error(f"a real run needs --expect-name with the {mdl.label}'s advertised name")
+    if not models.may_advertise(mdl.key, args.expect_name):
+        p.error("a real run needs --expect-name with the name the ring advertises: the original "
+                f"{mdl.label} name, or the custom name it was given")
     return args
 
 

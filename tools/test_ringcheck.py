@@ -521,6 +521,10 @@ def t_args():
            "no --not-address (restored rule)": without("--not-address"), "no --address": without("--address"),
            "the address also banned": base + ["--not-address", A1], "no --expect-name": without("--expect-name"),
            "--expect-name not an R12 name": [x if x != "COLMI R12_EE01" else "R09_EE01" for x in base],
+           "--expect-name with the R09's number": [x if x != "COLMI R12_EE01" else "Blue R09" for x in base],
+           "a blank --expect-name": [x if x != "COLMI R12_EE01" else "  " for x in base],
+           "a custom name without --address": [x if x != "COLMI R12_EE01" else "Blue R12"
+                                               for x in without("--address")],
            "--chunk 111": base + ["--chunk", "111"], "--chunk 513": base + ["--chunk", "513"],
            "--out inside the repo": base + ["--out", HERE], "--out in a firmware folder":
                base + ["--out", os.path.join(TMP, "firmware")], "--scan-seconds 100": base + ["--scan-seconds", "100"],
@@ -537,7 +541,11 @@ def t_args():
     check(rc == 2 and A1 not in err and "..:EE:01" in err, "argparse does not echo a stray address")
     ns = argparse.Namespace(**vars(ringcheck.parse(base + ["--allow-non-stock-file"])))
     for label, kw in (("no note", dict(confirm=None)), ("empty never-contact list", dict(not_address=[])),
-                      ("address banned", dict(not_address=[A1])), ("name not the model's", dict(expect_name="x")),
+                      ("address banned", dict(not_address=[A1])),
+                      ("name not the model's", dict(expect_name="R09_EE01")),
+                      ("custom name with the R09's number", dict(expect_name="Blue R09")),
+                      ("no name", dict(expect_name=None)), ("empty name", dict(expect_name="")),
+                      ("custom name without an address", dict(expect_name="Blue R12", address=None)),
                       ("chunk 600", dict(chunk=600))):
         a = argparse.Namespace(**{**vars(ns), **kw})
         world((ring(), "COLMI R12_EE01", A1))
@@ -772,6 +780,51 @@ def t_named():
         check(rc == want and v.get("result") == label, f"V2 the check finds a renamed R12 by its key: {label} ({rc})")
 
 
+def t_named_cli():
+    """The command line reads back a ring with a custom name: exactly that name at --address, and the hardware
+    string still decides the model (C3). Every refusal of the scan comes before any contact."""
+    def data(address):
+        return {models.RING_ADV_COMPANY: models.RING_ADV_PREFIX + bytes.fromhex(address.replace(":", ""))}
+    own = data(A1)
+    for k, name, md in (("r12", "Blue R12", own), ("r12", "Blue Band", None), ("r09", "Blue Band", own)):
+        r = ring(k)
+        res = cli(k, r, "--chunk", "512", name=name, entries=[(r, name, A1, False, md)])
+        app = open(os.path.join(res.dir, "app.bin"), "rb").read() if res.dir else b""
+        check(res.rc == EXIT["not_stock"] and app == fakering_py.inflash_of(IMG[k]) and res.man["identity"] == "ok",
+              f"a {k} named {name!r} is read back: exit 19, app.bin = the image in flash ({res.rc})")
+        check([x for x in r.log if x[0] == "read"] == [("read", "2a27"), ("read", "2a26")],
+              f"C3 a {k} named {name!r}: hardware first, then firmware, nothing else")
+        check(res.man["name"] == f"custom name, {len(name)} characters" and name not in json.dumps(res.man),
+              f"a {k} named {name!r}: the record holds the name's length only")
+    r = ring(image=IMG2["r12"])
+    res = cli("r12", r, "--chunk", "512", name="Blue R12", entries=[(r, "Blue R12", A1, False, own)])
+    check(res.rc == EXIT["different"] and res.man["result"]["differences"],
+          f"a named R12 that runs another image: exit 17 ({res.rc})")
+    for label, kw in (("R09 hardware", dict(hardware=models.R09.hardware)),
+                      ("unknown hardware", dict(hardware="RT12CR2_V1.0")),
+                      ("firmware 1.00.07", dict(firmware="RT11CR_1.00.07_240101"))):
+        r = ring(**kw)
+        res = cli("r12", r, name="Blue R12", entries=[(r, "Blue R12", A1, False, own)])
+        check(res.rc == EXIT["identity"] and not res.c0 and not r.subs and res.man["disconnect"] == "ok",
+              f"C3 a named ring, {label}: exit 14, zero c0, no subscription, disconnected ({res.rc})")
+    B = "Blue R12"
+    for label, entries in (
+            ("another custom name at the address", [(ring(), "Blue Band", A1, True, own)]),
+            ("the stock name at the address", [(ring(), "COLMI R12_EE01", A1, True, own)]),
+            ("no name at the address", [(ring(), "", A1, True, own)]),
+            ("the name at another address only", [(ring(), B, A2, True, data(A2))]),
+            ("a second device with the name", [(ring(), B, A1, True, own), (ring(), B, A2, True, data(A2))]),
+            ("a --not-address device with the name", [(ring(), B, A1, True, own), (ring(), B, A9, True, data(A9))]),
+            ("an unlisted R09 near", [(ring(), B, A1, True, own), (ring("r09"), "R09_EE03", A3, True)]),
+            ("an unlisted named R09 near", [(ring(), B, A1, True, own), (ring("r09"), "Blue R09", A3, True)]),
+            ("an R12 name on the --not-address device", [(ring(), B, A1, True, own),
+                                                         (ring(), "COLMI R12_9904", A9, True)]),
+            ("a scan response with another address", [(ring(), B, A1, True, data(A2))])):
+        res = cli("r12", entries[0][0], entries=entries, name=B)
+        check(res.rc == EXIT["refused"] and res.world.scan_calls and not res.world.clients and not fakebleak.TRAPS
+              and res.man is None, f"a custom --expect-name, {label}: exit 10, nothing contacted ({res.rc})")
+
+
 # ------------------------------------------------------------------------------------------ shim and source
 def t_shim():
     import r12read
@@ -866,7 +919,7 @@ def main():
     ap.add_argument("--r12-stock")
     ap.add_argument("--quick", action="store_true")
     a = ap.parse_args()
-    for t in (t_pins, t_file, t_compare, t_ranges, t_reader, t_cli, t_args, t_session, t_named, t_shim):
+    for t in (t_pins, t_file, t_compare, t_ranges, t_reader, t_cli, t_args, t_session, t_named, t_named_cli, t_shim):
         try:
             t()
         except Exception as ex:

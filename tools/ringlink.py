@@ -813,11 +813,19 @@ def select_target(found, not_addresses, only_address=None, expect_name=None, mod
     whose name fully matches the model's name, whose name key equals the address tail, at --address, with
     --expect-name. A device that looks like the other model at an address not given as --not-address, a device of
     this model at a --not-address address (except the shared stock name COLMI Ring 2), a name/address mismatch,
-    none or more than one: CliRefused."""
+    none or more than one: CliRefused.
+    A custom `expect_name` (not a stock name of the model) says nothing about the address or the model: it needs
+    `only_address` and a name models.may_advertise accepts, and then only the device at that address with exactly
+    that name counts. The hardware string decides the model after connecting (C3)."""
     banned = {norm_addr(a) for a in not_addresses}
     want = norm_addr(only_address) if only_address else None
     if want and want in banned:
         raise CliRefused("args", "the --address address is also given as --not-address")
+    if expect_name is not None and not models.may_advertise(model.key, expect_name):
+        raise CliRefused("args", f"--expect-name is not a name an {model.label} may have")
+    custom = expect_name is not None and not model.name_re.fullmatch(expect_name)
+    if custom and not want:
+        raise CliRefused("args", "a custom --expect-name needs --address")
     other, cands = other_model(model), []
     for address, name in found:
         name = name or ""
@@ -836,6 +844,8 @@ def select_target(found, not_addresses, only_address=None, expect_name=None, mod
                                  "not connecting to anything")
             continue
         if not m:
+            if custom and a == want and name == expect_name:
+                cands.append((address, name))
             continue
         if m.group("key") is not None and m.group("key").lower() != a[8:12]:
             raise CliRefused("mismatch", f"a device named {safe(name)} has an address ending {mask(a)}; the name "
