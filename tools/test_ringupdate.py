@@ -39,7 +39,7 @@ import sysble                                               # noqa: E402
 QUICK = "--quick" in sys.argv
 PASSES, FAILS, SCREEN = [0], [], []
 TMP = tempfile.mkdtemp(prefix="ringupdate-test-")
-A1, A2, A3, A9 = "AA:BB:CC:DD:EE:01", "AA:BB:CC:DD:EE:02", "AA:BB:CC:DD:EE:03", "AA:BB:CC:DD:99:04"
+A1, A2, A3, A9 = "AA:BB:CC:DD:EE:01", "AA:BB:CC:DD:EE:02", "AA:BB:CC:DD:EE:03", "AA:BB:CC:DD:EE:09"
 DEAD = bytes.fromhex("deadbeef1234abcd")
 HARD = []
 ringlink._hard_exit = HARD.append
@@ -823,7 +823,7 @@ def t_arguments():
         check(go(ring(mtu=mtu)).rc == 0, f"G5 MTU {mtu}: accepted")
     for label, entries, want in (
             ("an R12 name at the never-contact address", [(ring(), PROFILE["r12"][0], A1),
-                                                         (ring(), "COLMI R12_9904", A9, True)], "never-contact"),
+                                                         (ring(), "COLMI R12_EE09", A9, True)], "never-contact"),
             ("another device with the expected name", [(ring(), PROFILE["r12"][0], A1),
                                                       (ring(), PROFILE["r12"][0], A2, True)], "another device"),
             ("a name whose tail is not the address", [(ring(), "COLMI R12_9999", A1, True)], "last two")):

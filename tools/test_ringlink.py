@@ -27,7 +27,7 @@ from ringlink import Refused, Stopped                       # noqa: E402
 
 PASSES, FAILS = [0], []
 TMP = tempfile.mkdtemp(prefix="ringlink-test-")
-A1, A2, A3, A9 = "AA:BB:CC:DD:EE:01", "AA:BB:CC:DD:EE:02", "AA:BB:CC:DD:EE:03", "AA:BB:CC:DD:99:04"
+A1, A2, A3, A9 = "AA:BB:CC:DD:EE:01", "AA:BB:CC:DD:EE:02", "AA:BB:CC:DD:EE:03", "AA:BB:CC:DD:EE:09"
 HARD = []
 ringlink._hard_exit = HARD.append                           # the watchdog may never end this process
 R12_HW, R12_FW = models.R12.hardware, models.R12.firmware[0]
@@ -316,7 +316,7 @@ def t_select():
     cases = [
         ("the R12 chosen; the listed R09 left alone", [(A9, "COLMI Ring 2"), (A1, N)], [A9], A1, N, "target"),
         ("R09 name at an unlisted address", [(A3, "R09_EE03"), (A1, N)], [A9], A1, N, "r09-unlisted"),
-        ("an R12 name on the banned address", [(A9, "COLMI R12_9904"), (A1, N)], [A9], A1, N, "banned"),
+        ("an R12 name on the banned address", [(A9, "COLMI R12_EE09"), (A1, N)], [A9], A1, N, "banned"),
         ("name suffix is not the address tail", [(A2, "COLMI R12_9999")], [A9], A2, "COLMI R12_9999", "mismatch"),
         ("--expect-name is exact", [(A1, N)], [A9], A1, "R12_EE01", "none"),
         ("--address narrows", [(A1, N), (A2, "COLMI R12_EE02")], [A9], A2, None, "target"),
@@ -338,7 +338,7 @@ def t_select():
         ("another R12 near a named one", [(A2, "COLMI R12_EE02"), (A1, B)], [A9], A1, B, "target"),
         ("a custom name with an unlisted R09 near", [(A3, "R09_EE03"), (A1, B)], [A9], A1, B, "r09-unlisted"),
         ("a custom name with a named unlisted R09 near", [(A1, B), (A3, "Blue R09")], [A9], A1, B, "r09-unlisted"),
-        ("a custom name with an R12 on the banned address", [(A9, "COLMI R12_9904"), (A1, B)], [A9], A1, B, "banned"),
+        ("a custom name with an R12 on the banned address", [(A9, "COLMI R12_EE09"), (A1, B)], [A9], A1, B, "banned"),
         ("a custom name with a name/address mismatch near", [(A2, "COLMI R12_9999"), (A1, B)], [A9], A1, B,
          "mismatch"),
         ("a custom name, --address on the banned list", [(A1, B)], [A1], A1, B, "args"),

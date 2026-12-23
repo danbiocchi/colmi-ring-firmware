@@ -35,7 +35,7 @@ import sysble                                               # noqa: E402
 QUICK = "--quick" in sys.argv
 PASSES, FAILS, SCREEN = [0], [], []
 TMP = tempfile.mkdtemp(prefix="ringcheck-test-")
-A1, A2, A3, A9 = "AA:BB:CC:DD:EE:01", "AA:BB:CC:DD:EE:02", "AA:BB:CC:DD:EE:03", "AA:BB:CC:DD:99:04"
+A1, A2, A3, A9 = "AA:BB:CC:DD:EE:01", "AA:BB:CC:DD:EE:02", "AA:BB:CC:DD:EE:03", "AA:BB:CC:DD:EE:09"
 HARD = []
 ringlink._hard_exit = HARD.append
 EXIT = ringcheck.EXIT
@@ -442,7 +442,7 @@ def t_cli():
               f"identity gate, {label}: exit 14, zero c0, no subscription, disconnected, record kept")
     entries_cases = (
         ("R09 name at an unlisted address", [(ring(), "COLMI R12_EE01", A1), (ring(), "R09_EE03", A3, True)], 10),
-        ("R12 name on the banned address", [(ring(), "COLMI R12_EE01", A1), (ring(), "COLMI R12_9904", A9, True)],
+        ("R12 name on the banned address", [(ring(), "COLMI R12_EE01", A1), (ring(), "COLMI R12_EE09", A9, True)],
          10),
         ("another device with the expected name", [(ring(), "COLMI R12_EE01", A1),
                                                    (ring(), "COLMI R12_EE01", A2, True)], 10),
@@ -818,7 +818,7 @@ def t_named_cli():
             ("an unlisted R09 near", [(ring(), B, A1, True, own), (ring("r09"), "R09_EE03", A3, True)]),
             ("an unlisted named R09 near", [(ring(), B, A1, True, own), (ring("r09"), "Blue R09", A3, True)]),
             ("an R12 name on the --not-address device", [(ring(), B, A1, True, own),
-                                                         (ring(), "COLMI R12_9904", A9, True)]),
+                                                         (ring(), "COLMI R12_EE09", A9, True)]),
             ("a scan response with another address", [(ring(), B, A1, True, data(A2))])):
         res = cli("r12", entries[0][0], entries=entries, name=B)
         check(res.rc == EXIT["refused"] and res.world.scan_calls and not res.world.clients and not fakebleak.TRAPS

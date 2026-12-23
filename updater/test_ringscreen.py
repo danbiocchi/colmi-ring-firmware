@@ -89,10 +89,6 @@ def typed(view):
     return {f.kind: f.text for f in view.fields}
 
 
-def notes(view):
-    return {f.kind: mid(f.note) for f in view.fields}
-
-
 def errors(view):
     return {f.kind: mid(f.error) for f in view.fields}
 
