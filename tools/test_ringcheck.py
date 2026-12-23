@@ -781,6 +781,21 @@ def t_named():
 
 
 def t_named_cli():
+    """The command line finds a ring by its address (--address), which Windows and Linux give: the rules below run as
+    on Windows on every machine. macOS gives an id of its own instead of the address, so there the command line finds
+    no ring, whatever its name, and contacts nothing."""
+    with patch(sysble, system=lambda: "windows"):
+        named_cli_rules()
+    own = {models.RING_ADV_COMPANY: models.RING_ADV_PREFIX + bytes.fromhex(A1.replace(":", ""))}
+    with patch(sysble, system=lambda: "macos"):
+        for name, md in (("Blue R12", own), ("Blue Band", None), (PROFILE["r12"][0], own)):
+            r = ring()
+            res = cli("r12", r, name=name, entries=[(r, name, "0F1E2D3C-4B5A-6978-8796-A5B4C3D2E1F0", True, md)])
+            check(res.rc == EXIT["refused"] and res.world.scan_calls and not res.world.clients and not fakebleak.TRAPS
+                  and res.man is None, f"macOS, an R12 named {name!r}: exit 10, nothing contacted ({res.rc})")
+
+
+def named_cli_rules():
     """The command line reads back a ring with a custom name: exactly that name at --address, and the hardware
     string still decides the model (C3). Every refusal of the scan comes before any contact."""
     def data(address):
