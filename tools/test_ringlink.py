@@ -452,9 +452,12 @@ def t_session_find():
     cut = sent[:next(i for i, e in enumerate(sent) if e["type"] == "candidates")]
     check(ringlink.search_of(cut) == {"scans": 2, "heard": None} and ringlink.search_of(sent[:1]) is None,
           "the search for the record: one that did not end, none at all")
+    # a ring known by its custom name alone; a Mac gives no address, so without the scan response the ring has no key
     res, sent = find([(ring12(), "Pebble", A1), (None, "Headphones", A3)], "r12", heard=False, known=["Pebble"])
-    check(res == "found" and ringlink.search_of(sent) == {"scans": 1, "heard": 2},
-          f"S3 a ring known by its custom name alone; the record counts every device, not only rings ({res})")
+    want = (("S5", "no_key"), 15) if sysble_name() == "macos" else ("found", 1)
+    check((res, ringlink.search_of(sent)) == (want[0], {"scans": want[1], "heard": 2}),
+          f"S3 a custom name; the record counts every device, not only rings ({res}, {ringlink.search_of(sent)})")
+    check(ringlink.scan_limit(12.0) == (12 + 10) * 15 + 1, "S2 the time limit leaves room for the longest search")
     # the search can take minutes: an install checks the age of its pre-read again, after it and before it connects
     for age, want in ((models.PLAN_FRESH_SECONDS, "found"), (models.PLAN_FRESH_SECONDS + 1, ("H4", "stale"))):
         with patch(ringlink, preread_age=lambda _at: age):
