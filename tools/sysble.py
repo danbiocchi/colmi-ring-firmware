@@ -13,7 +13,8 @@ import asyncio
 import hashlib
 import re
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from types import SimpleNamespace
 
 import models
 
@@ -174,6 +175,22 @@ def _candidate(device, adv, known_names, system_name):
         problem=problem)
 
 
+def _heard(device, adv, known_names, system_name, before=None):
+    """(advertisement, Candidate) of a device, together with `before`, the same pair from the earlier scans: several
+    scans count as one long one. The later name and ring data count, the earlier ones fill in what is missing. A doubt
+    stays: once ring-like is always ring-like, once "mismatch" is always "mismatch"."""
+    first, old = before or (None, None)
+    adv = SimpleNamespace(
+        local_name=_device_name(device, adv) or (first.local_name if first else ""), rssi=getattr(adv, "rssi", None),
+        manufacturer_data={**(first.manufacturer_data if first else {}),
+                           **(getattr(adv, "manufacturer_data", None) or {})})
+    cand = _candidate(device, adv, known_names, system_name)
+    if old is not None:
+        cand = replace(cand, ring_like=cand.ring_like or old.ring_like,
+                       problem="mismatch" if old.problem == "mismatch" else cand.problem)
+    return adv, cand
+
+
 # ------------------------------------------------------------------------------------------------ scan (S1, S2, S3)
 async def _discover_once(scanner_cls, seconds):
     return await asyncio.wait_for(
@@ -181,17 +198,21 @@ async def _discover_once(scanner_cls, seconds):
         seconds + models.SCAN_MARGIN)
 
 
-async def scan(seconds=models.SCAN_SECONDS, *, known_names=(), system_name=None):
+async def scan(seconds=models.SCAN_SECONDS, *, known_names=(), not_mine=(), mark_salt=b"", key=None,
+               system_name=None):
     """S1, S2, S3. One ACTIVE scan (scanning_mode="active", return_adv=True) of `seconds`, hard time limit
-    seconds + models.SCAN_MARGIN; when it finds no ring-like device, one more scan (models.SCAN_RETRIES).
-    Returns every device seen as a Candidate (ring_like and candidate set; key and problem from S5 rules).
+    seconds + models.SCAN_MARGIN; one more scan (models.SCAN_RETRIES) unless a ring was heard that can be used: a
+    candidate without a problem (S5), not marked (is_marked) and, if `key` is given, the ring with that key.
+    Returns every device heard in any of the scans as a Candidate (ring_like and candidate set; key and problem from
+    S5 rules). What the scans heard of one device counts together (_heard): a sighting without the scan response must
+    not undo what another one told (a mark, a key, a doubt).
     Raises ScanRefused("S1", "off" | "denied" | "missing") from BleakBluetoothNotAvailableError reasons, and
     ScanRefused("S2", "scan_failed") on any other bleak error or the time limit. bleak is imported here only."""
     name = _system(system_name)
     known = frozenset(known_names)
     from bleak import BleakScanner
     from bleak.exc import BleakBluetoothNotAvailableError
-    cands = []
+    heard = {}                                            # OS address or handle -> _heard(), over all scans
     for _ in range(1 + models.SCAN_RETRIES):
         try:
             found = await _discover_once(BleakScanner, seconds)
@@ -200,8 +221,11 @@ async def scan(seconds=models.SCAN_SECONDS, *, known_names=(), system_name=None)
             raise ScanRefused("S1", kind, UNAVAILABLE_TEXT[kind]) from None
         except Exception as ex:                                             # S2: any other error or the time limit
             raise ScanRefused("S2", "scan_failed", f"The Bluetooth scan failed ({type(ex).__name__}).") from None
-        cands = [_candidate(d, adv, known, name) for d, adv in found.values()]
-        if any(c.ring_like for c in cands):
+        for at, (d, adv) in found.items():
+            heard[at] = _heard(d, adv, known, name, heard.get(at))
+        cands = [c for _adv, c in heard.values()]
+        if any(c.candidate and c.problem is None and key in (None, c.key)
+               and not is_marked(c, mark_salt, not_mine) for c in cands):
             break
     return cands
 
@@ -229,21 +253,28 @@ def handle_ref(cand, salt):
 
 
 def mark_token(cand, salt):
-    """64-hex Not-mine token sha256(salt + identity), identity = b"adv:" + the scan-response address, else
-    b"os:" + OS address, else b"uuid:" + macOS UUID. A device seen without its usual source gets another token and
-    so counts again (fail closed). `salt` = the persistent mark salt."""
-    ident = b"adv:" + bytes(cand.adv_addr) if cand.adv_addr else _handle_ident(cand)
-    return hashlib.sha256(_salt(salt) + ident).hexdigest()
+    """64-hex token of a new Not-mine mark: sha256(salt + the OS handle's address, on macOS its UUID). Every sighting
+    of the device has that one. The scan response carries the ring's address too, but at the edge of range it is often
+    lost, and a mark made from it would come and go. `salt` = the persistent mark salt. ScanRefused without a handle."""
+    return hashlib.sha256(_salt(salt) + _handle_ident(cand)).hexdigest()
+
+
+def is_marked(cand, salt, not_mine):
+    """True when `not_mine` (64-hex tokens) holds a mark of this device: its mark_token, or the token that updater 1.0.0
+    and 1.1.0 made from the address in the scan response. On Windows and Linux that is the OS address (S5), so those
+    marks hold in every sighting too; on macOS only when the scan response is heard. A device without a handle cannot
+    be marked, so it counts (fail closed)."""
+    tokens = {str(t).lower() for t in not_mine}
+    try:
+        if mark_token(cand, salt) in tokens:
+            return True
+    except ScanRefused:
+        return False
+    address = cand.adv_addr or _mac_bytes(cand.handle.address)
+    return bool(address) and hashlib.sha256(_salt(salt) + b"adv:" + bytes(address)).hexdigest() in tokens
 
 
 # ------------------------------------------------------------------------------------------------ selection (S4-S6)
-def _marked(cand, salt, banned):
-    try:
-        return mark_token(cand, salt) in banned
-    except ScanRefused:                                   # no identity: cannot be marked, so it counts (fail closed)
-        return False
-
-
 def _same_name(a, b):
     return a.casefold() == b.casefold()                  # stricter than r12update's exact compare: more twins
 
@@ -251,7 +282,7 @@ def _same_name(a, b):
 def select_one(cands, *, not_mine=frozenset(), mark_salt=b"", model=None, key=None, ref=None, handle_salt=b"",
                system_name=None):
     """S4-S6 (and D1, I2, V2 when key/ref are given). The one device to contact, or ScanRefused:
-      ring = ring-like devices whose mark_token is not in not_mine
+      ring = ring-like devices that are not marked (is_marked)
       none -> S4 "none"; more than one -> S4 "many"; not a candidate -> S4 "not_candidate"
       problem "mismatch" -> S5 "mismatch" (name suffix, scan-response address and OS address disagree);
       problem "no_key" -> S5 "no_key" (macOS: no source of the last two bytes)
@@ -265,8 +296,7 @@ def select_one(cands, *, not_mine=frozenset(), mark_salt=b"", model=None, key=No
     S5 is checked again here from the candidate's own fields (key and model re-derived from the name, the scan
     response and the OS handle): a Candidate built elsewhere is not trusted."""
     name = _system(system_name)
-    banned = {str(t).lower() for t in not_mine}
-    marked = [_marked(c, mark_salt, banned) for c in cands]
+    marked = [is_marked(c, mark_salt, not_mine) for c in cands]
     ring = [c for c, m in zip(cands, marked) if c.ring_like and not m]
     if not ring:                                                                               # S4
         raise ScanRefused("S4", "none", "No ring was found. Put it on its charger, close to this computer.")

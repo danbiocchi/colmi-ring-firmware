@@ -686,9 +686,14 @@ def test_decide_tables():
                                        (12, ("S1", "off"), 0, 0, "result.check_bt"),
                                        (12, ("S1", "denied"), 0, 0, "result.check_bt"),
                                        (12, ("S1", "missing"), 0, 0, "result.check_bt"),
-                                       (10, ("S4", "many"), 0, 0, "result.check_stopped"),
+                                       (10, ("S4", "many"), S - 1, 0, "retry"),
+                                       (10, ("S4", "many"), S, 0, "result.check_stopped"),
                                        (10, ("S6", "twins"), 0, 0, "result.check_stopped"),
                                        (10, ("S5", "mismatch"), 0, 0, "result.check_stopped"),
+                                       (10, ("S5", "no_key"), S - 1, 0, "retry"),
+                                       (10, ("S5", "no_key"), S, 0, "result.check_stopped"),
+                                       (10, ("S4", "not_candidate"), S - 1, 0, "retry"),
+                                       (10, ("S4", "not_candidate"), S, 0, "result.check_stopped"),
                                        (11, None, 0, 0, "result.check_stopped"),
                                        (None, None, 0, 0, "result.check_stopped")):
         d = runner.decide_check(CR("check", code, ref), elapsed=el, since_05=since)
@@ -700,7 +705,8 @@ def test_decide_tables():
             check(dict(d.fields)["reason"] == f"reason.bt_{ref[1]}", "check_bt reason")
         if want == "result.check_stopped":
             r = dict(d.fields)["reason"]
-            check(r == {"many": "reason.many", "twins": "reason.twins", "mismatch": "reason.mismatch"}.get(
+            check(r == {"many": "reason.many", "twins": "reason.twins", "mismatch": "reason.mismatch",
+                        "no_key": "reason.mismatch", "not_candidate": "reason.mismatch"}.get(
                 ref[1] if ref else None, "reason.none"), f"check stopped reason {r}")
 
 
@@ -1123,6 +1129,7 @@ def test_identify_codes():
             ev = [{"type": "candidates", "rows": [
                 {"name": "R12_EE01", "model": "r12", "key": "EE01", "rssi": -40, "mark": "11" * 32},
                 {"name": "R12_EE02", "model": "r12", "key": "EE02", "rssi": -60, "mark": None},
+                {"name": "R09_EE04", "model": "r09", "key": "EE04", "rssi": -80, "mark": "33" * 32, "marked": True},
                 {"name": "R09_EE03", "model": "r09", "key": "EE03", "rssi": -70, "mark": "22" * 32}]}] + ev
         entry = {"code": code if isinstance(code, int) else 0, "events": ev}
         if code == "no_exit":
@@ -1139,6 +1146,7 @@ def test_identify_codes():
             texts.render(v.message)
         if screen == "ListView":
             check(len(v.rows) == 3 and v.rows[1].can_hide is False and v.rows[0].can_hide, "list rows, can_hide")
+            check("EE04" not in [r.key for r in v.rows], "a device the child counts as marked is not listed")
             h.r.mark_not_mine(1)
             check(any(e.type == "notice" and e.notice.id == "list.cannot_hide" for e in drain(h)),
                   "a row without a token cannot be hidden")
@@ -1401,6 +1409,8 @@ def test_check_codes():
             ("10 many", 10, ("S4", "many"), None, "result.check_stopped", "05_pending"),
             ("10 twins", 10, ("S6", "twins"), None, "result.check_stopped", "05_pending"),
             ("10 mismatch", 10, ("S5", "mismatch"), None, "result.check_stopped", "05_pending"),
+            ("10 no_key", 10, ("S5", "no_key"), None, "result.check_stopped", "05_pending"),
+            ("10 not_candidate", 10, ("S4", "not_candidate"), None, "result.check_stopped", "05_pending"),
             ("11", 11, None, None, "result.check_stopped", "05_pending"),
             ("15", 15, None, None, "result.check_stopped", "05_pending"),
             ("16", 16, None, None, "result.check_stopped", "05_pending"),
@@ -1419,9 +1429,13 @@ def test_check_codes():
         check(outcome(v) == want, f"check {name}: {outcome(v)} (want {want})")
         check(h.journal().state == jstate, f"check {name}: journal {h.journal().state} (want {jstate})")
         n = json.load(open(h.script_path))["used"].get("check", 0)
-        check((n > 1) == (want == "result.not_back"), f"check {name}: automatic repeat only when not back ({n})")
+        half = ref is not None and ref[1] in ("no_key", "not_candidate")          # heard, but not told apart
+        many = ref is not None and ref[1] == "many"
+        check((n > 1) == (want == "result.not_back" or half or many),
+              f"check {name}: automatic repeat only when not back, half heard or not alone ({n})")
         if want in ("result.check_stopped", "result.check_bt"):
-            why = ("reason.bt_" if want == "result.check_bt" else "reason.") + (ref[1] if ref else "none")
+            why = ("reason.bt_" if want == "result.check_bt" else "reason.") + (
+                "mismatch" if half else ref[1] if ref else "none")
             check(dict(v.what.fields).get("reason") == texts.t(why), f"check {name}: {v.what.fields} (want {why})")
         texts.render(v.what)
         check(h.work_empty(), f"check {name}: work deleted")
@@ -2156,8 +2170,9 @@ def _r3_hidden_ring():
           "hidden: the other ring opens")
     h.r.back()
     check(h.wait(runner.FindView).main == "check_my_ring", "hidden: Screen 1 still asks for the check")
-    faketool.write_world(h.world, [mine])
-    check(isinstance(h.details(), runner.FindView), "hidden: Find my ring still leaves it out")
+    faketool.write_world(h.world, [dict(mine, manufacturer_data={})])
+    check(isinstance(h.details(), runner.FindView),
+          "hidden: Find my ring still leaves it out, also when its scan response is not heard")
     h.r.check_again()
     v = _wait_or(h, runner.ResultView, 60)
     check(v is not None and outcome(v) == "result.done" and h.journal().state == "new",
@@ -2171,6 +2186,30 @@ def _r3_hidden_ring():
     v = _wait_or(h, runner.FindView, 60)
     check(v is not None and h.journal().state == "old",
           f"hidden: the identity check finds it too ({h.journal().state})")
+    h.close()
+
+
+@in_memory()
+def _r3_marks_sent():
+    # 8b. The marks each child gets. A mark without a key (made on a Mac that did not hear the scan response) may be the
+    #     checked ring's own or a neighbour's: every second try of the check leaves it out, a search never does
+    h, v = scripted("r12", mods={"install": [{"code": 0}], "check": [{"code": 13}]})
+    h.close()
+    check(outcome(v) == "result.not_back", f"marks: the ring waits for its check ({outcome(v)})")
+    sc = json.load(open(h.script_path))
+    sc.update(check=[{"code": 10, "events": [refused("S4", "none")]}] + happy(h.tmp, "r12", "stock", "r12h1")["check"],
+              used={})
+    marks = [records.Hidden(t * 32, m, k, "2026-12-25") for t, m, k in (("aa", "r12", KEY), ("bb", None, None),
+                                                                         ("cc", "r09", "EE09"))]
+    h = H("r12", script=sc, root=h.tmp, settings=records.Settings("1" * 32, marks))
+    h.r.check_again()
+    v = _wait_or(h, runner.ResultView, 60)
+    h.r.finish()
+    h.wait(runner.FindView)
+    h.details()
+    sent = [(x["kind"], [t[:2] for t in x["not_mine"]]) for x in json.load(open(h.script_path))["sessions"] if x][-3:]
+    check(v is not None and outcome(v) == "result.done" and
+          sent == [("check", ["bb", "cc"]), ("check", ["cc"]), ("identify", ["aa", "bb", "cc"])], f"marks sent: {sent}")
     h.close()
 
 
@@ -2215,7 +2254,7 @@ def _r3_same_ring_identity():
 def test_review3():
     """Review 3 (before the second 1.0.0 draft): each part failed on the runner before it."""
     for part in (_r3_greeting, _r3_keep, _r3_start_again, _r3_other_ring, _r3_identity_reset, _r3_hidden_ring,
-                 _r3_default_greeting_details, _r3_same_ring_identity):
+                 _r3_marks_sent, _r3_default_greeting_details, _r3_same_ring_identity):
         try:
             part()
         except Exception as ex:                           # the other parts still run

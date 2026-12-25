@@ -13,6 +13,14 @@ The updater is a program, not firmware. It has its own version numbers and its o
 
 - `r12read.py` and `ringcheck.py` read back a ring that has a custom name: give that name with `--expect-name`.
   `r12update.py` still takes only the original name, so a ring with a custom name is updated with the updater program.
+- Updater: a ring marked "Not mine" stays hidden when its signal is weak. In 1.0.0 and 1.1.0 it could show up again and
+  had to be marked a second time. Marks made by those versions still count. On a Mac such a ring can show up one last
+  time: mark it again and it stays hidden.
+- Updater: when it hears no ring clearly, or only rings marked "Not mine", it searches a second time. Once your ring is
+  chosen, it also does so when it hears only another ring. In 1.0.0 and 1.1.0 any ring nearby, even one marked
+  "Not mine", made it give up after the first search.
+- Updater: the check after the update keeps looking for its 3 minutes when it hears your ring only in part, or another
+  ring next to it. In 1.0.0 and 1.1.0 it stopped at the first try.
 
 ## Colmi Ring Updater 1.1.0
 

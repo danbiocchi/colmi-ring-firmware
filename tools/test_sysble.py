@@ -112,14 +112,14 @@ def patched(obj, **values):
             setattr(obj, k, v)
 
 
-def run_scan(system_name, results, known=(), seconds=1.0):
+def run_scan(system_name, results, known=(), seconds=1.0, **marks):
     """(candidates or ScanRefused, discover calls) through the real sysble.scan path. The test's own limit (5 s
     over the scan) turns a missing time limit into a failure instead of a hang."""
     calls = []
     with patched(sys.modules["bleak"], BleakScanner=scanner(list(results), calls)):
         try:
-            return asyncio.run(asyncio.wait_for(sysble.scan(seconds, known_names=known, system_name=system_name),
-                                                2 * seconds + 5)), calls
+            scan = sysble.scan(seconds, known_names=known, system_name=system_name, **marks)
+            return asyncio.run(asyncio.wait_for(scan, 2 * seconds + 5)), calls
         except sysble.ScanRefused as ex:
             REFUSALS.append(ex)
             return ex, calls
@@ -174,11 +174,75 @@ def test_scan_s2():
         check(len(calls) == 2 and len(out) == 1 and out[0].ring_like, f"S2 retry once when empty ({system_name})")
         check(all(c["scanning_mode"] == "active" for c in calls), f"S2 active on every scan ({system_name})")
     out, calls = run_scan("windows", [seen((A1, "Headphones", None)), seen((A2, "COLMI Ring 2", None))])
-    check(len(calls) == 2 and [c.name for c in out] == ["COLMI Ring 2"], "S2 retry when nothing ring-like")
+    check(len(calls) == 2 and [c.name for c in out] == ["Headphones", "COLMI Ring 2"],
+          "S2 retry when nothing ring-like")
     out, calls = run_scan("windows", [{}, {}, seen((A1, "COLMI Ring 2", None))])
     check(len(calls) == 1 + models.SCAN_RETRIES and out == [], "S2 no more than SCAN_RETRIES retries")
     out, calls = run_scan("windows", [seen((A1, "Headphones", None)), seen((A2, "Speaker", None))])
-    check([c.name for c in out] == ["Speaker"], "S2 the retry's result is returned")
+    check([c.name for c in out] == ["Headphones", "Speaker"], "S2 the devices of both scans are returned")
+    other, both = seen((A2, "COLMI Ring 2", None)), seen((A2, "COLMI Ring 2", None), (A1, "R12_EE01", None))
+    mark = sysble.mark_token(cands("windows", (A2, "COLMI Ring 2", None))[0], SALT)
+    for label, marks, scans in (("marked", dict(not_mine=[mark], mark_salt=SALT), 2), ("not marked", {}, 1),
+                                ("marked under another salt", dict(not_mine=[mark], mark_salt=SALT2), 1)):
+        out, calls = run_scan("windows", [other, both], **marks)
+        check(len(calls) == scans and len(out) == scans, f"S2 only another ring heard, {label}: {scans} scan(s)")
+    out, calls = run_scan("windows", [both], not_mine=[mark], mark_salt=SALT)
+    check(len(calls) == 1 and len(out) == 2, "S2 one scan when a ring that is not marked is heard next to a marked one")
+    # a ring that cannot be used yet does not end the search: half heard, or not the one with the wanted key
+    half, full, cut = "COLMI Ring 2", ringdata(A1), {0x1234: ringdata(A1)[0x1234][:-1]}
+    for label, s, a, first, second, key, scans, want in (
+            ("macOS, only the name, then all", "macos", U1, (half, None), (half, full), None, 2, "EE01"),
+            ("macOS, only the name, twice", "macos", U1, (half, None), (half, None), None, 2, "no_key"),
+            ("an own name with a model in it, then all", "windows", A1, ("Blue R12", None), ("Blue R12", full), None, 2,
+             "EE01"),
+            ("an own name with a model in it, twice", "linux", A1, ("Blue R12", None), ("Blue R12", None), None, 2,
+             "not_candidate"),
+            ("own name, then the stock name", "windows", A1, ("Blue R12", None), ("R12_EE01", None), None, 2, "EE01"),
+            ("macOS, only the name, then only the ring data", "macos", U1, (half, None), ("", full), None, 2, "EE01"),
+            ("a name and an address that disagree", "windows", A2, ("R12_EE01", None), ("R12_EE01", None), None, 2,
+             "mismatch"),
+            ("ring data cut short, then only the name", "windows", A1, ("R12_EE01", cut), ("R12_EE01", None), None, 2,
+             "mismatch"),
+            ("ring data cut short, then whole", "linux", A1, ("R12_EE01", cut), ("R12_EE01", full), None, 2,
+             "mismatch"),
+            ("the wanted ring, data cut short, then only the name", "windows", A1, ("R12_EE01", cut),
+             ("R12_EE01", None), "EE01", 2, "mismatch"),
+            ("the wanted ring", "windows", A1, (half, None), (half, None), "EE01", 1, "EE01"),
+            ("another ring than the wanted one", "windows", A1, (half, None), (half, None), "EE02", 2, "other_ring"),
+            ("macOS, another ring, then only its name", "macos", U1, (half, full), (half, None), "EE02", 2,
+             "other_ring")):
+        out, calls = run_scan(s, [seen((a, *first)), seen((a, *second))], key=key)
+        try:
+            got = sysble.select_one(out, key=key, system_name=s).key
+        except sysble.ScanRefused as ex:
+            REFUSALS.append(ex)
+            got = ex.kind
+        check((len(calls), len(out), got) == (scans, 1, want),
+              f"S2 {label}: {scans} scan(s), {want} ({len(calls)}, {got})")
+    # what the first scan told is not forgotten: a mark of 1.0.0 or 1.1.0, a ring that the second scan misses
+    out, calls = run_scan("macos", [seen((U1, "R12_EE01", full)), seen((U1, "R12_EE01", None))],
+                          not_mine=[old_mark(A1)], mark_salt=SALT)
+    e = refused(sysble.select_one, out, not_mine={old_mark(A1)}, mark_salt=SALT, system_name="macos")
+    check(is_refusal(e, "S4", "none") and len(calls) == 2, f"S2 a ring known as marked stays marked ({e})")
+    out, calls = run_scan("windows", [seen((A2, "Blue R12", None)), seen((A1, "R12_EE01", None))])
+    e = refused(sysble.select_one, out, system_name="windows")
+    check(is_refusal(e, "S4", "many") and len(calls) == 2, f"S2 a ring heard in the first scan only still counts ({e})")
+    out, _calls = run_scan("windows", [seen((A1, "Blue R12", None)), seen((A1, "", None))])
+    check([c.name for c in out] == ["Blue R12"], "S2 a ring heard without its name in the second scan stays a ring")
+    out, _calls = run_scan("macos", [seen((U1, half, None)), seen((U1, "", full))])
+    check([(c.name, c.key, c.problem) for c in out] == [(half, "EE01", None)],
+          "S2 the name of one scan and the ring data of the other make one ring")
+    out, calls = run_scan("windows", [seen((A2, half, None)), seen((A2, "Speaker", None), (A1, "R12_EE01", None))],
+                          key="EE01")
+    e = refused(sysble.select_one, out, key="EE01", system_name="windows")
+    check(is_refusal(e, "S4", "many") and len(calls) == 2, f"S2 once ring-like is always ring-like ({e})")
+    twin = sysble.mark_token(cands("windows", (A2, "Blue R12", None))[0], SALT)
+    out, calls = run_scan("windows", [seen((A2, "", ringdata(A2))),
+                                      seen((A1, "Blue R12", full), (A2, "Blue R12", None))],
+                          not_mine=[twin], mark_salt=SALT)
+    e = refused(sysble.select_one, out, not_mine={twin}, mark_salt=SALT, system_name="windows")
+    check(is_refusal(e, "S6", "twins") and len(calls) == 2,
+          f"S2 a name heard in the second scan only makes a twin ({e})")
     with patched(models, SCAN_MARGIN=0.05):
         t0 = time.monotonic()
         out, calls = run_scan("windows", ["hang"], seconds=0.05)
@@ -330,20 +394,45 @@ def test_select_s4():
         check(is_refusal(e, "S4", "not_candidate"), f"S4 the one ring-like device is no candidate ({s})")
 
 
-def test_select_s4_recount():
-    """A device marked through its scan-response address and seen again without it counts again (fail closed)."""
-    cs = cands("windows", (A1, "COLMI Ring 2", ringdata(A1)), (A2, "R12_EE02", None))
-    t = sysble.mark_token(by_name(cs, "COLMI Ring 2"), SALT)
-    check(sysble.select_one(cs, not_mine={t}, mark_salt=SALT, system_name="windows").name == "R12_EE02",
-          "S4 mark by scan-response address")
-    cs2 = cands("windows", (A1, "COLMI Ring 2", None), (A2, "R12_EE02", None))
-    e = refused(sysble.select_one, cs2, not_mine={t}, mark_salt=SALT, system_name="windows")
-    check(is_refusal(e, "S4", "many"), "S4 the same device without its scan response counts again")
-    cs3 = cands("macos", (U1, "COLMI Ring 2", ringdata(A1)), (U2, "R12_EE02", None))
-    cs4 = cands("macos", (U3, "COLMI Ring 2", ringdata(A1)), (U2, "R12_EE02", None))
-    t3 = sysble.mark_token(by_name(cs3, "COLMI Ring 2"), SALT)
-    check(sysble.select_one(cs4, not_mine={t3}, mark_salt=SALT, system_name="macos").name == "R12_EE02",
-          "S4 macOS mark follows the scan-response address, not the UUID")
+def old_mark(mac):
+    """The token that updater 1.0.0 and 1.1.0 stored for a ring whose scan response was heard."""
+    return hashlib.sha256(SALT + b"adv:" + bytes.fromhex(mac.replace(":", ""))).hexdigest()
+
+
+def test_marks_hold():
+    """A mark holds in every sighting of its device, with and without the scan response, and hides no other device. The
+    marks of updater 1.0.0 and 1.1.0 still count."""
+    name, old = "COLMI Ring 2", old_mark(A1)
+    for s, a, b, c in (("windows", A1, A2, A3), ("linux", A1, A2, A3), ("macos", U1, U2, U3)):
+        def outcome(cs, token):
+            try:
+                return sysble.select_one(cs, not_mine={token}, mark_salt=SALT, system_name=s).name
+            except sysble.ScanRefused as ex:
+                REFUSALS.append(ex)
+                return ex.kind
+        heard = cands(s, (a, name, ringdata(A1)), (b, "R12_EE02", None))
+        faint = cands(s, (a, name, None), (b, "R12_EE02", None))
+        ident = b"uuid:" + U1.upper().encode() if s == "macos" else b"os:" + bytes.fromhex(A1.replace(":", ""))
+        new = hashlib.sha256(SALT + ident).hexdigest()
+        check({sysble.mark_token(by_name(cs, name), SALT) for cs in (heard, faint)} == {new},
+              f"one device, one mark, with and without its scan response ({s})")
+        for label, token, cs, want in (
+                ("a mark, scan response heard", new, heard, "R12_EE02"),
+                ("a mark, scan response not heard", new, faint, "R12_EE02"),
+                ("a mark of 1.0.0, scan response heard", old, heard, "R12_EE02"),
+                ("a mark of 1.0.0, scan response not heard", old, faint, "many" if s == "macos" else "R12_EE02"),
+                ("a mark, another device of that name", new, cands(s, (c, name, ringdata(A3)), (b, "R12_EE02", None)),
+                 "many"),
+                ("a mark of 1.0.0, another device of that name", old,
+                 cands(s, (c, name, ringdata(A3)), (b, "R12_EE02", None)), "many"),
+                ("a mark, another device sends the marked address", new,
+                 cands(s, (a, name, ringdata(A1)), (c, "Pebble", ringdata(A1))),
+                 "twins" if s == "macos" else "mismatch")):
+            got = outcome(cs, token)
+            check(got == want, f"S4 {label}: {want} ({s}: {got})")
+
+
+def test_mark_tokens():
     m1 = cands("macos", (U1, "R12_EE01", None))[0]
     m2 = cands("macos", (U2, "R12_EE01", None))[0]
     check(sysble.mark_token(m1, SALT) != sysble.mark_token(m2, SALT), "S4 macOS UUID tokens differ per device")
@@ -363,6 +452,8 @@ def test_select_s4_recount():
     check(e is not None and e.code in ("S5", "S4"), "a device without a handle cannot be selected")
     e = refused(sysble.select_one, cs, not_mine={"0" * 64}, mark_salt=SALT, system_name="windows")
     check(is_refusal(e, "S4", "many"), "S4 a device that cannot be marked still counts (fail closed)")
+    nohandle = sysble.Candidate(handle=None, name="Pebble", adv_addr=bytes.fromhex(A1.replace(":", "")))
+    check(not sysble.is_marked(nohandle, SALT, {old_mark(A1)}), "S4 a device without a handle is never marked")
 
 
 def test_select_s5():
@@ -439,8 +530,7 @@ def test_ring_data_names_no_model():
         e = refused(sysble.select_one, cs, system_name=s)
         check(is_refusal(e, "S4", "many"), f"S4 two named rings are many ({s})")
         c = cands(s, (a, "Blue Band", ringdata(A1)))[0]
-        check(sysble.mark_token(c, SALT) == hashlib.sha256(SALT + b"adv:" + bytes.fromhex("AABBCCDDEE01")).hexdigest(),
-              f"a mark made by 1.0.0 stays valid: salt + adv: + the address ({s})")
+        check(sysble.is_marked(c, SALT, {old_mark(A1)}), f"a mark of 1.0.0 on a ring with its own name counts ({s})")
 
 
 def test_select_same_ring():
@@ -704,7 +794,7 @@ def test_privacy():
 
 def main():
     tests = [test_module_shape, test_scan_s2, test_scan_s1, test_names_and_data, test_candidates_windows_linux,
-             test_candidates_macos, test_select_s4, test_select_s4_recount, test_select_s5,
+             test_candidates_macos, test_select_s4, test_marks_hold, test_mark_tokens, test_select_s5,
              test_ring_data_names_no_model, test_select_same_ring,
              test_select_s6, test_select_order_and_system, test_mtu_i6, test_fake_world, test_privacy]
     for t in tests:

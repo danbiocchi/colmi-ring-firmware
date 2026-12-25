@@ -894,10 +894,11 @@ def scan_limit(seconds):
     return (seconds + models.SCAN_MARGIN) * (1 + models.SCAN_RETRIES) + 1.0
 
 
-async def scan(seconds, known_names=()):
+async def scan(seconds, known_names=(), not_mine=(), mark_salt=b"", key=None):
     """S1-S3 through sysble.scan (active), under scan_limit(); ScanFailed on any failure."""
     try:
-        return await asyncio.wait_for(sysble.scan(seconds, known_names=tuple(known_names)), scan_limit(seconds))
+        return await asyncio.wait_for(sysble.scan(seconds, known_names=tuple(known_names), not_mine=not_mine,
+                                                  mark_salt=mark_salt, key=key), scan_limit(seconds))
     except sysble.ScanRefused as ex:
         raise ScanFailed(ex.code, ex.kind, ex.text) from None
     except asyncio.TimeoutError:
@@ -915,11 +916,13 @@ async def session_find(s, events, other_code):
     """Session mode: scan, list the ring-like devices, select exactly one (S4-S6; with key, handle_ref and model
     from the session: D1 / I2 / V2 = `other_code`). Returns the sysble.Candidate; Refused or ScanFailed."""
     events.emit("step", name="scan")
-    cands = await scan(models.SCAN_SECONDS, s["known_names"])
     mark_salt, handle_salt = bytes.fromhex(s["mark_salt"]), bytes.fromhex(s["handle_salt"])
+    cands = await scan(models.SCAN_SECONDS, s["known_names"], s["not_mine"], mark_salt, s["key"])
     events.emit("candidates", rows=[{"name": c.name, "model": c.model, "key": c.key, "rssi": c.rssi,
                                      "ring_like": c.ring_like, "candidate": c.candidate, "problem": c.problem,
-                                     "mark": _mark(c, mark_salt)} for c in cands if c.ring_like])
+                                     "mark": _mark(c, mark_salt),
+                                     "marked": sysble.is_marked(c, mark_salt, s["not_mine"])}
+                                    for c in cands if c.ring_like])
     try:
         cand = sysble.select_one(cands, not_mine=frozenset(s["not_mine"]), mark_salt=mark_salt, model=s["model"],
                                  key=s["key"], ref=s["handle_ref"], handle_salt=handle_salt)

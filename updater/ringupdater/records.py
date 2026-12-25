@@ -85,7 +85,8 @@ class Paths:
 @dataclass(frozen=True)
 class Hidden:
     """One Not-mine mark for About, Hidden rings. label = texts.ring_label(model, key) or "a device" when unknown."""
-    token: str                    # 64 hex, sysble.mark_token (salted; never an address)
+    token: str                    # 64 hex (salted; never an address): sysble.mark_token, or the form 1.0.0 and 1.1.0
+                                  # stored; sysble.is_marked knows both
     model: object                 # "r09" | "r12" | None
     key: object                   # 4 upper hex | None
     added: str                    # YYYY-MM-DD

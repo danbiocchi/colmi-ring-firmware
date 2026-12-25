@@ -396,13 +396,17 @@ def t_session_find():
     key and handle_ref still tie the run to one device."""
     salts = dict(mark_salt="11" * 16, handle_salt="22" * 16)
 
-    def find(entries, model, key="EE01", ref=None, code="D1"):
+    worlds = []
+
+    def find(entries, model, key="EE01", ref=None, code="D1", not_mine=(), heard=True):
         w = fakebleak.install(fakebleak.World(sysble_name()))
+        worlds.append(w)
         for r, name, address in entries:
             w.add(r, name=name, address=address, trap=r is None, manufacturer_data={
-                models.RING_ADV_COMPANY: models.RING_ADV_PREFIX + bytes.fromhex(address.replace(":", ""))})
+                models.RING_ADV_COMPANY: models.RING_ADV_PREFIX + bytes.fromhex(address.replace(":", ""))}
+                if heard else None)
         ev = ringlink.Events(io.StringIO())
-        s = dict(salts, known_names=[], not_mine=[], model=model, key=key, handle_ref=ref)
+        s = dict(salts, known_names=[], not_mine=list(not_mine), model=model, key=key, handle_ref=ref)
         try:
             with patch(models, SCAN_SECONDS=0.05):
                 asyncio.run(ringlink.session_find(s, ev, code))
@@ -426,6 +430,19 @@ def t_session_find():
     check(res == ("D1", "other_ring"), f"D1 a name that claims the other model is refused ({res})")
     res, _s = find([(ring12(), "Blue Band", A1), (None, "Pebble", A2)], None, None)
     check(res == ("S4", "many"), f"S4 two rings with their own names are many ({res})")
+    # "marked" in the rows is what the selection used, and a mark holds when the scan responses are not heard
+    two, marks = [(ring12(), "R12_EE01", A1), (None, "R12_EE02", A2)], ()
+    for heard, want in ((True, ("S4", "many")), (True, "found"), (False, "found")):
+        res, sent = find(two, None, None, not_mine=marks, heard=heard)
+        rows = {r["key"]: r for r in next(e for e in sent if e["type"] == "candidates")["rows"]}
+        check(res == want and {k: r["marked"] for k, r in rows.items()} == {"EE01": False, "EE02": bool(marks)},
+              f"S4 {len(marks)} marked, scan responses heard: {heard}: {want} ({res})")
+        marks = marks or (rows["EE02"]["mark"],)
+    res, _s = find(two[1:], None, None, not_mine=marks)
+    check(res == ("S4", "none") and len(worlds[-1].scan_calls) == 2, f"S2 only a marked ring: a second scan ({res})")
+    for key, want, scans in (("EE01", "found", 1), ("EE02", ("D1", "other_ring"), 2)):
+        res, _s = find(two[:1], "r12", key)
+        check((res, len(worlds[-1].scan_calls)) == (want, scans), f"S2 looking for {key}: {scans} scan(s) ({res})")
 
 
 # ------------------------------------------------------------------------------------------ the link

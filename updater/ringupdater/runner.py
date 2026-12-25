@@ -75,7 +75,7 @@ WAIT_POLL = 5.0                                             # s between lock che
 NOT_BACK_HOUR = 3600.0                                      # s after 05_pending before result.not_back_hour
 SHUTDOWN_WAIT = 5.0
 EVENT_LINE_MAX = 65536
-CHECK_PAUSE = 5.0                                           # s between two "not back" check attempts (read only)
+CHECK_PAUSE = 5.0                                           # s between two automatic check attempts (read only)
 KILL_WAIT = 10.0                                            # s to wait for a killed child's pipe to close
 CHILD_LIMIT = {"identify": 600.0, "preread": 3900.0, "check": 3900.0, "build": 1800.0, "dryrun": 600.0,
                "install": None}                             # runner-side hard limit; the install child is never killed
@@ -238,7 +238,8 @@ class ChildResult:
 @dataclass(frozen=True)
 class Decision:
     """The next move after a child: outcome = a texts.OUTCOMES id (result panel) or None to go on; screen for the
-    find stage; journal = a state the runner writes, or None; fields for the texts; retry = the check's "not back"."""
+    find stage; journal = a state the runner writes, or None; fields for the texts; retry = look again (only the
+    check)."""
     outcome: object = None
     screen: object = None
     message: object = None        # Message for find-stage screens
@@ -519,7 +520,8 @@ def decide_install(result, journal_after, journal_before, model):
 
 
 def decide_check(result, *, elapsed, since_05, install_code=None):
-    """interfaces2.md 2.6, step 5 table; retry=True while "not back" and elapsed < models.CHECK_SCAN_SECONDS;
+    """interfaces2.md 2.6, step 5 table; retry=True while "not back", or while the rings heard could not be told
+    apart, and elapsed < models.CHECK_SCAN_SECONDS;
     not_back_hour when since_05 > NOT_BACK_HOUR. The verdict itself comes from verdict(), never from the event
     (check=True: compute V6 from check.bin)."""
     code, kind = result.code, _kind(result.refused)
@@ -534,6 +536,8 @@ def decide_check(result, *, elapsed, since_05, install_code=None):
             return Decision(retry=True)
         hour = since_05 is not None and since_05 > NOT_BACK_HOUR
         return Decision(outcome="result.not_back_hour" if hour else "result.not_back")
+    if code == 10 and kind in ("no_key", "not_candidate", "many") and elapsed < models.CHECK_SCAN_SECONDS:
+        return Decision(retry=True)               # half heard, or not alone: the next scan can tell more
     if code == 12:
         return Decision(outcome="result.check_bt", fields=(("reason", f"reason.bt_{kind}"),))
     if code == 10:
@@ -1255,10 +1259,12 @@ class Runner:
             return self._open_details()
         return self._show("find", self._find_view(message=dec.message))
 
-    def _tokens(self, but=None):
+    def _tokens(self, but=None, keyless=True):
         """The Not mine marks a child gets. `but` = the key of a ring that is being checked: its own mark is left out,
-        or the read-only check could never find it and would call a healthy ring lost."""
-        return [h.token for h in self.settings.not_mine if h.key != but]
+        or the read-only check could never find it and would call a healthy ring lost. A Mac cannot always tell the key
+        of a ring it marks; keyless=False leaves out those marks too. Only for a session that names the ring by its key:
+        there every other device is still refused (D1)."""
+        return [h.token for h in self.settings.not_mine if (h.key != but if h.key else keyless)]
 
     def _ring_from(self, res, salt, dec):
         ring, ident = res.last("ring"), res.last("identity") or {}
@@ -1291,14 +1297,11 @@ class Runner:
 
     def _show_list(self, res):
         cands = res.last("candidates") or {}
-        marked = set(self._tokens())
         rows, tokens = [], {}
         for raw in cands.get("rows") or []:
-            if not isinstance(raw, dict):
+            if not isinstance(raw, dict) or raw.get("marked") is True:       # sysble.is_marked: the child left it out
                 continue
             tok = raw.get("mark") if _hex64(raw.get("mark")) else None
-            if tok is not None and tok in marked:
-                continue
             i = len(rows)
             key = raw.get("key") if isinstance(raw.get("key"), str) and models.KEY_RE.fullmatch(raw["key"]) else None
             model = raw.get("model") if raw.get("model") in models.MODELS else None
@@ -1723,7 +1726,8 @@ class Runner:
         return (CLOCK.utcnow() - at).total_seconds()
 
     def _check(self, model, key, target, old, ref, *, install_code=None, hardware=None, salt=None):
-        """Step 5: one check child per attempt; repeated automatically only while "not back" (V2, read only)."""
+        """Step 5: one check child per attempt; repeated automatically while decide_check says so (V2, read only). A
+        mark without a key may be this ring's own or a neighbour's: every second attempt leaves those marks out."""
         self._step(5)
         self.stop_flag = False
         self.last = {"model": model, "key": key, "target": target, "old": old, "ref": ref,
@@ -1740,7 +1744,7 @@ class Runner:
             except records.FolderError:
                 return self._result("result.check_stopped", reason="reason.none")
             sess = session("check", model=model, key=key, handle_ref=ref, handle_salt=self.last["salt"],
-                           not_mine=self._tokens(but=key), mark_salt=self.settings.mark_salt,
+                           not_mine=self._tokens(but=key, keyless=attempt % 2 == 1), mark_salt=self.settings.mark_salt,
                            known_names=list(self.settings.known_names), expect=expect, target=target, old=old,
                            work=work, records=self.paths.records_dir)
             res = self._timed("check", lambda: self._run_child("check", model, sess, step=5))
