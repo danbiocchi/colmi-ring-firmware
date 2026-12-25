@@ -16,7 +16,8 @@ Covers: both models end to end (details only; Original COLMI; 1.1 with a name; r
 child exit code at every step -> screen and text (tables written here from interfaces2.md 2.6, not from the
 runner); a crash between every pair of journal writes, then a restart (05 maybe sent goes to Check, never Install);
 stopped after 02 offers Start again only for a restart-proven model; an unexpected check result blocks installs on
-that ring; Stop in steps 1, 2, 5 and never in 3; Copy details and run records hold no address, name text or path;
+that ring; Stop in steps 1, 2, 5 and on Screen 1 while it searches, never in 3; what a search shows and what the record
+keeps of it; Copy details and run records hold no address, name text or path;
 the work folder is deleted at the end and at the next start; the window-side modules never import bleak.
 Review 2 (test_review2): 05 maybe sent stays "check first" whatever the file said; no contact while another
 program's install holds the lock; close refused before the send starts; an unoffered charger tick never passes D10;
@@ -154,6 +155,17 @@ def in_memory():
         yield
     finally:
         toolrun.run_tool = RUN_TOOL
+
+
+@contextlib.contextmanager
+def check_looks(seconds):
+    """Inside, or in a test marked with it, a check looks for the ring this long. The 180 s are 0.6 s of real time (see
+    FastClock), which a slow machine can need for the first try alone."""
+    old, models.CHECK_SCAN_SECONDS = models.CHECK_SCAN_SECONDS, seconds
+    try:
+        yield
+    finally:
+        models.CHECK_SCAN_SECONDS = old
 
 
 def real_processes(test):
@@ -631,6 +643,7 @@ def test_decide_tables():
         check(got == want, f"decide_identify {code} {ref}: {got}")
     # preread
     for code, ref, stop, want in ((20, None, True, "result.stopped_by_you"),
+                                  (16, None, True, "result.stopped_by_you"),
                                   (19, None, False, "result.internal_unchanged"),
                                   (None, None, False, "result.internal_unchanged")):
         d = runner.decide_preread(CR("preread", code, ref, stop=stop))
@@ -1391,6 +1404,7 @@ def test_install_codes():
 
 
 @in_memory()
+@check_looks(540)
 def test_check_codes():
     other = refused
     rows = [("17 old", 17, None, "old", "result.old", "old"),
@@ -1663,6 +1677,81 @@ def test_stop():
     v = h.wait(runner.ResultView)
     check(outcome(v) == "result.done", f"Stop ignored in step 3: {outcome(v)}")
     check(h.r.close_requested() is True, "close allowed after the send")
+    h.close()
+
+
+@in_memory()
+def test_search():
+    """A search can take minutes: the seconds go on while a scan runs, Stop ends it, the run record keeps its size."""
+    def scans(*done):
+        return [{"type": "progress", "unit": "scan", "done": n, "total": 15} for n in done]
+
+    def looks(events):
+        return [(e.progress.step, dict(e.progress.text.fields)["seconds"]) for e in events
+                if e.type == "progress" and e.progress.text.id == "progress.look"]
+    # Stop on Screen 1, also when an unreadable note makes it the identity check: Screen 1 again, without a message
+    for note in (False, True):
+        folder = tempfile.mkdtemp(dir=TMPBASE)
+        if note:
+            p0 = records.paths(records.this_system(), env={"LOCALAPPDATA": folder, "HOME": folder})
+            with open(journal.path_for(p0, KEY), "w", encoding="utf-8") as f:
+                f.write("{")
+        sc = happy(folder, "r12", "stock", "r12h1")
+        h = H("r12", script=dict(sc, identify=[{"events": scans(0), "wait_stop": True}] + sc["identify"]), root=folder)
+        (h.r.check_again if note else h.r.find)()
+        check(h.wait(runner.FindView, busy_ok=True).busy, "Find: the search runs")
+        h.r.stop()
+        v = h.wait(runner.FindView)
+        check(v.message is None and v.main == ("check_my_ring" if note else "find"),
+              f"Stop on Screen 1, unreadable note {note}: {v}")
+        if not note:
+            check(isinstance(h.details(), ringscreen.DetailsView), "a new search after Stop finds the ring")
+        h.close()
+    # step 1: the third scan runs; then a search that has ended; then a whole update
+    def install(h):
+        h.details()
+        h.r.install()
+        h.r.confirm_install(frozenset(h.wait(runner.ConfirmView).ticks))
+        h.wait(runner.ProgressView)
+
+    def watch(h, numbers, seconds):
+        shown, end = [], time.time() + seconds
+        while len({n for _s, n in shown}) < numbers and time.time() < end:
+            shown += looks(drain(h, 0.2))
+        return shown
+    folder = tempfile.mkdtemp(dir=TMPBASE)
+    sc = happy(folder, "r12", "stock", "r12h1")
+    heard = {"type": "candidates", "heard": 7, "rows": []}
+    preread = dict(sc["preread"][0], events=scans(0, 1) + [heard] + sc["preread"][0]["events"])
+    sc["preread"] = [{"sleep": 0.7, "events": scans(0, 1, 2), "wait_stop": True},
+                     {"events": scans(0) + [heard], "wait_stop": True}, preread]
+    sc["install"][0]["events"][:0] = scans(0) + [heard]
+    sc["check"][0]["events"][:0] = scans(0, 1) + [heard]
+    h = H("r12", script=sc, root=folder)
+    install(h)
+    shown = watch(h, 5, 15)                               # the three scan events alone show three numbers at most
+    check({s for s, _n in shown} == {1} and len({n for _s, n in shown}) >= 5 and shown == sorted(shown),
+          f"step 1: the seconds go on while a scan runs {shown}")
+    check(shown[0][1] >= 200, f"the seconds count from the start of the step, not of the scan {shown}")
+    h.r.stop()
+    check(outcome(h.wait(runner.ResultView)) == "result.stopped_by_you", "step 1: Stop during the search")
+    install(h)
+    shown, more = watch(h, 1, 15), watch(h, 99, 1.6)
+    check(len(shown) == 1 and len(more) <= 1, f"the seconds end with the search {shown} {more}")
+    h.r.stop()
+    check(outcome(h.wait(runner.ResultView)) == "result.stopped_by_you", "step 1: Stop after the search")
+    del h.seen[:]
+    v = h.sequence()
+    check(outcome(v) == "result.done" and {s for s, _n in looks(h.seen)} == {1, 3, 5},
+          f"steps 1, 3 and 5 show their search {outcome(v)} {looks(h.seen)}")
+    runs = []
+    for p in sorted(glob.glob(os.path.join(h.paths.records_dir, "*-run-*.json"))):
+        with open(p, encoding="utf-8") as f:
+            runs.append({k: s.get("search") for k, s in json.load(f)["steps"].items() if s.get("search")})
+    want = [{"preread": {"scans": 3, "heard": None}}, {"preread": {"scans": 1, "heard": 7}},
+            {"preread": {"scans": 2, "heard": 7}, "install": {"scans": 1, "heard": 7},
+             "check_1": {"scans": 2, "heard": 7}}]
+    check(len(runs) == 3 and all(w in runs for w in want), f"the run records keep the searches {runs}")
     h.close()
 
 
@@ -2197,19 +2286,21 @@ def _r3_marks_sent():
     h.close()
     check(outcome(v) == "result.not_back", f"marks: the ring waits for its check ({outcome(v)})")
     sc = json.load(open(h.script_path))
-    sc.update(check=[{"code": 10, "events": [refused("S4", "none")]}] + happy(h.tmp, "r12", "stock", "r12h1")["check"],
-              used={})
+    sc.update(check=[{"code": 10, "events": [refused("S4", "none")]}] * 2 +
+              happy(h.tmp, "r12", "stock", "r12h1")["check"], used={})
     marks = [records.Hidden(t * 32, m, k, "2026-12-25") for t, m, k in (("aa", "r12", KEY), ("bb", None, None),
                                                                          ("cc", "r09", "EE09"))]
     h = H("r12", script=sc, root=h.tmp, settings=records.Settings("1" * 32, marks))
-    h.r.check_again()
-    v = _wait_or(h, runner.ResultView, 60)
+    with check_looks(1e6):
+        h.r.check_again()
+        v = _wait_or(h, runner.ResultView, 60)
     h.r.finish()
     h.wait(runner.FindView)
     h.details()
-    sent = [(x["kind"], [t[:2] for t in x["not_mine"]]) for x in json.load(open(h.script_path))["sessions"] if x][-3:]
+    sent = [(x["kind"], [t[:2] for t in x["not_mine"]]) for x in json.load(open(h.script_path))["sessions"] if x][-4:]
     check(v is not None and outcome(v) == "result.done" and
-          sent == [("check", ["bb", "cc"]), ("check", ["cc"]), ("identify", ["aa", "bb", "cc"])], f"marks sent: {sent}")
+          sent == [("check", ["bb", "cc"]), ("check", ["cc"]), ("check", ["bb", "cc"]),
+                   ("identify", ["aa", "bb", "cc"])], f"marks sent: {sent}")
     h.close()
 
 
@@ -2285,7 +2376,7 @@ def main():
     tests = [test_pure, test_gates, test_decide_tables, test_no_bleak_in_window_process, test_details_only, test_e2e,
              test_e2e_r12_texts, test_list_names, test_fields, test_child_contract, test_scripted_run,
              test_identify_codes, test_preread_codes, test_build_codes, test_dryrun_codes, test_install_codes,
-             test_check_codes, test_crash_restart, test_child_crash, test_stop, test_unexpected_blocks,
+             test_check_codes, test_crash_restart, test_child_crash, test_stop, test_search, test_unexpected_blocks,
              test_confirm_rules, test_start_paths, test_tamper, test_a5_race, test_review2, test_review3]
     only = [a for a in sys.argv[1:] if not a.startswith("--")]
     unknown = sorted(set(only) - {t.__name__ for t in tests})

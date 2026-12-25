@@ -24,8 +24,15 @@ published file, builds the new firmware on your computer, sends it and reads it 
 - An R12 with a custom name can be updated and restored. 1.0.0 took such a ring for an R09 and refused it.
 - An R12 can get a ring name (1 to 19 characters), with r12h1 or r12g2, next to the greeting.
 - A name may hold the ring's own model number, for example "Blue R12" on an R12.
+- The program looks longer for your ring: up to a minute at the start, and up to 3 minutes before it reads the ring and
+  before it sends. 1.0.0 gave up after 24 seconds, and a computer can miss a healthy ring for that long. Stop ends a
+  search at once, except the one right before sending.
+- A ring marked "Not mine" stays hidden when its signal is weak, and it no longer ends the search for yours.
+- The check after the update keeps looking for 3 minutes when it hears your ring only in part, or another ring next to
+  it.
 
-The code that sends firmware to the ring (`tools/ringupdate.py`) has not changed since 1.0.0.
+The code that sends firmware to the ring (`tools/ringupdate.py`) has not changed since 1.0.0. The search for the ring
+before it connects has.
 
 ## Which systems installed on a real ring
 

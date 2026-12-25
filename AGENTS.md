@@ -674,7 +674,7 @@ exit-code map per step is in `runner.py`; what each result tells a person is in 
 | D1-D10 | pre-read identity, `c0` inside the app slot, read discipline, header and digest, build identity, update path proven (D8), stock rebuild (D9), battery | `ringcheck.py`, `knownbuilds.py`, `stockrebuild.py`, `runner.py`; why Install is grey: `ringscreen.py` |
 | E1-E4 | stock bytes hashed, each builder its own child, published sha256 per step, text builds compared and reverted | `build.py`, `runner.py`; the text rule: `models.py`, in words `ringscreen.py` |
 | E5-E8 | image checks (U1-U12), image identity, dry run through the real write site, target sha256 and length | `ringupdate.py` |
-| H1-H4 | keep-awake, restart waiting (RebootRequired or unreadable refuses, other pending warns), power, pre-read under 20 min old | `hostcheck.py`, `keepawake.py`, `runner.py`, `ringupdate.py` |
+| H1-H4 | keep-awake, restart waiting (RebootRequired or unreadable refuses, other pending warns), power, pre-read under 20 min old (again after the search) | `hostcheck.py`, `keepawake.py`, `runner.py`, `ringupdate.py`, `ringlink.session_find` |
 | I1-I16 | record and journal, connect, identity, layout, MTU 185-255, subscribe, verified image, write-site allow-list, pieces, idle at `07`, link, every byte written, journal on disk before `02` and `05`, the `05` outcome, nothing stops a send | `ringupdate.py`, `ringlink.py` |
 | V1-V7 | wait for the restart, check scan, fresh services, DIS, read-back input, new/old/unexpected verdict, only "new" says Done | `runner.py`, `ringcheck.py`, `journal.py` |
 

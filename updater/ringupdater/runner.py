@@ -387,8 +387,10 @@ def _find_kind(kind):
 
 
 def decide_identify(result, system_name):
-    """interfaces2.md 2.6, identify table."""
+    """interfaces2.md 2.6, identify table. After Stop: Screen 1 as it was, without a message."""
     code, kind = result.code, _kind(result.refused)
+    if result.stop_pressed:
+        return Decision(screen="find")
     if code == 0:
         return Decision(screen="details")
     if code == 14:
@@ -431,11 +433,11 @@ def decide_preread(result):
         out = _bt_result(kind)
     elif code == 13:
         out = "result.connect"
-    elif code in (11, 16):
+    elif code == 11:
         out = "result.read_stopped"
     elif code == 15:
         out = "result.record"
-    elif code == 20:
+    elif code in (16, 20):
         out = "result.stopped_by_you" if result.stop_pressed else "result.read_stopped"
     else:
         out = "result.internal_unchanged"
@@ -788,7 +790,7 @@ class Runner:
         self.awake_held = False
         self.rec = None
         self.secrets = ()
-        self.step_no = 0
+        self.step_no, self.step_at = 0, 0.0               # the step on Screen 3 and when it began (CLOCK)
         self.states = ["todo"] * 5
         self.seq = None
         self._awake = None
@@ -1031,6 +1033,8 @@ class Runner:
                 if item is not None and item[0] == "line" and item[1] is token:
                     self._child_line(res, item[2], step, rate)
                     continue
+                if item is None and step is not None and res.events and ringlink.is_scan(res.events[-1]):
+                    self._looking()                       # a scan runs: the seconds go on
                 if item is not None and item[0] == "eof" and item[1] is token:
                     break
                 if item is not None and item[0] == "cmd":
@@ -1120,7 +1124,13 @@ class Runner:
         elif typ == "progress" and step is not None:
             self._progress(step, ev, rate)
 
+    def _looking(self):
+        self._emit("progress", progress=Progress(self.step_no, 0, 0, "second", None, msg(
+            "progress.look", seconds=int(CLOCK.monotonic() - self.step_at))))
+
     def _progress(self, step, ev, rate):
+        if ringlink.is_scan(ev):
+            return self._looking()
         done, total = ev.get("done"), ev.get("total")
         if not (type(done) is int and type(total) is int and 0 <= done <= total and total > 0):
             return
@@ -1245,9 +1255,6 @@ class Runner:
                        records=self.paths.records_dir)
         res = self._run_child("identify", None, sess)
         self._detail(exit_codes={"identify": res.code})
-        if self.stop_flag:
-            self.stop_flag = False
-            return self._show("find", self._find_view())
         dec = decide_identify(res, self.system)
         if dec.screen == "list":
             return self._show_list(res)
@@ -1428,7 +1435,7 @@ class Runner:
 
     # ---------------------------------------------------------------- the sequence (steps 1-5)
     def _step(self, n, state="running", *, can_stop=None, can_close=None):
-        self.step_no = n
+        self.step_no, self.step_at = n, CLOCK.monotonic()
         for i in range(5):
             if i < n - 1 and self.states[i] in ("todo", "running"):
                 self.states[i] = "done"
@@ -1509,7 +1516,7 @@ class Runner:
         ref = res.refused or res.stopped
         self.rec.step(name, exit=res.code, raw=res.raw_code, other_lines=res.other_lines,
                       refused=[ref.get("code"), ref.get("kind")] if ref else None,
-                      seconds=self.seq["times"].get(name))
+                      seconds=self.seq["times"].get(name), search=ringlink.search_of(res.events))
         if ref:
             self._detail(stop_code=f"{ref.get('code')} {ref.get('kind')}")
         self.rec.save()
@@ -1732,7 +1739,6 @@ class Runner:
         self.stop_flag = False
         self.last = {"model": model, "key": key, "target": target, "old": old, "ref": ref,
                      "install_code": install_code, "salt": salt or secrets.token_hex(16)}
-        first = CLOCK.monotonic()
         expect = {"hardware": hardware or models.MODELS[model].hardware,
                   "firmware": [target["dis_firmware"], old["dis_firmware"]]}
         attempt = 0
@@ -1750,14 +1756,13 @@ class Runner:
             res = self._timed("check", lambda: self._run_child("check", model, sess, step=5))
             if self.rec is not None:
                 self._child_rec(f"check_{attempt}", res)
-            dec = decide_check(res, elapsed=CLOCK.monotonic() - first, since_05=self._since_05(key),
+            dec = decide_check(res, elapsed=CLOCK.monotonic() - self.step_at, since_05=self._since_05(key),
                                install_code=install_code)
             if dec.check:
                 return self._verdict(model, key, target, old, res, work, install_code)
             shutil.rmtree(work, ignore_errors=True)
             if dec.retry and not self.stop_flag:
-                self._emit("progress", progress=Progress(5, 0, 0, "second", None, msg(
-                    "progress.look", seconds=int(CLOCK.monotonic() - first))))
+                self._looking()
                 if self._wait_inbox(CLOCK.scale(CHECK_PAUSE), stop_ok=True):
                     return self._result("result.check_stopped", reason="reason.none")
                 continue

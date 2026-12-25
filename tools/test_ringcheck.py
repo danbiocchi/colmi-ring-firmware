@@ -596,7 +596,8 @@ def sess(kind, **kw):
 
 
 class KeepOpen(io.StringIO):
-    """stdin of a child whose parent keeps the pipe open: one session line, then nothing (readline blocks)."""
+    """stdin of a child whose parent keeps the pipe open: one session line, then nothing (readline blocks), or a stop
+    line after `stop_after` (seconds, or a threading.Event)."""
 
     def __init__(self, text, stop_after=None):
         super().__init__(text)
@@ -606,6 +607,9 @@ class KeepOpen(io.StringIO):
         if self.first:
             self.first = False
             return super().readline(*a)
+        if isinstance(self.stop_after, threading.Event):
+            self.stop_after.wait(60)
+            return "stop\n"
         if self.stop_after is not None:
             time.sleep(self.stop_after)
             return "stop\n"
@@ -643,8 +647,8 @@ def t_session():
         rc, evs = session_run(s, r)
     check(len(at_scan) == 1 and len(at_scan[0]) == 1, f"C1 the session record exists before the scan ({at_scan})")
     t = types_of(evs)
-    order = ["hello", "step:record", "step:scan", "candidates", "ring", "step:connect", "step:identity", "identity",
-             "step:layout", "layout", "step:subscribe", "step:battery", "battery", "step:header", "header",
+    order = ["hello", "step:record", "step:scan", "progress", "candidates", "ring", "step:connect", "step:identity",
+             "identity", "step:layout", "layout", "step:subscribe", "step:battery", "battery", "step:header", "header",
              "step:mtu", "mtu", "step:close", "exit"]
     check(rc == 0 and t == order, f"C1-C9 identify: exit 0, events in the documented order ({t})")
     hdr = next(e for e in evs if e["type"] == "header")
@@ -657,6 +661,7 @@ def t_session():
           "S3 the ring event: key, handle_ref, no address")
     recs = os.listdir(s["records"])
     check(len(recs) == 1 and recs[0].endswith("-identify-XXXX.json"), f"C1 one session record ({recs})")
+    check(record_of(s)["search"] == {"scans": 1, "heard": 1}, f"C1 the record holds the search ({record_of(s)})")
     r = ring(firmware=models.R12.shown_only[0] if models.R12.shown_only else "RT11CR_1.00.07_240101")
     rc, evs = session_run(sess("identify"), r)
     check(rc == EXIT["identity"] and "battery" not in types_of(evs) and not r.subs,
@@ -729,6 +734,41 @@ def t_session():
           "4.4 a stop line ends the run with exit 20 between requests")
     rc, evs = session_run(sess("preread"), ring(), stdin=io.StringIO(json.dumps(sess("preread")) + "\n"))
     check(rc == EXIT["interrupted"], "4.4 the end of stdin ends the run with exit 20")
+    # Stop during the search: the scan that runs is ended first; one that does not end is left to the watchdog
+    for hangs in (False, True):
+        runs, ended = threading.Event(), []
+
+        async def slow(timeout, **_kw):
+            runs.set()                                    # Stop is pressed now
+            try:
+                await asyncio.sleep(0 if ended else timeout)
+                return {}
+            finally:
+                for _ in range(1000 if hangs else 0):
+                    if HARD:
+                        break
+                    await asyncio.sleep(0.01)
+                ended.append(timeout)
+        s, r = sess("preread"), ring()
+        with patch(fakebleak.BleakScanner, discover=staticmethod(slow)), \
+                patch(models, SCAN_SECONDS=10, SCAN_MARGIN=0.2 if hangs else 10):
+            rc, evs = session_run(s, r, stdin=KeepOpen(json.dumps(s) + "\n", runs))
+        check(rc == EXIT["interrupted"] and ended == [10] and HARD == ([16] if hangs else [])
+              and "candidates" not in types_of(evs) and not fakebleak.current().clients,
+              f"4.4 Stop during the search: exit 20, nothing contacted ({rc}, {ended}, {HARD})")
+        check(record_of(s)["search"] == {"scans": 1, "heard": None}, "the record: a search that did not end")
+        HARD.clear()
+    stops, search = [], ringlink.session_find
+
+    async def find_then_stop(*a):
+        cand = await search(*a)
+        stops[0].set()                                    # Stop at the moment the ring is found
+        return cand
+    with patch(ringcheck, _watch_stdin=lambda _stdin, stop: stops.append(stop)), \
+            patch(ringlink, session_find=find_then_stop):
+        rc, evs = session_run(sess("preread"), ring())
+    check(rc == EXIT["interrupted"] and "ring" in types_of(evs) and not fakebleak.current().clients,
+          f"4.4 Stop as the search ends: exit 20, not connected ({rc})")
     rc, evs = session_run(sess("identify"), ring(), phase="A")
     check(rc == EXIT["args"], "--phase disagreeing with the session kind: exit 2")
     rc, evs = session_run(sess("preread"), ring(), model="r09")

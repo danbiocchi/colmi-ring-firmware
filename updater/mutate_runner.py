@@ -26,6 +26,7 @@ R, J, RC, SC, T, W = "ringupdater/runner.py", "ringupdater/journal.py", "ringupd
     "ringupdater/startcheck.py", "ringupdater/texts.py", "ringupdater/window.py"
 S = "ringupdater/ringscreen.py"
 PURE = [("test_runner.py", ["test_pure", "test_gates", "test_decide_tables"])]
+SEARCH = [("test_runner.py", ["test_search"])]
 SCREEN = [("test_ringscreen.py", [])]                       # each entry names the test that kills it
 WIN = [("test_window.py", ["test_two_fields", "test_details_install"])]      # needs a display
 
@@ -156,6 +157,14 @@ MUTANTS = [
     ("E7 frames", R, "if fr is not None and fr.get(\"total\") == dryrun_frames(length) and type(fr.get(\"total\")) is int:",
      "if fr is not None:", PURE),
     ("build E4 refused", R, "ref.get(\"kind\") in (\"name\", \"greeting\"):", "ref.get(\"kind\") in (\"name\",):", PURE),
+    ("identify stop", R, "    if result.stop_pressed:\n        return Decision(screen=\"find\")\n", "", SEARCH),
+    ("a search without its seconds", R,
+     "if item is None and step is not None and res.events and ringlink.is_scan(res.events[-1]):", "if False:", SEARCH),
+    ("the seconds of a search begin again with each scan", R, "        if ringlink.is_scan(ev):\n",
+     "        if ringlink.is_scan(ev):\n            self.step_at = CLOCK.monotonic()\n", SEARCH),
+    ("the seconds of a search go on after it", R, "and ringlink.is_scan(res.events[-1]):",
+     "and any(map(ringlink.is_scan, res.events)):", SEARCH),
+    ("a search not in the record", R, ", search=ringlink.search_of(res.events))", ")", SEARCH),
     ("preread stop", R, "        out = \"result.stopped_by_you\" if result.stop_pressed else \"result.read_stopped\"",
      "        out = \"result.read_stopped\"", PURE),
     # ---- the sequence (runner class): A5 again, S7, preparing, E1, V5, A6, decision 3, I16
@@ -234,6 +243,8 @@ MUTANTS = [
     ("a check finds its hidden ring", R, "h.key != but if h.key else keyless", "True",
      [("test_runner.py", ["test_review3"])]),
     ("a check goes with and without marks without a key", R, "keyless=attempt % 2 == 1", "keyless=True",
+     [("test_runner.py", ["test_review3"])]),
+    ("a check goes with the marks without a key only once", R, "keyless=attempt % 2 == 1", "keyless=attempt == 1",
      [("test_runner.py", ["test_review3"])]),
     ("a check starts with all other marks", R, "keyless=attempt % 2 == 1", "keyless=False",
      [("test_runner.py", ["test_review3"])]),

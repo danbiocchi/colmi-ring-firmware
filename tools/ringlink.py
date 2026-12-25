@@ -890,15 +890,15 @@ class ScanFailed(Exception):
 
 
 def scan_limit(seconds):
-    """The outer time limit of sysble.scan(seconds): each try has seconds + SCAN_MARGIN, one retry (S2)."""
-    return (seconds + models.SCAN_MARGIN) * (1 + models.SCAN_RETRIES) + 1.0
+    """The outer time limit of any search with scans of `seconds`: that of the longest one (models.SCANS), each scan
+    with its SCAN_MARGIN (S2)."""
+    return (seconds + models.SCAN_MARGIN) * max(models.SCANS.values()) + 1.0
 
 
-async def scan(seconds, known_names=(), not_mine=(), mark_salt=b"", key=None):
-    """S1-S3 through sysble.scan (active), under scan_limit(); ScanFailed on any failure."""
+async def scan(seconds, **search):
+    """sysble.scan(seconds, **search) (S1-S3) under scan_limit(); ScanFailed on any failure."""
     try:
-        return await asyncio.wait_for(sysble.scan(seconds, known_names=tuple(known_names), not_mine=not_mine,
-                                                  mark_salt=mark_salt, key=key), scan_limit(seconds))
+        return await asyncio.wait_for(sysble.scan(seconds, **search), scan_limit(seconds))
     except sysble.ScanRefused as ex:
         raise ScanFailed(ex.code, ex.kind, ex.text) from None
     except asyncio.TimeoutError:
@@ -913,24 +913,44 @@ def _mark(cand, salt):
 
 
 async def session_find(s, events, other_code):
-    """Session mode: scan, list the ring-like devices, select exactly one (S4-S6; with key, handle_ref and model
-    from the session: D1 / I2 / V2 = `other_code`). Returns the sysble.Candidate; Refused or ScanFailed."""
+    """Session mode: search for as long as this kind of session may (models.SCANS), list the ring-like devices, select
+    exactly one (S4-S6; with key, handle_ref and model from the session: D1 / I2 / V2 = `other_code`). An install
+    checks the age of its pre-read again (H4), because the search can take minutes. Returns the sysble.Candidate;
+    Refused or ScanFailed."""
     events.emit("step", name="scan")
     mark_salt, handle_salt = bytes.fromhex(s["mark_salt"]), bytes.fromhex(s["handle_salt"])
-    cands = await scan(models.SCAN_SECONDS, s["known_names"], s["not_mine"], mark_salt, s["key"])
-    events.emit("candidates", rows=[{"name": c.name, "model": c.model, "key": c.key, "rssi": c.rssi,
-                                     "ring_like": c.ring_like, "candidate": c.candidate, "problem": c.problem,
-                                     "mark": _mark(c, mark_salt),
-                                     "marked": sysble.is_marked(c, mark_salt, s["not_mine"])}
-                                    for c in cands if c.ring_like])
+    scans = models.SCANS[s["kind"]]
+    cands = await scan(models.SCAN_SECONDS, scans=scans, known_names=s["known_names"], not_mine=s["not_mine"],
+                       mark_salt=mark_salt, key=s["key"],
+                       on_scan=lambda n: events.emit("progress", unit="scan", done=n, total=scans))
+    events.emit("candidates", heard=len(cands),
+                rows=[{"name": c.name, "model": c.model, "key": c.key, "rssi": c.rssi, "ring_like": c.ring_like,
+                       "candidate": c.candidate, "problem": c.problem, "mark": _mark(c, mark_salt),
+                       "marked": sysble.is_marked(c, mark_salt, s["not_mine"])} for c in cands if c.ring_like])
     try:
         cand = sysble.select_one(cands, not_mine=frozenset(s["not_mine"]), mark_salt=mark_salt, model=s["model"],
                                  key=s["key"], ref=s["handle_ref"], handle_salt=handle_salt)
     except sysble.ScanRefused as ex:
         raise Refused(other_code if ex.kind == "other_ring" else ex.code, ex.kind, ex.text) from None
+    if s["preread_at"] is not None and preread_age(s["preread_at"]) > models.PLAN_FRESH_SECONDS:                  # H4
+        raise Refused("H4", "stale", "the install must start within 20 minutes of the pre-read")
     events.emit("ring", model=cand.model, key=cand.key, name=cand.name, rssi=cand.rssi,
                 ref=sysble.handle_ref(cand, handle_salt))
     return cand
+
+
+def is_scan(event):
+    """True for the event session_find emits before each scan."""
+    return event["type"] == "progress" and event.get("unit") == "scan"
+
+
+def search_of(events):
+    """The search in a session's events, for the records: the scans made and the devices heard (None if it did not
+    end); None without a search. No device at all points to this computer's Bluetooth, other devices only to the
+    ring."""
+    scans = sum(map(is_scan, events))
+    heard = [e.get("heard") for e in events if e["type"] == "candidates"]
+    return {"scans": scans, "heard": heard[-1] if heard else None} if scans else None
 
 
 async def cli_find(seconds, model, not_address, address, expect_name, log):

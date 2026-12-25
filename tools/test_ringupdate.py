@@ -611,10 +611,10 @@ def t_interrupt():
     check(HARD[:1] == [16] and "no end after 0.3 s" in text, f"D10 main()'s outer watchdog covers the run ({HARD})")
     time.sleep(0.3)
     HARD.clear()
-    with patch(models, **{k: PROD[k] for k in ("SCAN_MARGIN", "SCAN_RETRIES", "OTA_SESSION_MAX", "DISCONNECT_TIMEOUT",
-                                               "CLOSE_GRACE", "OTA_WATCHDOG_EXTRA")}):
+    with patch(models, **{k: PROD[k] for k in ("SCAN_MARGIN", "OTA_SESSION_MAX", "DISCONNECT_TIMEOUT", "CLOSE_GRACE",
+                                               "OTA_WATCHDOG_EXTRA")}):
         lim = ru.whole_run_limit(argparse.Namespace(scan_seconds=12.0))
-    check(lim == (12 + 10) * 2 + 1 + 600 + 10 + 20 + 60, f"D10 the outer limit: scan + session cap + margins ({lim})")
+    check(lim == (12 + 10) * 15 + 1 + 600 + 10 + 20 + 60, f"D10 the outer limit: scan + session cap + margins ({lim})")
 
 
 # ------------------------------------------------------------------------------------------ E. ring side
@@ -1061,10 +1061,10 @@ def t_records():
     seen = {}
     real_scan = ringlink.scan
 
-    async def spy(seconds, known_names=()):
+    async def spy(seconds, **search):
         d = os.path.join(out, "r12", "updates")
         seen["at_scan"] = json.load(open(os.path.join(d, os.listdir(d)[0], "manifest.json"), encoding="utf-8"))
-        return await real_scan(seconds, known_names)
+        return await real_scan(seconds, **search)
     argv = base_argv()
     out = argv[argv.index("--out") + 1]
     with patch(ringlink, scan=spy):
@@ -1311,6 +1311,12 @@ def t_session():
     rc, evs, _i, _h = session_run(s, ring())
     check(rc == 10 and next(e for e in evs if e["type"] == "refused")["code"] == "H4"
           and "awake" not in kinds(evs), "H4 a stale pre-read: 10 (no keep-awake taken)")
+    s, r, ages = sess("install"), ring(), iter((0, models.PLAN_FRESH_SECONDS + 1))
+    with patch(ringlink, preread_age=lambda _at: next(ages)):
+        rc, evs, _i, _h = session_run(s, r)
+    state = ringlink.journal_load(s["journal"])["state"]
+    check(rc == 10 and next(e for e in evs if e["type"] == "refused")["code"] == "H4" and not r.writes
+          and state == "stopped_before_02", f"H4 stale after the search: 10, nothing sent ({rc}, {state})")
     s = sess("install")
     ringlink.journal_save(s["journal"], {"state": "05_pending", "key": "EE01", "model": "r12"})
     r = ring()

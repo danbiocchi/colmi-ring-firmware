@@ -91,7 +91,11 @@ OTA_SESSION_BASE, OTA_PER_FRAME, OTA_SESSION_MAX = 60.0, 1.0, 600.0   # install 
 READ_SESSION_BASE, READ_PER_REQUEST, READ_SESSION_MAX = 60.0, 0.5, 3600.0
 OTA_WATCHDOG_EXTRA, READ_WATCHDOG_EXTRA = 30.0, 60.0      # hard end this long after the budget (I2, D3)
 CLOSE_GRACE, HARD_GRACE = 20.0, 5.0
-SCAN_SECONDS, SCAN_RETRIES, SCAN_MARGIN = 12.0, 1, 10.0   # active scan, one retry if no usable ring is heard (S2)
+SCAN_SECONDS, SCAN_MARGIN = 12.0, 10.0                    # one active scan (S2)
+# A search is several scans, at most this many (S2). One is not enough: on the test PC 7 of 28 missed a healthy ring. A
+# ring sends about once a second and a computer listens only part of the time; while a link is still held, the ring is
+# silent. A check is short because the runner repeats it (CHECK_SCAN_SECONDS).
+SCANS = MappingProxyType({"identify": 5, "preread": 15, "install": 15, "check": 2, "command line": 2})
 CHECK_SCAN_SECONDS = 180.0                                # look for the ring after the restart (V2)
 
 # ---- host and plan rules (H3, H4, D10, C8)

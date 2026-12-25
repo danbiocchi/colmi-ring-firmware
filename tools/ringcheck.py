@@ -17,12 +17,13 @@ Every block is read twice and both reads must be equal (the command line's phase
 No retries: on any doubt the run stops.
 
 Session mode (`--session-stdin`, the updater's children; interfaces.md 4): the session object is the first stdin line;
-events are JSON lines on stdout; a later "stop" line or the end of stdin ends the run with exit 20 (checked between
-requests). Phase I = identify (Screen 2): scan, select, connect, identity; only when C3-C5 passed: layout, 6E40
-subscription, battery, the 0x400-byte header read twice (C7, named by knownbuilds.identify_by_header), MTU (display
-only). Phase A = preread (writes work/app.bin) or check (writes work/check.bin, verdict new / old / unexpected).
-Both read the header (D4), then exactly header + payload, then check the Realtek digest (D5); a wrong header or
-digest exits 24. The runner decides D6-D10 and V6 from app.bin / check.bin (stockrebuild, knownbuilds).
+events are JSON lines on stdout; a later "stop" line or the end of stdin ends the run with exit 20 (at once during the
+search, then checked between requests). Phase I = identify (Screen 2): scan, select, connect, identity; only when C3-C5
+passed: layout, 6E40 subscription, battery, the 0x400-byte header read twice (C7, named by
+knownbuilds.identify_by_header), MTU (display only). Phase A = preread (writes work/app.bin) or check (writes
+work/check.bin, verdict new / old / unexpected). Both read the header (D4), then exactly header + payload, then check
+the Realtek digest (D5); a wrong header or digest exits 24. The runner decides D6-D10 and V6 from app.bin / check.bin
+(stockrebuild, knownbuilds).
 
     python -I -B tools/ringcheck.py --model r12 --phase A --fw STOCK.bin --dry-run
     python -I -B tools/ringcheck.py --model r12 --phase A --fw STOCK.bin --address AA:BB:CC:DD:EE:FF
@@ -78,7 +79,7 @@ class ReadDoubt(Stopped):
 
 
 class Interrupted(Exception):
-    """A stop line or the end of stdin (session mode), checked between requests."""
+    """A stop line or the end of stdin (session mode)."""
 
 
 # ------------------------------------------------------------------------------------------ the image (D4, D5)
@@ -319,7 +320,7 @@ class Reader:
 
 # ------------------------------------------------------------------------------------------ session mode
 def _watch_stdin(stream, stop):
-    """A stop line or the end of stdin sets `stop` (checked between requests)."""
+    """A stop line or the end of stdin sets `stop`."""
     def run():
         try:
             while True:
@@ -417,10 +418,25 @@ async def _phase_a_steps(link, reader, events, s, m):
     return EXIT["ok"] if s["target"]["build"] == "stock" else EXIT["not_stock"]
 
 
+async def _until_stop(search, stop, dog):
+    """The result of the coroutine `search`, or Interrupted as soon as Stop is pressed: a search can take minutes, and
+    nothing is connected yet. The scan that runs then is ended first; one that hangs is left to the watchdog."""
+    task = asyncio.ensure_future(search)
+    while not task.done():
+        if stop.is_set():
+            dog.arm(models.SCAN_MARGIN)
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+            raise Interrupted()
+        await asyncio.wait({task}, timeout=models.POLL)
+    return task.result()
+
+
 async def _session_contact(s, events, stop, m, rec, state):
     kind = s["kind"]
     model = models.MODELS[s["model"]] if s["model"] else None
-    cand = await ringlink.session_find(s, events, {"preread": "D1", "check": "V2"}.get(kind, "S4"))
+    cand = await _until_stop(ringlink.session_find(s, events, {"preread": "D1", "check": "V2"}.get(kind, "S4")), stop,
+                             state["dog"])
     m.update(key=cand.key, model=cand.model or s["model"], name=ringlink.name_for_record(cand.name), rssi=cand.rssi)
     rec.save(m)
     if model is None and cand.model is not None:          # C3: the hardware must agree with the name's model
@@ -505,6 +521,7 @@ async def run_session(s, events, stop):
             events.emit("step", name="close")
             m["disconnect"] = await link.close()
         dog.cancel()
+        m["search"] = ringlink.search_of(events.sent)
         if state.get("reader") is not None:
             m["other_notifications"] = state["reader"].other[:200]
             m["requests"] = state["reader"].requests

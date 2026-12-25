@@ -177,7 +177,15 @@ def test_scan_s2():
     check(len(calls) == 2 and [c.name for c in out] == ["Headphones", "COLMI Ring 2"],
           "S2 retry when nothing ring-like")
     out, calls = run_scan("windows", [{}, {}, seen((A1, "COLMI Ring 2", None))])
-    check(len(calls) == 1 + models.SCAN_RETRIES and out == [], "S2 no more than SCAN_RETRIES retries")
+    check(len(calls) == 2 and out == [], "S2 two scans unless the caller wants more")
+    ring, other = seen((A1, "COLMI Ring 2", None)), seen((A2, "Speaker", None))
+    for scans, made, names in ((1, 1, []), (3, 3, ["Speaker"]), (5, 4, ["Speaker", "COLMI Ring 2"])):
+        calls, before = [], []
+        with patched(sys.modules["bleak"], BleakScanner=scanner([{}, other, {}, ring], calls)):
+            out = asyncio.run(sysble.scan(0.1, scans=scans, system_name="windows",
+                                          on_scan=lambda n: before.append((n, len(calls)))))
+        check(len(calls) == made and [c.name for c in out] == names, f"S2 {scans} scans at most: {len(calls)} {out}")
+        check(before == [(n, n) for n in range(made)], f"S2 on_scan before each scan, with the scans done ({before})")
     out, calls = run_scan("windows", [seen((A1, "Headphones", None)), seen((A2, "Speaker", None))])
     check([c.name for c in out] == ["Headphones", "Speaker"], "S2 the devices of both scans are returned")
     other, both = seen((A2, "COLMI Ring 2", None)), seen((A2, "COLMI Ring 2", None), (A1, "R12_EE01", None))
@@ -265,6 +273,8 @@ def test_scan_s1():
         for system_name in models.SYSTEMS:
             out, _ = run_scan(system_name, [unavailable(reason)])
             check(is_refusal(out, "S1", kind) and out.text, f"S1 {reason} -> {kind} ({system_name})")
+    out, calls = run_scan("windows", [{}, unavailable("POWERED_OFF")])
+    check(is_refusal(out, "S1", "off") and len(calls) == 2, "S1 Bluetooth switched off during a search")
 
 
 def test_names_and_data():

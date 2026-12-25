@@ -9,18 +9,23 @@ same bytes. Each sha256 is of the image file.
 
 The updater is a program, not firmware. It has its own version numbers and its own entry, "Colmi Ring Updater", below.
 
-## Not released yet
+## Colmi Ring Updater 1.2.0
 
-- `r12read.py` and `ringcheck.py` read back a ring that has a custom name: give that name with `--expect-name`.
-  `r12update.py` still takes only the original name, so a ring with a custom name is updated with the updater program.
-- Updater: a ring marked "Not mine" stays hidden when its signal is weak. In 1.0.0 and 1.1.0 it could show up again and
-  had to be marked a second time. Marks made by those versions still count. On a Mac such a ring can show up one last
-  time: mark it again and it stays hidden.
-- Updater: when it hears no ring clearly, or only rings marked "Not mine", it searches a second time. Once your ring is
-  chosen, it also does so when it hears only another ring. In 1.0.0 and 1.1.0 any ring nearby, even one marked
-  "Not mine", made it give up after the first search.
-- Updater: the check after the update keeps looking for its 3 minutes when it hears your ring only in part, or another
-  ring next to it. In 1.0.0 and 1.1.0 it stopped at the first try.
+- The program looks longer for your ring: up to a minute with Find my ring, and up to 3 minutes before it reads the ring
+  and before it sends. 1.0.0 and 1.1.0 gave up after 24 seconds, and a computer can miss a healthy ring for that long.
+  The search still ends once your ring is heard.
+- Stop ends a search at once, also with Find my ring. Only the search right before sending has no Stop, like the rest
+  of that step.
+- A ring marked "Not mine" no longer ends the search. Once your ring is chosen, no other ring does. In 1.0.0 and 1.1.0
+  any ring nearby made the program give up after the first 12 seconds.
+- A ring marked "Not mine" stays hidden when its signal is weak. In 1.0.0 and 1.1.0 it could show up again and had to be
+  marked a second time. Marks made by those versions still count. On a Mac such a ring can show up one last time: mark
+  it again and it stays hidden.
+- The check after the update keeps looking for its 3 minutes when it hears your ring only in part, or another ring next
+  to it. In 1.0.0 and 1.1.0 it stopped at the first try.
+- Command line: `r12read.py` and `ringcheck.py` read back a ring that has a custom name: give that name with
+  `--expect-name`. `r12update.py` still takes only the original name, so a ring with a custom name is updated with the
+  updater program.
 
 ## Colmi Ring Updater 1.1.0
 

@@ -179,6 +179,9 @@ def t_shared():
        (Q["REPLY_TIMEOUT"], Q["EXTRA_WAIT"], Q["QUIET_FACTOR"], Q["QUIET_MAX"], Q["RANGE_QUIET"]), "read timing")
     eq((M.READ_SESSION_BASE, M.READ_PER_REQUEST, M.READ_SESSION_MAX, M.READ_WATCHDOG_EXTRA),
        (Q["SESSION_BASE"], Q["PER_REQUEST"], Q["SESSION_MAX"], Q["WATCHDOG_EXTRA"]), "read budget")
+    eq({k: n * M.SCAN_SECONDS for k, n in M.SCANS.items()},
+       {"identify": 60.0, "preread": 180.0, "install": 180.0, "check": 24.0, "command line": 24.0},
+       "S2 the longest searches")
 
 
 def t_r09():

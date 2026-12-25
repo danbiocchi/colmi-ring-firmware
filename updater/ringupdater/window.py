@@ -355,6 +355,9 @@ class App:
             bar = ttk.Progressbar(b, mode="indeterminate", length=320)
             bar.pack(anchor="w")
             bar.start(12)
+            row = ttk.Frame(b)
+            row.pack(anchor="w", pady=(14, 0))
+            self._button(row, "btn.stop", self._once(self.runner.stop), role="stop")
         if v.message is not None:
             self._label(b, render(v.message), "Problem.TLabel", pady=(14, 0))
             if v.message.id in ("find.internal", "find.mismatch"):

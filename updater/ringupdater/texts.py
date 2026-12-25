@@ -27,7 +27,7 @@ TEXT = {
     "find.step1": "1. Put your ring on its charger, close to this computer.",
     "find.step2": "2. Turn off Bluetooth on your phone. Closing the ring app is not enough.",
     "find.step3": "3. Take other smart rings and COLMI bands away, or mark them \"Not mine\".",
-    "find.busy": "Looking for your ring. This takes up to half a minute.",
+    "find.busy": "Looking for your ring. This can take about a minute.",
     "ring.label": "{model}, address ends in {key2}",
     "notice.check_first": ("An earlier update on a ring ({ring}) was not checked yet. Until it is checked, nothing "
                            "can be installed on that ring."),
@@ -43,7 +43,7 @@ TEXT = {
     "notice.identity_checked": "The ring ({ring}) was checked. Press Find my ring.",
     "notice.kept": "Kept: the note about an unfinished or unchecked update on {ring}.",
     "find.none": ("No ring found. Is the ring on its charger, close to this computer? Is Bluetooth off on your "
-                  "phone? If you just closed the ring app, wait a minute."),
+                  "phone? If you just closed the ring app or ran an update, wait two minutes."),
     "find.twins": ("Two devices use the same name, so the program cannot tell them apart. Take the other ring away, "
                    "then try again. Nothing was changed."),
     "find.not_candidate": ("The ring nearby is not an R09 or an R12, so this program cannot update it. Nothing was "
@@ -189,9 +189,9 @@ TEXT = {
     "progress.build": "Building {step}",
     "progress.send": "Sending {done:,} of {total:,}",
     "progress.wait": "Waiting {seconds} s",
-    "progress.look": "Looking for your ring ({seconds} s)",
+    "progress.look": "Looking for your ring ({seconds} s). This can take a few minutes.",
     "progress.left": "About {minutes} min left",
-    "close.refused": "The update is being sent and will finish in about a minute. Please wait.",
+    "close.refused": "The update is being sent and will finish in a few minutes. Please wait.",
     "close.ask": "Stop and close? Nothing has been sent to your ring yet.",
     "close.check": "You can close the program now. The next time you start it, check this ring first.",
 
@@ -222,7 +222,8 @@ TEXT = {
     "result.connect": "Could not connect to the ring.",
     "todo.phone_off": "Turn off Bluetooth on your phone, wait 30 seconds, then try again.",
     "result.not_found": "Your ring was not found again.",
-    "todo.on_charger": "Keep it on its charger, close to this computer, then try again.",
+    "todo.on_charger": ("Keep it on its charger, close to this computer, and keep Bluetooth off on your phone. Then "
+                        "try again."),
     "result.many": "More than one ring is nearby.",
     "result.twins": "Two devices use the same name.",
     "todo.others_away": "Take the other rings away or mark them Not mine, then try again.",

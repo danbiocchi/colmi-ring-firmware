@@ -215,8 +215,8 @@ The pictures show a made-up ring on Windows 11. The program looks a little diffe
 <img src="img/updater/1-find.png" width="600" alt="The first screen of Colmi Ring Updater. Before you start: put your ring on its charger, close to this computer; turn off Bluetooth on your phone; take other smart rings and COLMI bands away, or mark them Not mine. Button: Find my ring.">
 
 The window lists three things to do first: put the ring on its charger close to the computer, turn off Bluetooth on
-your phone, take other rings away or mark them "Not mine". Then press **Find my ring**. The search takes up to half a
-minute.
+your phone, take other rings away or mark them "Not mine". Then press **Find my ring**. The program listens for 12
+seconds at a time until it hears your ring, for up to a minute. **Stop** ends the search.
 
 - One ring found: Screen 2 opens.
 - Several ring-like devices: a list with name, model, the end of the address and the signal. Press **Not mine** on
@@ -269,9 +269,12 @@ replaced by the fix, for example "Plug in your computer" or "Put the ring on its
 
 Five steps with ticks, a bar and the time left ("Reading 812 of 2,478", "Sending 54 of 136").
 
+- Steps 1, 3 and 5 begin with a search for your ring: "Looking for your ring (24 s)". It ends as soon as the program
+  hears your ring, usually after 12 seconds, and takes up to 3 minutes.
 - **Stop** is there in steps 1, 2 and 5. Those steps change nothing on the ring.
-- Step 3 (send) has no Stop, and the window refuses to close: "The update is being sent and will finish in about a
-  minute. Please wait." If the program is ended anyway, the sending part finishes by itself.
+- Step 3 (send) has no Stop, also not while it still looks for the ring, and the window refuses to close: "The update
+  is being sent and will finish in a few minutes. Please wait." If the program is ended anyway, the sending part
+  finishes by itself.
 - In steps 4 and 5 you may close the window. The next time you start the program, check that ring first: press
   **Check my ring**. If that button is not there, press **Find my ring**, then **Check again**.
 
@@ -293,7 +296,7 @@ While it finds your ring and reads its details, the program only reads. None of 
 
 | Message | What to do |
 |---|---|
-| No ring found | Put the ring on its charger, close to the computer. Turn off Bluetooth on your phone. If you just closed the ring app, wait a minute. Try again. |
+| No ring found | Put the ring on its charger, close to the computer. Turn off Bluetooth on your phone: a ring that is connected to anything cannot be found. If you just closed the ring app or ran an update, wait two minutes. Try again. |
 | More than one ring nearby | Mark every ring that is not yours as Not mine, then press Look again. A device that cannot be hidden must be taken away. |
 | Two devices use the same name | Take the other ring away, then try again. Marking it Not mine does not help here. |
 | The ring nearby is not an R09 or an R12 | The program does not support that ring. If yours is an R09 or an R12, put it on its charger, close to the computer, and take the other one away. |
@@ -342,7 +345,7 @@ The confirm window replaces the Install button with the fix:
 | You stopped the update before anything was sent | Yes. Nothing was changed. | Try again when you are ready. |
 | The connection dropped while reading the ring | Yes. Nothing was changed. | Keep the ring close to the computer, then try again. |
 | Could not connect to the ring | Yes. Nothing was changed. | Turn off Bluetooth on your phone, wait 30 seconds, then try again. |
-| Your ring was not found again, more than one ring is nearby, or two devices use the same name | Yes. Nothing was changed. | Keep it on its charger and close. Take other rings away. Try again. |
+| Your ring was not found again, more than one ring is nearby, or two devices use the same name | Yes. Nothing was changed. | Keep it on its charger and close, with Bluetooth off on your phone. Take other rings away. Try again. |
 | The program could not tell which ring this is | Yes. Nothing was changed. | Copy the details and report it. |
 | Bluetooth is off, not allowed or missing, or the scan did not work | Yes. Nothing was changed. | See [Messages on Screen 1](#messages-on-screen-1), then try again. |
 | The ring or its firmware is not the same as on the previous screen | Yes. Nothing was changed. | Start again from Find my ring. |
@@ -431,8 +434,8 @@ Windows it has the same access rules as the rest of your profile.
 - **What is there.** Settings, one progress note per ring, and a short record of each run. The settings hold the
   hidden "Not mine" devices (stored as salted fingerprints, not addresses) and the custom ring names this program
   installed, so that it can find a renamed ring again. The records hold versions, system, model, firmware strings,
-  build names, battery, signal strength, steps, timings and sha256 values. A sha256 is a fingerprint of a firmware
-  file, not the file.
+  build names, battery, signal strength, steps, timings, how many scans a search took, how many Bluetooth devices it
+  heard (only the number) and sha256 values. A sha256 is a fingerprint of a firmware file, not the file.
 - **What is never there.** A full Bluetooth address, a greeting text, health data or a firmware copy. A ring is known
   by the last two parts of its address only. Records show a custom ring name only as "custom name, 9 characters".
 - **Firmware during a run.** The read of your ring, the rebuilt original file and the new firmware exist only in a

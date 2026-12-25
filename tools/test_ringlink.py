@@ -398,7 +398,8 @@ def t_session_find():
 
     worlds = []
 
-    def find(entries, model, key="EE01", ref=None, code="D1", not_mine=(), heard=True):
+    def find(entries, model, key="EE01", ref=None, code="D1", not_mine=(), heard=True, kind=None, preread_at=None,
+             known=()):
         w = fakebleak.install(fakebleak.World(sysble_name()))
         worlds.append(w)
         for r, name, address in entries:
@@ -406,7 +407,8 @@ def t_session_find():
                 models.RING_ADV_COMPANY: models.RING_ADV_PREFIX + bytes.fromhex(address.replace(":", ""))}
                 if heard else None)
         ev = ringlink.Events(io.StringIO())
-        s = dict(salts, known_names=[], not_mine=list(not_mine), model=model, key=key, handle_ref=ref)
+        s = dict(salts, kind=kind or ("preread" if model else "identify"), known_names=list(known),
+                 not_mine=list(not_mine), model=model, key=key, handle_ref=ref, preread_at=preread_at)
         try:
             with patch(models, SCAN_SECONDS=0.05):
                 asyncio.run(ringlink.session_find(s, ev, code))
@@ -439,10 +441,27 @@ def t_session_find():
               f"S4 {len(marks)} marked, scan responses heard: {heard}: {want} ({res})")
         marks = marks or (rows["EE02"]["mark"],)
     res, _s = find(two[1:], None, None, not_mine=marks)
-    check(res == ("S4", "none") and len(worlds[-1].scan_calls) == 2, f"S2 only a marked ring: a second scan ({res})")
-    for key, want, scans in (("EE01", "found", 1), ("EE02", ("D1", "other_ring"), 2)):
-        res, _s = find(two[:1], "r12", key)
-        check((res, len(worlds[-1].scan_calls)) == (want, scans), f"S2 looking for {key}: {scans} scan(s) ({res})")
+    check(res == ("S4", "none") and len(worlds[-1].scan_calls) == 5, f"S2 only a marked ring: it looks on ({res})")
+    for kind, longest in (("preread", 15), ("install", 15), ("check", 2)):
+        for key, want, scans in (("EE01", "found", 1), ("EE02", ("D1", "other_ring"), longest)):
+            res, sent = find(two[:1], "r12", key, kind=kind)
+            check((res, len(worlds[-1].scan_calls)) == (want, scans), f"S2 {kind} {key}: {scans} scan(s) ({res})")
+            told = [(e["done"], e["total"]) for e in sent if ringlink.is_scan(e)]
+            check(told == [(n, longest) for n in range(scans)], f"S2 {kind} {key}: an event before each scan ({told})")
+            check(ringlink.search_of(sent) == {"scans": scans, "heard": 1}, f"the search for the record, {kind} {key}")
+    cut = sent[:next(i for i, e in enumerate(sent) if e["type"] == "candidates")]
+    check(ringlink.search_of(cut) == {"scans": 2, "heard": None} and ringlink.search_of(sent[:1]) is None,
+          "the search for the record: one that did not end, none at all")
+    res, sent = find([(ring12(), "Pebble", A1), (None, "Headphones", A3)], "r12", heard=False, known=["Pebble"])
+    check(res == "found" and ringlink.search_of(sent) == {"scans": 1, "heard": 2},
+          f"S3 a ring known by its custom name alone; the record counts every device, not only rings ({res})")
+    # the search can take minutes: an install checks the age of its pre-read again, after it and before it connects
+    for age, want in ((models.PLAN_FRESH_SECONDS, "found"), (models.PLAN_FRESH_SECONDS + 1, ("H4", "stale"))):
+        with patch(ringlink, preread_age=lambda _at: age):
+            res, sent = find(two[:1], "r12", kind="install", preread_at="2026-01-01T00:00:00Z")
+        got = [e["type"] for e in sent if e["type"] in ("candidates", "ring")]
+        check(res == want and got == (["candidates", "ring"] if want == "found" else ["candidates"]),
+              f"H4 the pre-read is {age} s old after the search: {want} ({res}, {got})")
 
 
 # ------------------------------------------------------------------------------------------ the link

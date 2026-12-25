@@ -198,11 +198,12 @@ async def _discover_once(scanner_cls, seconds):
         seconds + models.SCAN_MARGIN)
 
 
-async def scan(seconds=models.SCAN_SECONDS, *, known_names=(), not_mine=(), mark_salt=b"", key=None,
-               system_name=None):
-    """S1, S2, S3. One ACTIVE scan (scanning_mode="active", return_adv=True) of `seconds`, hard time limit
-    seconds + models.SCAN_MARGIN; one more scan (models.SCAN_RETRIES) unless a ring was heard that can be used: a
-    candidate without a problem (S5), not marked (is_marked) and, if `key` is given, the ring with that key.
+async def scan(seconds=models.SCAN_SECONDS, *, scans=models.SCANS["command line"], known_names=(), not_mine=(),
+               mark_salt=b"", key=None, system_name=None, on_scan=None):
+    """S1, S2, S3. A search: at most `scans` ACTIVE scans (scanning_mode="active", return_adv=True) of `seconds`, each
+    with the hard time limit seconds + models.SCAN_MARGIN. It ends with the scan by which a ring was heard that can be
+    used: a candidate without a problem (S5), not marked (is_marked) and, if `key` is given, the ring with that key.
+    on_scan(n) is called before each scan, n = the scans done so far.
     Returns every device heard in any of the scans as a Candidate (ring_like and candidate set; key and problem from
     S5 rules). What the scans heard of one device counts together (_heard): a sighting without the scan response must
     not undo what another one told (a mark, a key, a doubt).
@@ -213,7 +214,9 @@ async def scan(seconds=models.SCAN_SECONDS, *, known_names=(), not_mine=(), mark
     from bleak import BleakScanner
     from bleak.exc import BleakBluetoothNotAvailableError
     heard = {}                                            # OS address or handle -> _heard(), over all scans
-    for _ in range(1 + models.SCAN_RETRIES):
+    for n in range(scans):
+        if on_scan is not None:
+            on_scan(n)
         try:
             found = await _discover_once(BleakScanner, seconds)
         except BleakBluetoothNotAvailableError as ex:                       # S1
