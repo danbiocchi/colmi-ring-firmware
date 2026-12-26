@@ -3,3 +3,11 @@ out/
 .venv/
 __pycache__/
 data/
+# updater: manifest and screenshots (updater/build), PyInstaller output, logs, test and rehearsal leftovers
+updater/build/
+/build/
+/dist/
+*.log
+*.jsonl
+*.inflash
+*.tmp

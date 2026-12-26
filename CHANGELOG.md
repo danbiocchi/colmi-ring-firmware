@@ -7,6 +7,51 @@ The R12 line is r12h1 (the same hardening, ported to the R12), then r12g2 (adds 
 Every firmware image here is built from the stock vendor file by a builder in tools/. The same inputs always give the
 same bytes. Each sha256 is of the image file.
 
+The updater is a program, not firmware. It has its own version numbers and its own entry, "Colmi Ring Updater", below.
+
+## Colmi Ring Updater 1.2.0
+
+- The program looks longer for your ring: up to a minute with Find my ring, and up to 3 minutes before it reads the ring
+  and before it sends. 1.0.0 and 1.1.0 gave up after 24 seconds, and a computer can miss a healthy ring for that long.
+  The search still ends once your ring is heard.
+- Stop ends a search at once, also with Find my ring. Only the search right before sending has no Stop, like the rest
+  of that step.
+- A ring marked "Not mine" no longer ends the search. Once your ring is chosen, no other ring does. In 1.0.0 and 1.1.0
+  any ring nearby made the program give up after the first 12 seconds.
+- A ring marked "Not mine" stays hidden when its signal is weak. In 1.0.0 and 1.1.0 it could show up again and had to be
+  marked a second time. Marks made by those versions still count. On a Mac such a ring can show up one last time: mark
+  it again and it stays hidden.
+- The check after the update keeps looking for its 3 minutes when it hears your ring only in part, or another ring next
+  to it. In 1.0.0 and 1.1.0 it stopped at the first try.
+- Command line: `r12read.py` and `ringcheck.py` read back a ring that has a custom name: give that name with
+  `--expect-name`. `r12update.py` still takes only the original name, so a ring with a custom name is updated with the
+  updater program.
+
+## Colmi Ring Updater 1.1.0
+
+- R12 with a custom name: the program now finds it, recognises its firmware, updates it and restores the original COLMI
+  firmware. Version 1.0.0 took such a ring for an R09 and stopped before changing anything.
+- R12: an optional ring name (1 to 19 characters) for r12h1 and r12g2, next to the greeting.
+- A ring may have its own model number in its name ("Blue R12" on an R12). Names that look like another ring are still
+  refused.
+- `build.py r12 --name` and `tools/build_r12named.py` build the same images on the command line.
+
+## Colmi Ring Updater 1.0.0 (a program for Windows 11, macOS and Linux)
+
+The first version. It installs the firmware below without the command line ([guide](docs/updater.md)):
+- It finds the ring and shows its model, hardware, firmware and battery.
+- R09: installs 1.1 (with an optional ring name), h1, or the original COLMI firmware 3.00.03.
+- R12: installs r12h1, r12g2 with your own greeting, or the original COLMI firmware 1.00.08.
+- You need no stock file. It reads the firmware on the ring and proves it comes from COLMI's published file.
+- It builds the new firmware on your computer. A published build must equal its published sha256. A build with your own
+  ring name or greeting is made twice, and both must be identical.
+- It sends the firmware, waits for the ring to restart, reads it back and compares every byte.
+- If the end of an update was not checked, it installs nothing else on that ring until a check has found out what runs.
+- It never uses the network, and its files contain no firmware.
+
+It is not signed for Windows or notarized for macOS yet, so both show a warning the first time. The release notes say
+which systems it has updated a real ring from.
+
 ## r12g2 (COLMI R12)
 
 r12h1 plus a greeting on a long press of the tap pad (held about 2 s).

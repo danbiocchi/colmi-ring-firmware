@@ -4,7 +4,7 @@ Listens for advertisements (active scan: ordinary scan requests, as any phone se
 name: the stock names "COLMI Ring 2" and "R09_XXXX", plus any name given with --name (a ring running a named 1.x
 build advertises the name it was built with). Addresses given with --not-address are dropped, so a second ring you
 own is never picked by mistake. It never connects. With --out the address of the single candidate is written to a
-file; with more than one candidate it stops.
+file; with more than one candidate it stops. On screen an address shows only its last two bytes ("..:EE:01").
 
     python -I r09_find.py
     python -I r09_find.py --name "My R09" --not-address AA:BB:CC:DD:EE:01 --out out/my-r09-address.txt
@@ -16,10 +16,16 @@ import argparse, asyncio, os, re, sys
 
 ADDR_RE = re.compile(r"^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$")
 STOCK_NAME = re.compile(r"^(COLMI Ring 2|R09_[0-9A-Fa-f]{4})$")
+ANY_ADDR = re.compile(r"\b(?:[0-9A-Fa-f]{2}[:-]){4}([0-9A-Fa-f]{2})[:-]([0-9A-Fa-f]{2})\b")
 
 
 def norm(a):
     return a.upper().replace("-", ":")
+
+
+def mask(text):
+    """`text` with every Bluetooth address cut to its last two bytes ("..:EE:01"), for the screen."""
+    return ANY_ADDR.sub(lambda m: f"..:{m.group(1).upper()}:{m.group(2).upper()}", str(text))
 
 
 def is_r09_name(n, extra=()):
@@ -58,7 +64,16 @@ def self_test():
         if got != want:
             bad += 1
             print(f"FAIL {seen} -> {got}, expected {want}")
-    print(f"self-test: {len(cases) - bad}/{len(cases)} ok")
+    masks = [([D, B], "['..:EE:01', '..:EE:02']"),                          # the candidate list as printed
+             ("aa-bb-cc-dd-ee-0f", "..:EE:0F"),                               # other spelling
+             (f"scan failed at {C}.", "scan failed at ..:EE:03."),             # inside a message
+             ("R09_1234", "R09_1234")]                                        # a name stays
+    for text, want in masks:
+        if mask(text) != want:
+            bad += 1
+            print(f"FAIL mask({text!r}) -> {mask(text)!r}, expected {want!r}")
+    total = len(cases) + len(masks)
+    print(f"self-test: {total - bad}/{total} ok")
     return 1 if bad else 0
 
 
@@ -84,10 +99,10 @@ def main():
     try:
         seen = asyncio.run(scan(a.seconds))
     except Exception as ex:
-        print(f"STOP: scan failed ({type(ex).__name__}: {ex})")
+        print(mask(f"STOP: scan failed ({type(ex).__name__}: {ex})"))
         return 5
     status, cands = select(seen, a.not_address, tuple(a.name))
-    print(f"heard {len(seen)} devices; R09 candidates: {cands}")
+    print(f"heard {len(seen)} devices; R09 candidates: {mask(cands)}")
     if status == "none":
         print("STOP: no R09 heard (is it out of the box, awake, near the PC?)")
         return 2

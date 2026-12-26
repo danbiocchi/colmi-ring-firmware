@@ -4,6 +4,8 @@
 proving what the ring runs. The [README](../README.md#quick-start) has the short version. Read
 [Should you install this?](../README.md#should-you-install-this) first: there is no wired recovery.
 
+If you do not want the command line, use the window program instead: [updater guide](updater.md).
+
 Each step checks before it acts; any failed check stops the chain. The R12 path is the same with r12h1 (and
 optionally r12g2) in place of h1 -> 1.0 -> 1.1.
 
@@ -56,10 +58,10 @@ pip install -r requirements.txt
 
 ```sh
 python build.py r09 --stock PATH/RT09CR2_3.00.03_260929.bin [--name "My R09"]
-python build.py r12 --stock PATH/RT11CR_1.00.08_250514.bin [--greeting [TEXT]]
+python build.py r12 --stock PATH/RT11CR_1.00.08_250514.bin [--greeting [TEXT]] [--name "Blue R12"]
 ```
 
-`build.py r09` runs h1 -> 1.0 -> 1.1 (-> named) and `build.py r12` builds r12h1 (and r12g2). Each step is a separate
+`build.py r09` runs h1 -> 1.0 -> 1.1 (-> named) and `build.py r12` builds r12h1 (-> r12g2) (-> named). Each step is a separate
 builder in tools/ with its own checks (old bytes, decoding of every changed instruction, branch targets, the update
 path untouched except where intended, two builds byte-identical); a failed check stops the chain. Images go to `out/`.
 Each image's sha256 is printed. `build.py` compares h1, 1.0, 1.1 and r12h1 with the published values below; compare
@@ -74,15 +76,15 @@ r12g2 by hand:
 | r12g2, greeting `HELLO` | `645edac22c60ca365b636d02bf4571a3d08674a5459416d35a54761f862f1f57` |
 
 > [!WARNING]
-> A named 1.1 or another greeting gives its own sha256, which has no published value. The builders never run
+> A named build or another greeting gives its own sha256, which has no published value. The builders never run
 > firmware code. If h1, 1.0, 1.1 or r12h1 differs from the published value, `build.py` says so and exits with an
 > error: do not install it before you know why.
 
-- `--name`: 1-15 printable ASCII characters.
+- `--name`: printable ASCII, 1-15 characters for an R09, 1-19 for an R12 (no `%`, and not the name of another ring).
 - `--greeting`: 1-16 characters a 7-segment cell can show; `--greeting` alone means `HELLO`.
 - The images (the folder names are historical): `out/test-images/RT09CR2_3.00.03_260929-v1.1.bin` (and
   `-h1-security`, `-v1.0`, `-v1.1-named`), `out/r12/r6/images/RT11CR_1.00.08_250514-r12h1-security.bin` and
-  `out/r12/greet2/images/RT11CR_1.00.08_250514-r12g2-longpress.bin`.
+  `out/r12/greet2/images/RT11CR_1.00.08_250514-r12g2-longpress.bin` (named R12 builds: `out/r12/named/images/`).
 
 ## 5. Run the tests (optional)
 
@@ -149,20 +151,20 @@ reports its own firmware string.
 ```sh
 python -I -B tools/r12update.py --image IMG --dry-run
 python -I -B tools/r12update.py --image IMG --emu STOCK_R12.bin
-python -I -B tools/r12update.py --image IMG --address AA:BB:CC:DD:EE:FF --expect-name "COLMI R12_EEFF" --expect-sha <first 16 hex> --confirm "install r12h1" [--not-address <your R09's address>]
+python -I -B tools/r12update.py --image IMG --address AA:BB:CC:DD:EE:FF --expect-name "COLMI R12_EEFF" --expect-sha <first 16 hex> --confirm "install r12h1" --not-address <another device's address>
 ```
 
-The R12's name carries the last two bytes of its address. `--not-address` names devices that must never be
-contacted; the updater stops if an R09-like device is near and not listed. `--confirm` is a short note of your own,
-saved in the run's private record. `--emu` takes only the stock R12 file. The repo has no R12 scanner; the companion
-tool's `crt scan` lists the R12's name and address.
+The R12's name carries the last two bytes of its address. `--not-address` (at least one, for example your R09 or your
+phone) names devices that must never be contacted; `r12update.py` stops if a ring-like device is near and not listed.
+`--confirm` is a short note of your own, saved in the run's private record. `--emu` takes only the stock R12 file.
+The repo has no R12 scanner; the companion tool's `crt scan` lists the R12's name and address.
 
 > [!NOTE]
-> Exit 0 from the updater means "update sent, ring disconnected", not "installed": the R12 does not confirm an
+> Exit 0 from `r12update.py` means "update sent, ring disconnected", not "installed": the R12 does not confirm an
 > install, so only the read-back does.
 
 ```sh
-python -I -B tools/r12read.py --phase A --fw IMG --allow-non-stock-file --address AA:BB:CC:DD:EE:FF --expect-name "COLMI R12_EEFF" --confirm "read back"
+python -I -B tools/r12read.py --phase A --fw IMG --allow-non-stock-file --address AA:BB:CC:DD:EE:FF --expect-name "COLMI R12_EEFF" --not-address <another device's address> --confirm "read back"
 ```
 
 | Read-back exit code | Meaning |
@@ -170,6 +172,15 @@ python -I -B tools/r12read.py --phase A --fw IMG --allow-non-stock-file --addres
 | 19 | the ring equals IMG (an image that is not the stock file) |
 | 0 | the ring equals the stock file |
 | 17 | the ring differs from the file |
+
+An R12 with a custom name is read back the same way: give `--expect-name` the name it has now, exactly as you built it
+(for example `--expect-name "Blue R12"`), and `--address` its address. After you install a named image, that is the new
+name, not the one you gave `r12update.py`. A custom name does not carry the address, so only the device at that address
+with exactly that name is used, and the run stops if another device has the same name. As for every ring, the hardware
+string must be the R12's before anything is read from its memory.
+
+`r12update.py` still takes only the original name (`COLMI R12_EEFF`). To update a ring that has a custom name, use the
+updater program ([updater guide](updater.md)).
 
 ## Keep the read-backs private
 
@@ -205,9 +216,9 @@ the R12 builds because they keep the stock firmware string.
 
 - Before it connects, it runs the same kinds of image checks (with the R12's hardware string `RT11CR_V1.0`), and
   also refuses an image whose wrapper firmware string is not `RT11CR_1.00.08_250514` or that contains the text
-  `RT09` anywhere. A real run needs `--address`, `--expect-name`, `--expect-sha` (at least 12 hex digits) and
-  `--confirm`.
-- It listens for nearby devices (a passive scan) and stops before connecting if a device with an R09-like name is
+  `RT09` anywhere. A real run needs `--address`, `--expect-name`, `--expect-sha` (at least 12 hex digits),
+  `--not-address` (at least one) and `--confirm`.
+- It listens for nearby devices (an active scan) and stops before connecting if a device with a ring-like name is
   advertising from an address not given with `--not-address`, if the R12's name does not carry the last two bytes
   of its address, if more than one R12 matches, or if another device advertises the same name.
 - After it connects, it accepts only hardware exactly `RT11CR_V1.0` and firmware exactly `RT11CR_1.00.08_250514`,
@@ -220,8 +231,10 @@ the R12 builds because they keep the stock firmware string.
    opens it with anything else that runs its code. The R09 emulator wrapper (`tools/v1emu_ring.py`) refuses any image
    that is not the stock file, h1 or a listed 1.0 / 1.1 build; the R12 fakes execute only the R12 vendor code.
 2. The builders read the stock file and write only to `out/`. They refuse to write into a `data/` folder.
-3. Only `fwupdate.py` and `r12update.py` write firmware to a ring, and only with `--expect-sha`. `ringread.py` and
-   `r12read.py` send only the `c0` read command (and, in `ringread.py` phase E only, a timed SpO2 start).
+3. Only `fwupdate.py` and `ringupdate.py` write firmware to a ring: `r12update.py` and the updater's install step
+   run `ringupdate.py`. Each needs the image's expected sha256 (`--expect-sha`; the updater checks all 64 digits).
+   `ringread.py` and `ringcheck.py` (which `r12read.py` and the updater's reads run) send only the `c0` read command
+   and the `03` battery request (and, in `ringread.py` phase E only, a timed SpO2 start).
 
 The installers can send only the five update commands (`02`, `03`, `04`, `05`, `07`), each through a single write
 function that refuses anything else.
@@ -236,8 +249,11 @@ function that refuses anything else.
 | `tools/fwbuild.py`, `thumbasm.py` | image format (wrapper, header, digest) and a small Thumb assembler |
 | `tools/branchcheck.py`, `pathcheck.py`, `r12branchcheck.py` | static checks: dangling branches, changes on the boot and update paths |
 | `tools/fwinfo.py`, `disasm.py`, `patchview.py` | inspection |
-| `tools/fwupdate.py`, `r12update.py` | Bluetooth installers |
-| `tools/ringread.py`, `r12read.py`, `r09_find.py` | read-back and scan |
+| `tools/fwupdate.py`, `ringupdate.py` (`r12update.py` is a shim over it) | Bluetooth installers |
+| `tools/ringread.py`, `ringcheck.py` (`r12read.py` is a shim over it), `r09_find.py` | read-back and scan |
+| `tools/ringlink.py`, `sysble.py`, `models.py`, `knownbuilds.py`, `stockrebuild.py`, `toolrun.py`, `keepawake.py` | the engine the installers, the read-backs and the updater share |
+| `updater/` | Colmi Ring Updater, the window program ([guide](updater.md)), its tests and its packaging |
+| `requirements/`, `.github/workflows/` | hash-pinned package lists, the test and release workflows |
 | `tools/emu.py`, `fakering_*.py`, `v1emu_ring.py` | emulator sandbox and emulated rings |
 | `tools/test_*.py` | build and emulator tests |
 | `tools/patches/` | patch files: `drafts/` (h1 parts), `v1/` and `v1r2/` (1.0), `v11/` (1.1), `r12-r6/` (r12h1) |

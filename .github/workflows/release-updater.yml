@@ -1,0 +1,366 @@
+# Colmi Ring Updater release: tests on every system, a frozen build per system, a self-test of every frozen copy,
+# a check that no file holds firmware or test code, checksums, a build attestation and a DRAFT release.
+# Nothing is ever published here: the owner tests the draft's Windows exe on real rings, then publishes by hand.
+name: release-updater
+
+on:
+  push:
+    tags:
+      - "updater-v*"
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.14.3"
+  # AppImage static type2 runtime, pinned by URL and sha256 (release 20251108 of AppImage/type2-runtime).
+  APPIMAGE_RUNTIME_URL: "https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64"
+  APPIMAGE_RUNTIME_SHA256: "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d"
+
+jobs:
+  test:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/test.yml
+
+  build:
+    name: build (${{ matrix.system }} ${{ matrix.arch }})
+    needs: test
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false                  # every system reports; the draft still needs all four
+      matrix:
+        include:
+          - os: windows-latest
+            system: windows
+            arch: x64
+          - os: macos-latest
+            system: macos
+            arch: arm64
+          - os: macos-15-intel
+            system: macos
+            arch: x86_64
+          - os: ubuntu-22.04
+            system: linux
+            arch: x86_64
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Version and file names
+        run: |
+          VERSION="${GITHUB_REF_NAME#updater-v}"
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z]+)*$'; then
+            echo "::error::tag $GITHUB_REF_NAME does not name a version"; exit 1
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "BASE=colmi-ring-updater-$VERSION-${{ matrix.system }}-${{ matrix.arch }}" >> "$GITHUB_ENV"
+
+      - name: Install pinned build packages (hashes required)
+        run: python -m pip install --require-hashes --no-deps -r "requirements/build-${{ matrix.system }}.txt"
+
+      - name: Linux tools (virtual screen, squashfs)
+        if: matrix.system == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb squashfs-tools
+
+      - name: The build flavor variable must be unset (release build)
+        run: |
+          if [ -n "${COLMI_UPDATER_FLAVOR+x}" ]; then
+            echo "::error::COLMI_UPDATER_FLAVOR is set; a release build never sets it"; exit 1
+          fi
+
+      - name: Bundle manifest
+        run: >
+          python -I -B updater/make_manifest.py --version "$VERSION" --commit "$GITHUB_SHA"
+          --repo "$GITHUB_REPOSITORY" --flavor release --out updater/build/updater_manifest.json
+
+      # ---- Windows: one-file exe and a zipped one-folder copy
+      - name: Build (Windows)
+        if: matrix.system == 'windows'
+        run: |
+          COLMI_UPDATER_MODE=onefile python -m PyInstaller --noconfirm --clean \
+            --distpath dist/onefile --workpath build/onefile updater/ColmiRingUpdater.spec
+          COLMI_UPDATER_MODE=onedir python -m PyInstaller --noconfirm --clean \
+            --distpath dist/onedir --workpath build/onedir updater/ColmiRingUpdater.spec
+          mkdir -p assets
+          cp dist/onefile/ColmiRingUpdater.exe "assets/$BASE.exe"
+          mv dist/onedir/ColmiRingUpdater "dist/onedir/$BASE"
+          (cd dist/onedir && python -m zipfile -c "../../assets/$BASE.zip" "$BASE")
+
+      # SignPath Foundation code signing: kept here, switched off until the application is approved. To switch it
+      # on: approve the application, add the organization id and the API token (a repository secret), remove the
+      # three "if: false" lines below, and check that the signed exe replaces the unsigned one before the self-test.
+      - name: Upload the unsigned exe for signing
+        id: unsigned
+        if: ${{ false }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-exe
+          path: assets/*.exe
+          retention-days: 1
+
+      - name: Sign the Windows exe (SignPath)
+        if: ${{ false }}
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ""
+          organization-id: ""
+          project-slug: colmi-ring-updater
+          signing-policy-slug: release-signing
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed
+
+      - name: Use the signed exe
+        if: ${{ false }}
+        run: cp signed/*.exe "assets/$BASE.exe"
+
+      - name: Self-test (Windows exe and one-folder copy)
+        if: matrix.system == 'windows'
+        run: |
+          run_selftest() {
+            if ! "$1" --self-test > selftest.log 2>&1; then cat selftest.log; echo "::error::self-test failed: $1"; exit 1; fi
+            cat selftest.log
+          }
+          run_selftest "./assets/$BASE.exe"
+          mkdir -p unzipped
+          python -m zipfile -e "assets/$BASE.zip" unzipped
+          run_selftest "./unzipped/$BASE/ColmiRingUpdater.exe"
+
+      - name: Check the files (Windows)
+        if: matrix.system == 'windows'
+        run: |
+          python -I -B updater/check_assets.py --report "assets/$BASE.exe.check.json" "assets/$BASE.exe"
+          python -I -B updater/check_assets.py --report "assets/$BASE.zip.check.json" "assets/$BASE.zip" \
+            "dist/onedir/$BASE"
+
+      # ---- macOS: one-folder .app in a .dmg
+      - name: Build (macOS)
+        if: matrix.system == 'macos'
+        run: |
+          python -m PyInstaller --noconfirm --clean updater/ColmiRingUpdater.spec
+          mkdir -p assets
+          # hdiutil on hosted runners sometimes fails with "Resource busy": try up to three times
+          for attempt in 1 2 3; do
+            if hdiutil create -volname "Colmi Ring Updater" -srcfolder "dist/Colmi Ring Updater.app" \
+                -ov -format UDZO "assets/$BASE.dmg"; then break; fi
+            if [ "$attempt" = 3 ]; then echo "::error::hdiutil create failed"; exit 1; fi
+            sleep 10
+          done
+
+      - name: Self-test and file check (macOS, from the mounted dmg)
+        if: matrix.system == 'macos'
+        run: |
+          MNT="$(mktemp -d)"
+          hdiutil attach -nobrowse -readonly -mountpoint "$MNT" "assets/$BASE.dmg"
+          rc=0
+          "$MNT/Colmi Ring Updater.app/Contents/MacOS/ColmiRingUpdater" --self-test > selftest.log 2>&1 || rc=1
+          cat selftest.log
+          python -I -B updater/check_assets.py --report "assets/$BASE.dmg.check.json" \
+            --unpacked "$MNT" "assets/$BASE.dmg" || rc=1
+          python -I -B updater/check_assets.py "dist/Colmi Ring Updater.app" || rc=1
+          hdiutil detach "$MNT"
+          exit $rc
+
+      # ---- Linux: one folder as an AppImage (static type2 runtime) and as a .tar.gz
+      - name: Build (Linux)
+        if: matrix.system == 'linux'
+        run: |
+          python -m PyInstaller --noconfirm --clean updater/ColmiRingUpdater.spec
+          mkdir -p assets
+          mv dist/ColmiRingUpdater "dist/$BASE"
+          tar -C dist -czf "assets/$BASE.tar.gz" "$BASE"
+          mkdir -p AppDir
+          cp -a "dist/$BASE" AppDir/ColmiRingUpdater
+          # AppRun. Each child of the program starts the AppImage again ($APPIMAGE, toolrun) and gets its own mount.
+          # Without FUSE (APPIMAGE_EXTRACT_AND_RUN=1 or --appimage-extract-and-run) every run unpacks into the SAME
+          # folder /tmp/appimage_extracted_<md5> and deletes it when it ends: a finished child would delete the
+          # files of the window and of a running install. So in that mode the children also unpack (never FUSE) and
+          # never delete; only the outermost run (the window) cleans up when it ends. The install child, which may
+          # outlive the window, gets its own TMPDIR instead (toolrun.detached_env): its own unpacked copy, deleted
+          # when it ends. The self-test below runs the AppImage this way and starts such a detached child.
+          cat > AppDir/AppRun <<'APPRUN'
+          #!/bin/sh
+          HERE="$(dirname "$(readlink -f "$0")")"
+          case "$(basename "$HERE")" in
+            appimage_extracted_*)
+              APPIMAGE_EXTRACT_AND_RUN=1
+              NO_CLEANUP=1
+              export APPIMAGE_EXTRACT_AND_RUN NO_CLEANUP
+              ;;
+          esac
+          exec "$HERE/ColmiRingUpdater/ColmiRingUpdater" "$@"
+          APPRUN
+          chmod 755 AppDir/AppRun
+          printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=Colmi Ring Updater' 'Exec=ColmiRingUpdater' \
+            'Icon=colmi-ring-updater' 'Categories=Utility;' 'Terminal=false' > AppDir/colmi-ring-updater.desktop
+          python -I -B - <<'EOF'
+          import struct, zlib
+          def chunk(kind, data):
+              return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+          size = 256
+          row = b"\x00" + bytes((40, 90, 140)) * size
+          png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0))
+                 + chunk(b"IDAT", zlib.compress(row * size, 9)) + chunk(b"IEND", b""))
+          open("AppDir/colmi-ring-updater.png", "wb").write(png)
+          EOF
+          ln -s colmi-ring-updater.png AppDir/.DirIcon
+          curl -fsSL --proto '=https' -o runtime-x86_64 "$APPIMAGE_RUNTIME_URL"
+          echo "$APPIMAGE_RUNTIME_SHA256  runtime-x86_64" | sha256sum -c -
+          mksquashfs AppDir app.squashfs -root-owned -noappend -comp zstd -quiet
+          cat runtime-x86_64 app.squashfs > "assets/$BASE.AppImage"
+          chmod 755 "assets/$BASE.AppImage"
+
+      - name: Self-test and file check (Linux AppImage and tar.gz)
+        if: matrix.system == 'linux'
+        run: |
+          rc=0
+          APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a "./assets/$BASE.AppImage" --self-test > selftest-appimage.log 2>&1 || rc=1
+          cat selftest-appimage.log
+          mkdir -p untarred
+          tar -C untarred -xzf "assets/$BASE.tar.gz"
+          xvfb-run -a "./untarred/$BASE/ColmiRingUpdater" --self-test > selftest-tar.log 2>&1 || rc=1
+          cat selftest-tar.log
+          mkdir -p extracted
+          (cd extracted && "../assets/$BASE.AppImage" --appimage-extract > /dev/null)
+          python -I -B updater/check_assets.py --report "assets/$BASE.AppImage.check.json" \
+            --unpacked extracted/squashfs-root "assets/$BASE.AppImage" || rc=1
+          python -I -B updater/check_assets.py --report "assets/$BASE.tar.gz.check.json" "assets/$BASE.tar.gz" || rc=1
+          exit $rc
+
+      - name: Upload the files and their check reports
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: updater-${{ matrix.system }}-${{ matrix.arch }}
+          path: assets/
+          if-no-files-found: error
+          retention-days: 1                 # a fallback: the release job deletes them once the draft holds the files
+
+  release:
+    name: draft release
+    needs: build
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+      actions: write                        # only to delete this run's own copies of the files (last step)
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Download the files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: updater-*
+          path: dist
+          merge-multiple: true
+
+      - name: Every file has a passing check report with its own sha256
+        run: |
+          python -I -B - <<'EOF'
+          import glob, hashlib, json, os, sys
+          assets = sorted(p for p in glob.glob("dist/*") if not p.endswith(".check.json"))
+          want = ("-windows-x64.exe", "-windows-x64.zip", "-macos-arm64.dmg", "-macos-x86_64.dmg",
+                  "-linux-x86_64.AppImage", "-linux-x86_64.tar.gz")
+          bad = [w for w in want if sum(p.endswith(w) for p in assets) != 1]
+          bad += [p for p in assets if not p.endswith(want)]
+          for p in assets:
+              rep = p + ".check.json"
+              if not os.path.isfile(rep):
+                  bad.append(f"{p}: no check report"); continue
+              r = json.load(open(rep, encoding="utf-8"))
+              digest = hashlib.sha256(open(p, "rb").read()).hexdigest()
+              mine = [a for a in r.get("assets", []) if a.get("name") == os.path.basename(p)]
+              if r.get("result") != "clean" or not mine or mine[0].get("sha256") != digest:
+                  bad.append(f"{p}: report not clean or for another file")
+          for b in bad:
+              print("::error::" + b)
+          sys.exit(1 if bad else 0)
+          EOF
+
+      - name: Check again what can be opened here
+        run: python -I -B updater/check_assets.py dist/*.exe dist/*.zip dist/*.tar.gz
+
+      - name: Checksums
+        run: |
+          mkdir -p release
+          cp dist/*.exe dist/*.zip dist/*.dmg dist/*.AppImage dist/*.tar.gz release/
+          (cd release && sha256sum -- * > ../SHA256SUMS)
+          mv SHA256SUMS release/SHA256SUMS
+          cat release/SHA256SUMS
+
+      # GitHub makes attestations for private repositories only on Enterprise Cloud plans; on any other plan the
+      # step fails there and no draft would be made. So: attested when the repository is public, noted otherwise.
+      - name: Build provenance attestation
+        if: ${{ !github.event.repository.private }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: release/SHA256SUMS
+
+      - name: No attestation (private repository)
+        if: ${{ github.event.repository.private }}
+        run: |
+          echo "::warning::private repository: no build attestation was made; gh attestation verify will not work for this draft"
+          echo "No build attestation: the repository is private. Make it public before a release that names the attestation." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Release notes
+        run: |
+          VERSION="${GITHUB_REF_NAME#updater-v}"
+          python -I -B - "$VERSION" "$GITHUB_SHA" "$GITHUB_REPOSITORY" <<'EOF'
+          import sys
+          version, commit, repo = sys.argv[1:4]
+          text = open("updater/RELEASE_NOTES.md", encoding="utf-8").read()
+          text = text.replace("{version}", version).replace("{commit}", commit).replace("{repo}", repo)
+          if "{" in text or "}" in text:
+              sys.exit("RELEASE_NOTES.md holds a placeholder this step does not fill")
+          open("notes.md", "w", encoding="utf-8").write(text)
+          EOF
+
+      - name: Draft release (never published here)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#updater-v}"
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Colmi Ring Updater $VERSION" --notes-file notes.md \
+            release/*
+
+      # In a public repository anyone signed in to GitHub can download workflow artifacts. The draft holds the files
+      # now, so the copies go: nobody gets a build that is not tested on a real ring yet.
+      - name: Delete this run's copies of the files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" \
+            --jq '.artifacts[] | select(.name | startswith("updater-")) | .id' > ids.txt
+          while read -r id; do
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"
+          done < ids.txt

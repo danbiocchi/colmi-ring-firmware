@@ -8,6 +8,7 @@ contacts a ring (any Bluetooth import is blocked in this process), and refuses t
     -> out/r12/r6/images/RT11CR_1.00.08_250514-r12u1-rxbound.bin
     python -I -B tools/build_r12fix.py STOCK/RT11CR_1.00.08_250514.bin --variant h1
     -> out/r12/r6/images/RT11CR_1.00.08_250514-r12h1-security.bin
+out/ is the output root (toolrun.out_root(): out/ in the repo, or the folder build.py --out gives).
 
 Variants (PLAN 3.1, 4):
   u1  vendor + patches/r12-r6/r12-de5b-rx-bound.patch + r12_rx_bound.s at 0x848784 (5 lines, 12 changed code bytes,
@@ -62,6 +63,7 @@ if "bleak" not in sys.modules:          # static tool: make any Bluetooth import
 import fwbuild                          # noqa: E402
 import thumbasm                         # noqa: E402
 import r12branchcheck                   # noqa: E402
+import toolrun                          # noqa: E402
 from fwbuild import Image, WRAP, PAY    # noqa: E402
 
 PROJECT = os.path.dirname(HERE)                # the repo root
@@ -71,7 +73,7 @@ GUARD_SRC = os.path.join(HERE, "r12_c0_guard.s")
 RX_SRC = os.path.join(HERE, "r12_rx_bound.s")
 H1_PATCH = "r12-security-gate.patch"          # names, joined with DRAFTS at use time (the tests redirect DRAFTS)
 RX_PATCH = "r12-de5b-rx-bound.patch"
-OUT_DIR = os.path.join(os.path.dirname(HERE), "out", "r12", "r6", "images")
+OUT_DIR = os.path.join(toolrun.out_root(), "r12", "r6", "images")
 H1_OUT = os.path.join(OUT_DIR, "RT11CR_1.00.08_250514-r12h1-security.bin")
 U1_OUT = os.path.join(OUT_DIR, "RT11CR_1.00.08_250514-r12u1-rxbound.bin")
 TRACE = os.path.join(HERE, "ref", "p2_dispatch_trace.txt")
@@ -122,7 +124,7 @@ REQ_RE = re.compile(r"^#requires-append\s+(\S+)\s+at\s+(0x[0-9a-fA-F]+)\s*(#.*)?
 R09_RX_SRC = os.path.join(HERE, "h1_rx_bound.s")
 R09_GUARD_SRC = os.path.join(HERE, "h1_c0_guard.s")
 R09_BASES = {"rx": 0x847E0C, "guard": 0x847E78}
-R09_H1_IMAGE = os.path.join(os.path.dirname(HERE), "out", "test-images", "RT09CR2_3.00.03_260929-h1-security.bin")
+R09_H1_IMAGE = os.path.join(toolrun.out_root(), "test-images", "RT09CR2_3.00.03_260929-h1-security.bin")
 R09_H1_SHA = "4d8cf7790aabb14ddcd4db1a4b994e119f190becdb436d47d0ff1da03154aada"
 R09_BADLEN = 0x82E512
 CODE_LEN = {"rx": 0x50, "guard": 0x60}                     # code bytes before the literal pool
@@ -913,15 +915,15 @@ def build(fw, variant, pair=True):
 
 # ------------------------------------------------------------------------------------------------ output
 def _refuse_out(path):
-    """Refuse an output path under data/ (vendor files and dumps), in the R5 image set or among the drafts."""
+    """Refuse an output path under data/ (vendor files and dumps), in the R5 image set or among the drafts. # E2"""
     p = os.path.normcase(os.path.realpath(os.path.abspath(path)))
     for top, why in ((os.path.join(PROJECT, "data"), "data/ (vendor files and dumps stay read-only)"),
-                     (os.path.join(os.path.dirname(HERE), "out", "r12", "images"), "out/r12/images/ (the R5 rule-4b image set)"),
+                     (os.path.join(toolrun.out_root(), "r12", "images"), "out/r12/images/ (the R5 rule-4b image set)"),
                      (os.path.join(HERE, "patches"), "patches/ (the drafts)")):
         t = os.path.normcase(os.path.realpath(os.path.abspath(top)))
         if p == t or p.startswith(t + os.sep):
             raise SystemExit(f"refusing to write under {why}")
-    if "/data/" in p.replace("\\", "/") + "/":
+    if "/data/" in p.replace("\\", "/").lower() + "/":
         raise SystemExit("refusing to write under a data/ folder")
 
 
@@ -1061,7 +1063,7 @@ def main(argv=None):
     print("fwbuild  " + " ".join(os.path.basename(x) if os.sep in x or "/" in x else x for x in argv_used)
           + f"   (the -for-{a.variant} patches with the generated #hook BLs, the blobs and fwbuild's output were temp "
             f"files; the checked output was then moved into place)")
-    print(f"wrote    {os.path.relpath(out_path, PROJECT)}  size {len(disk)}")
+    print(f"wrote    {toolrun.shown(out_path)}  size {len(disk)}")
     print(f"sha256   {sha(disk)}")
     print(f"in-flash {res['in_flash_sha256']}")
     return 0

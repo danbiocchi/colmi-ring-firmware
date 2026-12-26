@@ -10,23 +10,27 @@ treats these exactly like the unnamed build. Only the slot and the recomputed he
     python -I -B build_named.py --name "My R09"           from out/test-images/...-v1.1.bin
     python -I -B build_named.py --name "My R09" --v10     from out/test-images/...-v1.0.bin
 NAME: printable ASCII, 1-15 characters. Output: out/test-images/RT09CR2_3.00.03_260929-v1.1-named.bin (or -v1.0-),
-unless --out is given. Static only: nothing is executed here.
+unless --out is given (out/ is the output root, toolrun.out_root()); never under a data/ folder. Static only: nothing
+is executed here.
 """
 import argparse, hashlib, os, struct, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fwbuild
+import models
 from fwbuild import Image, WRAP, PAY
 from disasm import make_cs
+import toolrun
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-V1 = os.path.join(os.path.dirname(HERE), "out", "test-images", "RT09CR2_3.00.03_260929-v1.0.bin")
+IMAGES = os.path.join(toolrun.out_root(), "test-images")
+V1 = os.path.join(IMAGES, "RT09CR2_3.00.03_260929-v1.0.bin")
 SHA_V1 = "12e265b220c1a8adb86c6eccbd74d73ec51f92fe4d4c96e978aeb903a5c58ba1"
-V11 = os.path.join(os.path.dirname(HERE), "out", "test-images", "RT09CR2_3.00.03_260929-v1.1.bin")
+V11 = os.path.join(IMAGES, "RT09CR2_3.00.03_260929-v1.1.bin")
 SHA_V11 = "8d17482d3e3c58beabff2eaddde74ad98c6e4d7ef1fe893ae13e3622297a8f7f"
 BASE = 0x826000
 SLOT, SLOT_LEN = 0x82D788, 16
 OTHER_COPY = 0x82EF68
 USER = 0x82D50A                      # adr r2, <slot>
+NAME_BLANK = "the name must show at least one character, not only spaces"     # E4 (build.py refuses it first)
 
 
 def fo(a):
@@ -40,6 +44,13 @@ def sha(b):
 def in_flash_sha(b):
     body = bytearray(b[WRAP:]); body[2] &= ~0x80 & 0xFF
     return sha(bytes(body))
+
+
+def refuse_data(path):
+    """Never write under a data/ folder, also through a link (vendor files and dumps stay read-only). # E2"""
+    for form in (os.path.abspath(path), os.path.realpath(path)):
+        if "data" in {p.lower() for p in form.replace("\\", "/").split("/")}:
+            raise SystemExit("refusing to write under a data/ folder")
 
 
 def main(argv=None):
@@ -71,16 +82,15 @@ def main(argv=None):
         if SLOT <= w < SLOT + SLOT_LEN:
             refs.append(hex(o - WRAP + BASE))
     ok(not refs, f"no literal word points into the slot {refs}")
-    try:
-        nb = name.encode("ascii")
-    except UnicodeEncodeError:
-        nb = b""
-    good_name = bool(nb) and all(0x20 <= c < 0x7F for c in nb) and 1 <= len(nb) <= SLOT_LEN - 1
-    ok(good_name, f"name is 1-{SLOT_LEN - 1} printable ASCII characters ({len(name)} given; adv data allows 26, "
-       f"the name buffer 23)")
-    if not good_name:
+    why = models.name_problem("r09", name)                                                         # E4
+    ok(why not in ("length", "chars"), f"name is 1-{SLOT_LEN - 1} printable ASCII characters ({len(name)} given; adv "
+       f"data allows 26, the name buffer 23)")
+    if why == "blank":                                                                             # E4
+        ok(False, NAME_BLANK)
+    if why not in (None, "model"):                  # "model": build.py refuses it for the updater; allowed here
         print("RESULT: FAIL, nothing written")
         return 1
+    nb = name.encode("ascii")
     new = nb + b"\0" * (SLOT_LEN - len(nb))
     img, _ = fwbuild.apply_patches(Image(v1), [(hex(SLOT), old, new, "name")])
     img.recompute()
@@ -98,13 +108,11 @@ def main(argv=None):
        f"the 5a 03 copy at 0x{OTHER_COPY:x} is unchanged")
     ok(b[fo(SLOT):fo(SLOT) + SLOT_LEN].split(b"\0")[0] == nb, "slot now reads the new name")
     ok(not [m for lvl, m in Image(b).checks() if lvl == "FAIL"], "fwbuild checks: no FAIL")
-    path = a.out or os.path.join(os.path.dirname(HERE), "out", "test-images", f"RT09CR2_3.00.03_260929-v{ver}-named.bin")
+    path = a.out or os.path.join(IMAGES, f"RT09CR2_3.00.03_260929-v{ver}-named.bin")
     if fails:
         print(f"RESULT: FAIL ({len(fails)}), nothing written")
         return 1
-    d = os.path.normcase(os.path.abspath(os.path.join(HERE, "..", "data")))
-    if os.path.normcase(os.path.abspath(path)).startswith(d + os.sep):
-        raise SystemExit("refusing to write under data/")
+    refuse_data(path)
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     with open(path, "wb") as f:
         f.write(b)

@@ -1,0 +1,10 @@
+# the updater: bleak and its linux backend, capstone; no unicorn
+# Python 3.14 (linux). Every line: name==version with the sha256 of each file pip may pick, read from
+# https://pypi.org/pypi/<name>/<version>/json. Install only with:
+#   python -m pip install --require-hashes --no-deps -r requirements/updater-linux.txt
+bleak==3.1.0 --hash=sha256:3cb08e03039f6e477c276252540416b287d4e3de63a86732780ff93a2f6e73ef
+    # bleak-3.1.0-py3-none-any.whl
+capstone==5.0.9 --hash=sha256:273fd8d747d2e35c88f91450be51a603ecfaafb00d96d9f315dcb8689c86193e
+    # capstone-5.0.9-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
+dbus-fast==5.2.0 --hash=sha256:7c66b094e96c221b877ccd6627bc3b9d808ac8317a8f6adc1cb2a0223e7d64e2
+    # dbus_fast-5.2.0-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl

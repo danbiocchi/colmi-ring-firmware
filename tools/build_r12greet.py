@@ -49,6 +49,7 @@ import build_r12fix as BF               # noqa: E402  (blocks bleak in this proc
 import fwbuild                          # noqa: E402
 import thumbasm                         # noqa: E402
 import r12branchcheck                   # noqa: E402
+import toolrun                          # noqa: E402
 from fwbuild import Image, WRAP, PAY    # noqa: E402
 
 PROJECT = BF.PROJECT
@@ -58,7 +59,7 @@ H1_END = 0x848868                       # r12h1 app end = first append address
 H1_TABLE = 0x848858                     # r12h1 c0 window table: W1 then the (0, 0) terminator
 H1_TABLE_BYTES = struct.pack("<4I", 0x826000, 0x84A000, 0, 0)
 SRC = os.path.join(HERE, "r12_greet.s")
-OUT_DIR = os.path.join(os.path.dirname(HERE), "out", "r12", "greet", "images")
+OUT_DIR = os.path.join(toolrun.out_root(), "r12", "greet", "images")
 OUT = os.path.join(OUT_DIR, "RT11CR_1.00.08_250514-r12g1-greeting.bin")
 APP_LIMIT, BODY_LIMIT = BF.APP_LIMIT, BF.BODY_LIMIT
 EDIT_A = (0x83A944, bytes.fromhex("0860"), bytes.fromhex("00bf"))
@@ -93,10 +94,17 @@ GREETING_DEFAULT = "HELLO"
 GREETING_CELLS = 16
 
 
+GREETING_BLANK = "the greeting must show at least one character, not only spaces"
+
+
 def encode_greeting(text):
-    """25 TEXT bytes for `text` (1-16 characters from SEG7; a letter missing in one case is taken from the other)."""
+    """25 TEXT bytes for `text` (1-16 characters from SEG7, at least one of them not blank; a letter missing in one
+    case is taken from the other). An all-blank greeting is refused: its cells would all be zero, which cannot be told
+    apart from an erased slot (knownbuilds.text_valid refuses it too)."""
     if not 1 <= len(text) <= GREETING_CELLS:
         raise ValueError(f"the greeting must be 1-{GREETING_CELLS} characters")
+    if text.isspace():
+        raise ValueError(GREETING_BLANK)
     cells = []
     for ch in text:
         for c in (ch, ch.upper(), ch.lower()):
@@ -105,6 +113,8 @@ def encode_greeting(text):
                 break
         else:
             raise ValueError(f"{ch!r} cannot be shown on a 7-segment cell; usable: {''.join(sorted(SEG7))!r}")
+    if not any(cells):
+        raise ValueError(GREETING_BLANK)
     return bytes(4) + bytes(cells) + bytes(GREETING_CELLS - len(cells)) + bytes(5)
 
 
@@ -715,10 +725,10 @@ def main(argv=None):
                 f"cleared)\n")
     print("fwbuild  " + " ".join(os.path.basename(x) if os.sep in x or "/" in x else x for x in argv_used)
           + "   (patch file, blob and fwbuild's output were temp files; the checked output was then moved into place)")
-    print(f"wrote    {os.path.relpath(out_path, PROJECT)}  size {len(moved)}")
+    print(f"wrote    {toolrun.shown(out_path)}  size {len(moved)}")
     print(f"sha256   {sha(moved)}")
     print(f"in-flash {res['in_flash_sha256']}")
-    print(f"wrote    SHA256SUMS and IN-FLASH-SHA256.txt in {os.path.relpath(d, PROJECT)}")
+    print(f"wrote    SHA256SUMS and IN-FLASH-SHA256.txt in {toolrun.shown(d)}")
     return 0
 
 

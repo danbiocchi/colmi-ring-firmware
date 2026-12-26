@@ -1,0 +1,16 @@
+# the updater: bleak and its macos backend, capstone; no unicorn
+# Python 3.14 (macos). Every line: name==version with the sha256 of each file pip may pick, read from
+# https://pypi.org/pypi/<name>/<version>/json. Install only with:
+#   python -m pip install --require-hashes --no-deps -r requirements/updater-macos.txt
+bleak==3.1.0 --hash=sha256:3cb08e03039f6e477c276252540416b287d4e3de63a86732780ff93a2f6e73ef
+    # bleak-3.1.0-py3-none-any.whl
+capstone==5.0.9 --hash=sha256:58a874d9a6cb15122135b1385a782e5b54c8a4d9396161b6498465046d2e0442 --hash=sha256:8c4a1d7134d7d5290e5d77066500385f2c7a4bf66835ccbfde5180042d508b3c --hash=sha256:fc269c5082e17d7f9f265cd6980e2fdc6ab572df913951d76db0357e06b8001d
+    # capstone-5.0.9-py3-none-macosx_10_9_universal2.whl, capstone-5.0.9-py3-none-macosx_10_9_x86_64.whl, capstone-5.0.9-py3-none-macosx_11_0_arm64.whl
+pyobjc-core==13.1 --hash=sha256:46f7e1cbc9280c2ec6affb8d7ff463912c8f19b4718ae94add0f392340180125
+    # pyobjc_core-13.1-cp314-cp314-macosx_10_15_universal2.whl
+pyobjc-framework-Cocoa==13.1 --hash=sha256:72f64c1990c424ccaa5ebc3014860220003b28269c41e35b0ad9f104e84baa43
+    # pyobjc_framework_cocoa-13.1-cp314-cp314-macosx_10_15_universal2.whl
+pyobjc-framework-CoreBluetooth==13.1 --hash=sha256:721c6086503cd537c32f15bbbb50ef436f8e16279b9616bd3b69390fd07e2812
+    # pyobjc_framework_corebluetooth-13.1-cp314-cp314-macosx_10_15_universal2.whl
+pyobjc-framework-libdispatch==13.1 --hash=sha256:b5d09584dd4286d2080c5dcec7604532bfd95553016912621e9a03aeffce1160
+    # pyobjc_framework_libdispatch-13.1-cp314-cp314-macosx_10_15_universal2.whl

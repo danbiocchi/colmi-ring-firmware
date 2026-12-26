@@ -63,7 +63,7 @@ the ring (the `crt` command) are in [danbiocchi/colmi-ring-tools](https://github
 
 | I want to know what my ring does | I want to install it | I want the engineering | I own another Colmi ring |
 |---|---|---|---|
-| Read [What was found](#what-was-found). | Read [Should you install this?](#should-you-install-this), then the [Quick start](#quick-start). | Start at [How it was checked](#how-it-was-done-and-how-it-was-checked), then pick from the [docs](#docs). | Read [Firmware for every Colmi ring](#firmware-for-every-colmi-ring): your ring's two strings are the first step. |
+| Read [What was found](#what-was-found). | Read [Should you install this?](#should-you-install-this), then the [Easy updater](#easy-updater) or the [Quick start](#quick-start). | Start at [How it was checked](#how-it-was-done-and-how-it-was-checked), then pick from the [docs](#docs). | Read [Firmware for every Colmi ring](#firmware-for-every-colmi-ring): your ring's two strings are the first step. |
 
 ## What was found
 
@@ -231,7 +231,8 @@ are in [How to help](rings/README.md#how-to-help) and [CONTRIBUTING.md](CONTRIBU
 
 ## Should you install this?
 
-Only if you own one of the two supported rings, can run Python commands, and accept the risk below.
+Only if you own one of the two supported rings and accept the risk below. The [Easy updater](#easy-updater) needs no
+Python; the [Quick start](#quick-start) does.
 
 > [!CAUTION]
 > **🧱 Brick risk.** There is no wired recovery for the R09. Its boot ROM (the chip's built-in start-up code) cannot
@@ -283,13 +284,13 @@ automatic measurement on ([doc 20](docs/20-r09-1.0-changes.md) §4).
 
 ## Easy updater
 
-**In testing: there is no download yet, and it has not installed anything on a real ring.** Until the first release is
-out, use the [Quick start](#quick-start).
-
 Colmi Ring Updater is a window program for Windows, macOS and Linux, for people who do not want the command line. You
 find your ring, choose the firmware and confirm. The program reads the firmware on your ring, proves it comes from
 COLMI's published file, builds the new one on your computer, installs it and reads it back. You need no stock file,
 and nothing leaves your computer.
+
+**Get it from the [Releases page](../../releases). If no Colmi Ring Updater is there yet, it is still in testing and
+has not been proven on a real ring: use the [Quick start](#quick-start) until then.**
 
 <table>
 <tr>
@@ -302,12 +303,11 @@ and nothing leaves your computer.
 </tr>
 </table>
 
-<sub>The real program with a made-up example ring, on Windows 11. It looks a little different on macOS and Linux.</sub>
+<sub>Made-up example ring on Windows 11. The program looks a little different on macOS and Linux.</sub>
 
-The code and the full guide are on the
-[`updater` branch](https://github.com/danbiocchi/colmi-ring-firmware/tree/updater):
-[docs/updater.md](https://github.com/danbiocchi/colmi-ring-firmware/blob/updater/docs/updater.md). The
-[brick risk](#should-you-install-this) applies to it too.
+The release notes say which systems it has updated a real ring from. Installs from a Mac or Linux computer are
+untested on a real ring. The [brick risk](#should-you-install-this) applies. The full guide:
+[docs/updater.md](docs/updater.md). Not affiliated with COLMI. Not a medical device.
 
 ## Quick start
 
@@ -343,7 +343,7 @@ pip install -r requirements.txt
 
 ```sh
 python build.py r09 --stock PATH/RT09CR2_3.00.03_260929.bin [--name "My R09"]
-python build.py r12 --stock PATH/RT11CR_1.00.08_250514.bin [--greeting [TEXT]]
+python build.py r12 --stock PATH/RT11CR_1.00.08_250514.bin [--greeting [TEXT]] [--name "Blue R12"]
 ```
 
 `build.py r09` builds h1, 1.0 and 1.1 (and a named 1.1 with `--name`) into `out/`, checks every step, and compares
@@ -413,8 +413,9 @@ labelled confirmed, likely or inferred.
 
 1. Firmware code runs only inside the emulator sandbox (`tools/emu.py`), never on your PC directly.
 2. The builders read the stock file and write only to `out/`.
-3. Only the two installers write firmware to a ring, and only with `--expect-sha`. They can send only the five update
-   commands. The read-back tools send only a read command (and, in one R09 phase, a timed SpO2 start).
+3. Only the two installers write firmware to a ring, and only with `--expect-sha`; the updater runs one of them. They
+   can send only the five update commands. The read-back tools send only a read command and a battery request (and,
+   in one R09 phase, a timed SpO2 start).
 
 The exact rules: [build and install guide](docs/build-and-install.md#safety-rules-for-the-tools).
 
@@ -422,6 +423,7 @@ The exact rules: [build and install guide](docs/build-and-install.md#safety-rule
 
 Start with these. The full index is [docs/README.md](docs/README.md).
 
+- [Updater guide](docs/updater.md): the window program, step by step, and what each message means.
 - [Build and install guide](docs/build-and-install.md): every step, option and check, and the repo layout.
 - [How it was checked](docs/how-it-was-checked.md): the method, the test numbers and the brick risk.
 - [Doc 16](docs/16-security.md): what a nearby device can do to a stock ring.
