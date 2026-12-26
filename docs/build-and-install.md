@@ -193,8 +193,9 @@ updater program ([updater guide](updater.md)).
 Install the stock file the same way (`--image` is your stock file), then read it back. This was done on real rings.
 On the test R09, stock was restored through u1's and through h1's own update code, and 1.0 took h1 back through its
 own update code. On the test R12, stock was restored through r12u1's and r12h1's update code. Each step was read back
-byte for byte ([install record](ring-install-record.md)). Not tried on a ring: a restore to stock straight from
-1.0, 1.1 or r12g2. The R09 installer accepts a ring running any of this project's builds; the R12 installer accepts
+byte for byte ([install record](ring-install-record.md)). With the updater program, stock was also restored straight from
+1.1 (the build with a custom name) and from r12g2. Not tried on a ring: a restore to stock straight from 1.0. The R09
+installer accepts a ring running any of this project's builds; the R12 installer accepts
 the R12 builds because they keep the stock firmware string.
 
 ## What the installers check before they write

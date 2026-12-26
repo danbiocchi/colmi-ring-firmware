@@ -3,13 +3,13 @@
 **In plain words:** this is the list of every firmware install on real rings in this project, and what the read-back
 showed afterwards. A read-back reads the app image out of the ring's memory and compares it with the file, byte for
 byte. Every install below ended with the ring running exactly the image that was sent. Every "go back" step went
-through the new image's own update code. Every image but 1.1 was proven able to take the next update; nothing has been
-installed over 1.1 yet.
+through the new image's own update code. Every image was proven able to take the next update; for 1.1 that was the build
+with a custom name.
 
-Two R09 rings (hardware `RT09CR2_V3.0`) and one R12 (hardware `RT11CR_V1.0`) were used. Each install was a separate
-run of `tools/fwupdate.py` (R09) or `tools/r12update.py` (R12) with `--expect-sha`, followed by a phase A read-back
-with `tools/ringread.py` or `tools/r12read.py`. The procedure asks for the ring on its charger and the phone app
-disconnected. Read-back files stay private: they hold the ring's address.
+Two R09 rings (hardware `RT09CR2_V3.0`) and one R12 (hardware `RT11CR_V1.0`) were used. Up to 2026-12-19 each
+install was a separate run of `tools/fwupdate.py` (R09) or `tools/r12update.py` (R12) with `--expect-sha`, followed by a
+phase A read-back with `tools/ringread.py` or `tools/r12read.py`. The procedure asks for the ring on its charger and the
+phone app disconnected. Read-back files stay private: they hold the ring's address.
 
 "In flash" is the sha256 of the app image as read back from the ring. It differs from the file's sha256 because the
 file has a wrapper and the ROM clears one bit (`not_ready`) when it accepts an image.
@@ -53,16 +53,34 @@ This ring arrived with the older factory firmware `RT09CR2_3.00.02_260916` on th
 | 2026-12-15 | r12g1 again | exit 0 | 19: `8c2ed1ded315…` |
 | 2026-12-15 | r12g2 over r12g1 | exit 0, 1,916 B/s | 19: 141,660 B, in flash `d5b3e0e16e7c…`, double read equal |
 | 2026-12-15 | r12h1, **through r12g2's own update code** | exit 0 | 19: `6c462656e25f…` |
-| 2026-12-15 | r12g2 again (the R12's current image) | exit 0 | 19: `d5b3e0e16e7c…` |
+| 2026-12-15 | r12g2 again | exit 0 | 19: `d5b3e0e16e7c…` |
 
-The r12g2 installed on the ring carried the project's original greeting text (file sha256 `6089bc5f…`).
+The r12g2 installed on 2026-12-15 carried the project's original greeting text (file sha256 `6089bc5f…`).
 `build.py r12 --greeting` builds the same image with `HELLO` by default (`645edac2…`); only the 25-byte text differs.
 
 On r12h1 and r12g2, phases B, C and D of `r12read.py` are refused by design (exit 11), because the `c0` allow-list
 covers only the app slot. Restore stock first for a full read.
 
+## Since 2026-12-21: installs with Colmi Ring Updater
+
+The window program ([guide](updater.md)) reads the ring, builds the image, sends it with `tools/ringupdate.py`, then reads
+the ring back with `tools/ringcheck.py` and compares every byte. The R09 here is the first ring above. One install was
+made on the command line, as marked.
+
+| Date | Ring | Step | Made with | Read-back |
+|---|---|---|---|---|
+| 2026-12-21 | R12 | stock, **through r12g2's own update code** | updater 1.0.0 | match: in flash `751316f5ef48…` = stock |
+| 2026-12-22 | R12 | r12g2 with another greeting, over stock | updater 1.0.0 | match; the first read-back broke off part-way, the second one was complete |
+| 2026-12-22 | R09 | stock, **through 1.1's own update code** (the build with a custom name) | updater 1.0.0 | match: in flash `ff92f06a…` = stock |
+| 2026-12-22 | R09 | 1.1 with a custom name, over stock | updater 1.0.0 | match |
+| 2026-12-22 | R12 | r12g2 with a custom name, over r12g2 | `tools/r12update.py` | match, double read equal; the new name heard on air |
+| 2026-12-25 | R12 | r12g2 with the same name and another greeting, **through the named build's own update code** | updater 1.2.0 | match |
+
+Rows with a custom name or greeting list no sha256, because it depends on the text.
+
 ## What this does not show
 
-- 1.1 has run on one ring since 2026-12-19. There is no long-term record of battery, sleep or SpO2 on it yet.
+- 1.1 has run on one ring since 2026-12-19, apart from about 80 minutes of stock during the tests of 2026-12-22. There is
+  no long-term record of battery, sleep or SpO2 on it yet.
 - r12h1 and r12g2 have no emulator tests in this repo; their checks are the builder checks and these installs.
 - Installs with a weak battery were not tried.

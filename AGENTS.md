@@ -570,9 +570,8 @@ The wrapper firmware string of 1.x files stays `RT09CR2_3.00.03_260929` (`fwupda
 - Per-doc lists: the "Open questions" (or "Open points") sections of docs 01, 02, 04, 06, 08, 11, 12, 15, 16, 19.
 - No long-term record of battery, sleep or SpO2 on 1.1; weak-battery installs untried
   (`docs/ring-install-record.md`).
-- Updater: installs from macOS and Linux are untested on a real ring; an update from 1.1 (T5) and from r12g2 (T2)
-  are release checks; Start again after a cut-off R09 update is not offered (`models.R09.restart_proven` is False)
-  (`docs/updater.md` "Honest limits").
+- Updater: installs from macOS and Linux are untested on a real ring; Start again after a cut-off R09 update is not
+  offered (`models.R09.restart_proven` is False) (`docs/updater.md` "Honest limits").
 
 ## 9. Changing things safely
 
@@ -687,7 +686,7 @@ exit-code map per step is in `runner.py`; what each result tells a person is in 
 | `ringupdate.py` is the only writer the updater starts. `toolrun.TOOLS` lists the builders, `pathcheck.py`, `patchview.py`, `ringcheck.py` and `ringupdate.py`; `fwupdate.py` is not in it | `tools/toolrun.py` |
 | The write site sends only DE5B `02`, `03`, `04`, `05`, `07`, in order, after identity, layout and subscription (I9); 6E40 sends only `03` and `c0` inside the app slot (C6, D2) | `ringupdate.Updater._send_frame`; `ringlink.py` |
 | No Stop and no close during steps 3 and 4; the install child is detached, never reads stdin again and outlives the window (I16) | `window.py`; `toolrun.py`; `ringupdate.py` |
-| Install only onto a build whose `proven_receiver` is True in `knownbuilds.KNOWN` (D8). 1.1 and named 1.1 are receivers by owner switch after the static proof (`check_update_path.py`; real-ring test T5 is a release item), r12g2 by the install record (T2 is a release item). Owner switches live in `knownbuilds.py` and `models.py` only | `tools/knownbuilds.py`; `tools/models.py` |
+| Install only onto a build whose `proven_receiver` is True in `knownbuilds.KNOWN` (D8). 1.1 and named 1.1 are receivers by owner switch after the static proof (`check_update_path.py`); named 1.1 then took an update on a real ring on 2026-12-22. r12g2 is one by the install record. Owner switches live in `knownbuilds.py` and `models.py` only | `tools/knownbuilds.py`; `tools/models.py` |
 | The journal says `02_pending` / `05_pending` on disk (flush, fsync) before `02` and `05` are sent (I14); a `05_pending` or unexpected journal forces Check first (A5) | `ringupdate.py`; `ringlink.py`; `journal.py` |
 | Stock is never downloaded or taken from the user: it is rebuilt from the ring and must match the published sha256 (D9) | `stockrebuild.py` |
 | No network use; no full address in any screen, record or log (scrubber) | `records.py`; `ringlink.scrub` |

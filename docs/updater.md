@@ -4,8 +4,8 @@ A program for Windows, macOS and Linux that updates the firmware of a COLMI R09 
 the original COLMI firmware. You do not need Python, a stock file or any commands. You download one file from this
 repo's [Releases page](../../../releases), start it and follow three screens.
 
-**If no Colmi Ring Updater is on the Releases page yet, it is still in testing and has not been proven on a real ring.**
-Use the [Quick start](../README.md#quick-start) until then.
+If the Releases page does not list Colmi Ring Updater yet, it is not out yet. Use the
+[Quick start](../README.md#quick-start) until then.
 
 Not made by or affiliated with COLMI. Not a medical device.
 
@@ -69,9 +69,9 @@ images. The program follows the same rule: the original firmware comes from your
 | R12 | `RT11CR_V1.0` | COLMI 1.00.08, and this project's R12 builds (r12g2 see below) | r12h1, security fixes (recommended); r12g2, security fixes and a greeting on a long press; both with an optional ring name; Original COLMI firmware 1.00.08 |
 
 A ring updates itself with the update code of the firmware it runs now. The program updates a ring only if that
-firmware is proven to take an update. r12g2 took one on a real ring (a greeting or ring name this program sets
-changes only that text, not the update code). 1.1 has the same update code as 1.0, byte for byte, and 1.0 took updates on a
-real ring; a real-ring update from 1.1 is part of the release checks, and the release notes say whether it passed.
+firmware is proven to take an update. r12g2 took one on a real ring, and so did 1.1 with a ring name
+([install record](ring-install-record.md)). A greeting or ring name this program sets changes only that text, not the
+update code.
 Firmware this program does not know is never updated: Install stays greyed out, with "The program does not
 recognise the firmware on this ring".
 

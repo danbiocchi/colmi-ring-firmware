@@ -289,8 +289,9 @@ find your ring, choose the firmware and confirm. The program reads the firmware 
 COLMI's published file, builds the new one on your computer, installs it and reads it back. You need no stock file,
 and nothing leaves your computer.
 
-**Get it from the [Releases page](../../releases). If no Colmi Ring Updater is there yet, it is still in testing and
-has not been proven on a real ring: use the [Quick start](#quick-start) until then.**
+**Get it from the [Releases page](../../releases).** It has updated an R09 and an R12 from a Windows 11 PC, and every
+install was read back byte for byte ([install record](docs/ring-install-record.md)). If the Releases page does not list
+it yet, it is not out yet: use the [Quick start](#quick-start) until then.
 
 <table>
 <tr>
@@ -386,8 +387,9 @@ It ends with `RESULT: the ring runs exactly the analysed image` when they match.
 > Read-backs go to `out/ring-dumps/`. They hold your ring's address and can hold health data and pairing keys: keep
 > them private.
 
-To go back to stock, install the stock file the same way. This was done on real rings from h1 and r12h1; a restore
-straight from 1.0, 1.1 or r12g2 has not been tried ([guide](docs/build-and-install.md#go-back-to-stock)).
+To go back to stock, install the stock file the same way. This was done on real rings from h1 and r12h1, and with the
+updater from 1.1 and r12g2. A restore straight from 1.0 has not been tried
+([guide](docs/build-and-install.md#go-back-to-stock)).
 
 ## How it was done and how it was checked
 
@@ -403,7 +405,7 @@ straight from 1.0, 1.1 or r12g2 has not been tried ([guide](docs/build-and-insta
 3. **Prove.** The patched code runs in an emulator sandbox. It cannot show boot, real flash, Bluetooth timing or
    accuracy.
 4. **Verify.** Each image (1.1 as a named build, r12g2 with another greeting text) was installed on a real ring and
-   read back byte for byte. Each one but 1.1 was also shown able to take the next update
+   read back byte for byte. Each one was also shown able to take the next update
    ([install record](docs/ring-install-record.md)).
 
 The test numbers and the full method: [how-it-was-checked.md](docs/how-it-was-checked.md). Claims in the docs are

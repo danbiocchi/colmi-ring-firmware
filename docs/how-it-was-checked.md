@@ -49,8 +49,8 @@ The real firmware code runs in Unicorn, inside a sandbox that maps all memory an
 A phase A read of the test R09's whole app image matched the vendor file apart from the `not_ready` bit, so the
 analysis is of the code the ring really ran. Then test images and the u1 security image were installed, the vendor
 image was restored through u1's own update code, and u1 was reinstalled; each install was read back and compared
-([doc 18](18-prior-work.md) §2.1). h1 and 1.0 followed, then 1.1 as a named build, each read back byte for byte; h1
-and 1.0 were also sent the next update through their own update code. On the R12, a phase A read showed the ring ran
+([doc 18](18-prior-work.md) §2.1). h1 and 1.0 followed, then 1.1 as a named build, each read back byte for byte; all
+three also took the next update through their own update code. On the R12, a phase A read showed the ring ran
 exactly the analysed stock file, and its ROM and boot-time system images are byte-identical to the R09's; then r12h1
 and r12g2 were installed, read back and proven able to take the next update the same way. Every step is in the
 [install record](ring-install-record.md).
