@@ -7,7 +7,8 @@ The R12 line is r12h1 (the same hardening, ported to the R12), then r12g2 (adds 
 Every firmware image here is built from the stock vendor file by a builder in tools/. The same inputs always give the
 same bytes. Each sha256 is of the image file.
 
-The updater is a program, not firmware. It has its own version numbers and its own entry, "Colmi Ring Updater", below.
+The updater is a program, not firmware. It has its own version numbers and its own entries, "Colmi Ring Updater", below.
+Its versions 1.0.0 and 1.1.0 were used for tests on real rings and were not released.
 
 ## Colmi Ring Updater 1.2.0
 

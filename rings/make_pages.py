@@ -158,7 +158,8 @@ def board_section(data, model, board, depth):
     if board["this_repo"] in ("done", "partial"):
         out += [f"These images are for hardware `{board['hardware']}` only. The installer reads the ring's hardware "
                 "string and refuses any other before it writes anything.", ""]
-        out += [f"To build, install and verify: {md_link('Quick start', 'README.md#quick-start', depth)}. Read "
+        out += [f"To install: the window program ({md_link('Easy updater', 'README.md#easy-updater', depth)}) or the "
+                f"command line ({md_link('Quick start', 'README.md#quick-start', depth)}). Read "
                 f"{md_link('Should you install this?', 'README.md#should-you-install-this', depth)} first: there is "
                 "no wired recovery.", ""]
     out += ["### Others' public work", ""]

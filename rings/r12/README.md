@@ -43,7 +43,7 @@ Worth knowing:
 
 These images are for hardware `RT11CR_V1.0` only. The installer reads the ring's hardware string and refuses any other before it writes anything.
 
-To build, install and verify: [Quick start](../../README.md#quick-start). Read [Should you install this?](../../README.md#should-you-install-this) first: there is no wired recovery.
+To install: the window program ([Easy updater](../../README.md#easy-updater)) or the command line ([Quick start](../../README.md#quick-start)). Read [Should you install this?](../../README.md#should-you-install-this) first: there is no wired recovery.
 
 ### Others' public work
 

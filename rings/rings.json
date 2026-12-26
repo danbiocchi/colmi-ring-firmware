@@ -1242,7 +1242,7 @@
             {
               "id": "ring",
               "state": "done",
-              "note": "h1, 1.0 and 1.1 were each installed on a real R09 and read back byte for byte; h1 and 1.0 were also proven able to take the next update (stock or h1 sent through their own update code). A second R09 went from factory 3.00.02 to 1.0.",
+              "note": "h1, 1.0 and 1.1 were each installed on a real R09 and read back byte for byte; each (1.1 as the build with a custom name) also took the next update (stock or h1 sent through its own update code). A second R09 went from factory 3.00.02 to 1.0.",
               "evidence": [
                 {
                   "text": "install record",

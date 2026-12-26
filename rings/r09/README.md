@@ -43,12 +43,12 @@ Worth knowing:
 - [x] **6. Hardened image.** h1. Updates stay unsigned; reboot, power-off and factory reset stay open; no cap yet on the identity-field copies. Proof: [doc 17](../../docs/17-hardening.md), [CHANGELOG: h1](../../CHANGELOG.md).
 - [x] **7. Honest-data image.** 1.0 (no invented values) and 1.1 (SpO2 sign fix, HRV and stress waits, sleep bound). The 1.1 SpO2 calibration is not validated against an oximeter. Proof: [doc 20](../../docs/20-r09-1.0-changes.md), [1.1 SpO2 note](../../docs/r09-1.1-spo2-fix.md), [1.1 sleep and HR note](../../docs/r09-1.1-sleep-hr-fixes.md).
 - [x] **8. Emulator tests.** test_hardening.py (75 passed, 0 failed), test_rxbound.py, test_v1_emu.py, test_v11_spo2.py, test_v11_sleep.py. The tests cannot show boot, watchdog, real flash, Bluetooth timing or accuracy. Proof: [README: the test numbers](../../README.md#how-it-was-done-and-how-it-was-checked), [doc 17 §5](../../docs/17-hardening.md), [doc 20 §6](../../docs/20-r09-1.0-changes.md).
-- [x] **9. On a real ring.** h1, 1.0 and 1.1 were each installed on a real R09 and read back byte for byte; h1 and 1.0 were also proven able to take the next update (stock or h1 sent through their own update code). A second R09 went from factory 3.00.02 to 1.0. Proof: [install record](../../docs/ring-install-record.md), [doc 18 §2.1](../../docs/18-prior-work.md), [doc 17](../../docs/17-hardening.md), [README: how it was checked](../../README.md#how-it-was-done-and-how-it-was-checked).
+- [x] **9. On a real ring.** h1, 1.0 and 1.1 were each installed on a real R09 and read back byte for byte; each (1.1 as the build with a custom name) also took the next update (stock or h1 sent through its own update code). A second R09 went from factory 3.00.02 to 1.0. Proof: [install record](../../docs/ring-install-record.md), [doc 18 §2.1](../../docs/18-prior-work.md), [doc 17](../../docs/17-hardening.md), [README: how it was checked](../../README.md#how-it-was-done-and-how-it-was-checked).
 - [x] **10. In build.py.** python build.py r09 --stock ... builds h1, 1.0, 1.1 (and a named 1.1) and compares h1, 1.0 and 1.1 with the published sha256. Proof: [build.py](../../build.py), [README: build](../../README.md#4-build).
 
 These images are for hardware `RT09CR2_V3.0` only. The installer reads the ring's hardware string and refuses any other before it writes anything.
 
-To build, install and verify: [Quick start](../../README.md#quick-start). Read [Should you install this?](../../README.md#should-you-install-this) first: there is no wired recovery.
+To install: the window program ([Easy updater](../../README.md#easy-updater)) or the command line ([Quick start](../../README.md#quick-start)). Read [Should you install this?](../../README.md#should-you-install-this) first: there is no wired recovery.
 
 ### Others' public work
 

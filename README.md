@@ -183,8 +183,8 @@ The full flash map is in [doc 15](docs/15-system-images.md) §1 and [doc 04](doc
 | r12h1 | R12 | Stock 1.00.08 plus the same security fixes as h1 |
 | r12g2 | R12 | r12h1 plus a greeting on a long press |
 
-1.x refuses no command and switches no feature off on top of h1. u1 (R09) and r12u1 (R12) were the first test images:
-the receive-buffer fix alone.
+1.x refuses no command and switches no feature off on top of h1. u1 (R09) and r12u1 (R12) were the first security
+images: the receive-buffer fix alone.
 
 The full change lists are in [CHANGELOG.md](CHANGELOG.md), [doc 17](docs/17-hardening.md) (h1),
 [doc 20](docs/20-r09-1.0-changes.md) (1.0) and the two 1.1 notes ([SpO2](docs/r09-1.1-spo2-fix.md),
@@ -284,14 +284,16 @@ automatic measurement on ([doc 20](docs/20-r09-1.0-changes.md) §4).
 
 ## Easy updater
 
-Colmi Ring Updater is a window program for Windows, macOS and Linux, for people who do not want the command line. You
-find your ring, choose the firmware and confirm. The program reads the firmware on your ring, proves it comes from
-COLMI's published file, builds the new one on your computer, installs it and reads it back. You need no stock file,
-and nothing leaves your computer.
+Colmi Ring Updater is a window program for Windows 11 (not Windows 10), macOS 11 or later and Linux, for people who do
+not want the command line. You find your ring, choose the firmware and confirm. The program reads the firmware on your
+ring, proves it comes from COLMI's published file, builds the new one on your computer, installs it and reads it back.
+You need no stock file, and nothing leaves your computer.
 
-**Get it from the [Releases page](../../releases).** It has updated an R09 and an R12 from a Windows 11 PC, and every
-install was read back byte for byte ([install record](docs/ring-install-record.md)). If the Releases page does not list
-it yet, it is not out yet: use the [Quick start](#quick-start) until then.
+**Get it from the [Releases page](../../releases).** The test version 1.0.0 updated an R09 and an R12 from a Windows 11
+PC, and version 1.2.0 an R12. Every install was read back byte for byte
+([install record](docs/ring-install-record.md)). If the Releases page does not list it yet, it is not out yet. Until
+then there is only the [Quick start](#quick-start), which needs Python, the command line and your own copy of COLMI's
+firmware file.
 
 <table>
 <tr>

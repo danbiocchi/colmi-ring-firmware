@@ -52,8 +52,8 @@ image was restored through u1's own update code, and u1 was reinstalled; each in
 ([doc 18](18-prior-work.md) §2.1). h1 and 1.0 followed, then 1.1 as a named build, each read back byte for byte; all
 three also took the next update through their own update code. On the R12, a phase A read showed the ring ran
 exactly the analysed stock file, and its ROM and boot-time system images are byte-identical to the R09's; then r12h1
-and r12g2 were installed, read back and proven able to take the next update the same way. Every step is in the
-[install record](ring-install-record.md).
+and r12g2 were installed, read back and proven able to take the next update the same way. Every step from u1 and
+r12u1 on is in the [install record](ring-install-record.md).
 
 **How long the images have run.** The first test R09 got h1 on 2026-12-15, 1.0 on 2026-12-18 and 1.1 (with a custom
 name) on 2026-12-19, and runs 1.1. The second test R09 got 1.0 on 2026-12-19. The test R12 got r12h1 and r12g2 on

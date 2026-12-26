@@ -1,10 +1,10 @@
-# Install record: every image that went onto a real ring
+# Install record: the images that went onto real rings
 
-**In plain words:** this is the list of every firmware install on real rings in this project, and what the read-back
-showed afterwards. A read-back reads the app image out of the ring's memory and compares it with the file, byte for
-byte. Every install below ended with the ring running exactly the image that was sent. Every "go back" step went
-through the new image's own update code. Every image was proven able to take the next update; for 1.1 that was the build
-with a custom name.
+**In plain words:** this is the list of the firmware installs on real rings in this project, from the first security
+images (u1, r12u1) on, and what the read-back showed. A read-back reads the app image out of the ring's memory and
+compares it with the file, byte for byte. Every install below ended with the ring running exactly the image that was
+sent. Every "go back" step went through the new image's own update code. Every image was proven able to take the next
+update; for 1.1 that was the build with a custom name.
 
 Two R09 rings (hardware `RT09CR2_V3.0`) and one R12 (hardware `RT11CR_V1.0`) were used. Up to 2026-12-19 each
 install was a separate run of `tools/fwupdate.py` (R09) or `tools/r12update.py` (R12) with `--expect-sha`, followed by a
@@ -84,3 +84,4 @@ Rows with a custom name or greeting list no sha256, because it depends on the te
   no long-term record of battery, sleep or SpO2 on it yet.
 - r12h1 and r12g2 have no emulator tests in this repo; their checks are the builder checks and these installs.
 - Installs with a weak battery were not tried.
+- The test installs before u1 and r12u1 (stock sent again, one dead byte, a version mark) are not in the tables.

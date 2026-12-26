@@ -39,7 +39,7 @@ Bluetooth and read them back.
 | Experimental or unvalidated | 1.1 SpO2 values (no reference oximeter) | `docs/r09-1.1-spo2-fix.md` |
 | Experimental or unvalidated | battery figures are model outputs | `docs/20-r09-1.0-changes.md` §4 |
 | Experimental or unvalidated | the 1.1 sleep and HR items had no separate review | `docs/r09-1.1-sleep-hr-fixes.md` |
-| Untested | restore to stock straight from 1.0, 1.1 or r12g2 | `docs/build-and-install.md` "Go back to stock" |
+| Untested | restore to stock straight from 1.0 | `docs/build-and-install.md` "Go back to stock" |
 | Untested | Linux and macOS (Windows 11 only) | `docs/build-and-install.md` §1 |
 | Untested | vendor app (QRing) behaviour on patched images (inferred) | `docs/17-hardening.md` §6 |
 
@@ -511,7 +511,7 @@ The wrapper firmware string of 1.x files stays `RT09CR2_3.00.03_260929` (`fwupda
 | `docs/20-r09-1.0-changes.md` | 1.0 change list: edit inventory, tiers, failure reporting, battery model, build and test plan |
 | `docs/r09-1.1-spo2-fix.md` | SpO2 sign error cause and fix, HRV/stress wait, tests |
 | `docs/r09-1.1-sleep-hr-fixes.md` | B-002 sleep bound, B-001 sensor-fault HR, B-008 HR 30-39 |
-| `docs/ring-install-record.md` | every install on a real ring with read-back result and in-flash sha256 prefix |
+| `docs/ring-install-record.md` | the installs on real rings from u1 and r12u1 on, with read-back result and, for published builds, the in-flash sha256 prefix |
 | `docs/img/src/STYLE.md` | rules for figures |
 | `rings/README.md` | per-hardware-string list, the 10 steps, how to report a ring, look-alikes, confidence words |
 | `tools/ref/rev2-sites.md` | 1.0 site tables, `rand()` callers, battery model arithmetic, residuals |
@@ -593,7 +593,7 @@ touched. A change to a published image's inputs must produce a new version, not 
 | `rings/rings.json` | `rings/make_pages.py`, then `--check` |
 | `docs/img/src/` | `make_all.py`, then view each SVG on light and dark backgrounds (`STYLE.md` rule 14) |
 | `docs/` text | keep labels (confirmed, likely, inferred), section numbers that other docs cite, and no private data |
-| `README.md` headings | these are link targets from `rings/rings.json`, `rings/make_pages.py`, `docs/build-and-install.md`, `docs/how-it-was-checked.md` and `CONTRIBUTING.md`: "Should you install this?", "Supported hardware and firmware", "Quick start", "4. Build", "How it was done and how it was checked", "Safety rules for the tools", "License". The companion repo's README links to "Battery life". Keep their text, or change every link. The figure scripts in `docs/img/src/` cite README headings by name in their comments |
+| `README.md` headings | these are link targets from `rings/rings.json`, `rings/make_pages.py`, `docs/build-and-install.md`, `docs/how-it-was-checked.md` and `CONTRIBUTING.md`: "Should you install this?", "Supported hardware and firmware", "Easy updater", "Quick start", "4. Build", "How it was done and how it was checked", "Safety rules for the tools", "License". The companion repo's README links to "Battery life". Keep their text, or change every link. The figure scripts in `docs/img/src/` cite README headings by name in their comments |
 
 ## 10. Updater (Colmi Ring Updater)
 
@@ -685,7 +685,7 @@ exit-code map per step is in `runner.py`; what each result tells a person is in 
 |---|---|
 | `ringupdate.py` is the only writer the updater starts. `toolrun.TOOLS` lists the builders, `pathcheck.py`, `patchview.py`, `ringcheck.py` and `ringupdate.py`; `fwupdate.py` is not in it | `tools/toolrun.py` |
 | The write site sends only DE5B `02`, `03`, `04`, `05`, `07`, in order, after identity, layout and subscription (I9); 6E40 sends only `03` and `c0` inside the app slot (C6, D2) | `ringupdate.Updater._send_frame`; `ringlink.py` |
-| No Stop and no close during steps 3 and 4; the install child is detached, never reads stdin again and outlives the window (I16) | `window.py`; `toolrun.py`; `ringupdate.py` |
+| No Stop during steps 3 and 4, no close during step 3; the install child is detached, never reads stdin again and outlives the window (I16) | `window.py`; `toolrun.py`; `ringupdate.py` |
 | Install only onto a build whose `proven_receiver` is True in `knownbuilds.KNOWN` (D8). 1.1 and named 1.1 are receivers by owner switch after the static proof (`check_update_path.py`); named 1.1 then took an update on a real ring on 2026-12-22. r12g2 is one by the install record. Owner switches live in `knownbuilds.py` and `models.py` only | `tools/knownbuilds.py`; `tools/models.py` |
 | The journal says `02_pending` / `05_pending` on disk (flush, fsync) before `02` and `05` are sent (I14); a `05_pending` or unexpected journal forces Check first (A5) | `ringupdate.py`; `ringlink.py`; `journal.py` |
 | Stock is never downloaded or taken from the user: it is rebuilt from the ring and must match the published sha256 (D9) | `stockrebuild.py` |

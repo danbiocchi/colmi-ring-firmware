@@ -1,11 +1,11 @@
 # Colmi Ring Updater
 
-A program for Windows, macOS and Linux that updates the firmware of a COLMI R09 or R12 smart ring, and goes back to
+A program for Windows 11, macOS and Linux that updates the firmware of a COLMI R09 or R12 smart ring, and goes back to
 the original COLMI firmware. You do not need Python, a stock file or any commands. You download one file from this
 repo's [Releases page](../../../releases), start it and follow three screens.
 
-If the Releases page does not list Colmi Ring Updater yet, it is not out yet. Use the
-[Quick start](../README.md#quick-start) until then.
+If the Releases page does not list Colmi Ring Updater yet, it is not out yet. Until then there is only the
+[Quick start](../README.md#quick-start), which needs Python, the command line and your own copy of COLMI's firmware file.
 
 Not made by or affiliated with COLMI. Not a medical device.
 
@@ -116,8 +116,9 @@ tells you which characters it cannot show. The field starts with HELLO, also whe
   refuses to start the update until then, and also when it cannot read whether a restart is needed. Any other pending
   restart (for example after installing a program, or on Linux when the system recommends one) only shows a warning:
   the update can go ahead, but do not restart until it has finished.
-- Time: about 13 minutes for an R09 and about 22 minutes for an R12 on Windows. Most of it is the two full reads. The
-  send itself takes 1.5 to 2 minutes. Macs are expected to be slower.
+- Time: about 15 to 20 minutes for an R09 and about 25 minutes for an R12 on Windows. The program's own estimate is a
+  little shorter. Most of it is the two full reads. The send itself takes about half a minute on an R09 and about 1.5
+  minutes on an R12. Macs are expected to be slower.
 
 ## Download and first start
 
@@ -254,8 +255,9 @@ If **Install** is greyed out, one sentence under it says why. The reasons are in
   program has not yet updated a ring on this system". If the ring's charging state cannot be read, or a full ring
   reports "not charging", a tick "My ring is on its charger" takes the place of the charging check.
 - **What happens:** 1. read the firmware on your ring, 2. build the new firmware on this computer (about 1 minute),
-  3. send it (about 2 minutes), 4. wait for the ring to restart, 5. read it back and compare. The reads take about
-  5 minutes each on an R09 and about 9 minutes each on an R12.
+  3. send it (about 2 minutes), 4. wait for the ring to restart, 5. read it back and compare. In our tests the first
+  read took about 10 minutes on both rings, also on the R09, where the window says about 5. The read-back took about 4
+  minutes on the R09 and 8 to 10 minutes on the R12.
 - Steps 1 and 2 change nothing. A problem there stops before anything is sent. A problem in step 3 leaves your ring on
   its old firmware, unless it comes at the very last command: then the program cannot know, and it checks the ring.
   There is a small risk that new firmware fails to start; the ring cannot be repaired then.
