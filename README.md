@@ -289,11 +289,9 @@ not want the command line. You find your ring, choose the firmware and confirm. 
 ring, proves it comes from COLMI's published file, builds the new one on your computer, installs it and reads it back.
 You need no stock file, and nothing leaves your computer.
 
-**Get it from the [Releases page](../../releases).** The test version 1.0.0 updated an R09 and an R12 from a Windows 11
-PC, and version 1.2.0 an R12. Every install was read back byte for byte
-([install record](docs/ring-install-record.md)). If the Releases page does not list it yet, it is not out yet. Until
-then there is only the [Quick start](#quick-start), which needs Python, the command line and your own copy of COLMI's
-firmware file.
+**Download it from the [latest release](../../releases/latest).** The test version 1.0.0 updated an R09 and an R12 from a
+Windows 11 PC, and version 1.2.0 an R12. Every install was read back byte for byte
+([install record](docs/ring-install-record.md)).
 
 <table>
 <tr>

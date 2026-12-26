@@ -1,11 +1,8 @@
 # Colmi Ring Updater
 
 A program for Windows 11, macOS and Linux that updates the firmware of a COLMI R09 or R12 smart ring, and goes back to
-the original COLMI firmware. You do not need Python, a stock file or any commands. You download one file from this
-repo's [Releases page](../../../releases), start it and follow three screens.
-
-If the Releases page does not list Colmi Ring Updater yet, it is not out yet. Until then there is only the
-[Quick start](../README.md#quick-start), which needs Python, the command line and your own copy of COLMI's firmware file.
+the original COLMI firmware. You do not need Python, a stock file or any commands. You download one file from the
+[latest release](../../../releases/latest), start it and follow three screens.
 
 Not made by or affiliated with COLMI. Not a medical device.
 
@@ -479,5 +476,5 @@ each system, runs a self-test of each built program (no Bluetooth), checks that 
 writes `SHA256SUMS` and the build attestation, and makes a **draft** release with the notes from
 [updater/RELEASE_NOTES.md](../updater/RELEASE_NOTES.md). Then it deletes the run's own copies of the files, so only the
 draft holds them. Nothing is published automatically. The owner tests the
-draft's Windows file on real rings, fills in the status table of the notes, and publishes. Immutable releases are a
-repository setting the owner turns on; with it, `gh release verify-asset` also works on each file.
+draft's Windows file on real rings, fills in the status table of the notes, and publishes. Releases are
+immutable: GitHub locks the files and the tag of a published release, and `gh release verify-asset` works on each file.
