@@ -5,10 +5,10 @@
 </p>
 
 <p align="center">
-  <img src="docs/img/ring-matrix.svg" width="100%" alt="Checklist of 10 firmware steps for every known Colmi ring: 12 models and 17 boards. R09 RT09CR2_V3.0: 10 of 10 steps done. R12 RT11CR_V1.0: 7 of 10 steps done, 1 partial. The other 15 boards are not started; for 9 of them only the hardware string is known, and for 6 not even that.">
+  <img src="docs/img/ring-matrix.svg" width="100%" alt="Checklist of 10 firmware steps for every known Colmi ring: 12 models and 17 boards. R09 RT09CR2_V3.0: 10 of 10 steps done. R12 RT11CR_V1.0: 7 of 10 steps done, 1 partial. R02 RT02CR_V3.1: 3 of 10 steps done. Of the remaining 14 boards, 8 have a known hardware string and 6 do not.">
 </p>
 
-<p align="center"><b>The goal is firmware for every Colmi ring. 15 of the 17 known boards are not started: help is wanted.</b><br>
+<p align="center"><b>The goal is firmware for every Colmi ring. 15 of the 17 known boards still need a firmware build.</b><br>
 Own one of those rings? Read its hardware and firmware strings with a Bluetooth scanner app (read only, nothing is
 installed) and <a href="https://github.com/danbiocchi/colmi-ring-firmware/issues/new?template=new-ring.yml">open an issue</a>.<br>
 Have code or findings for a board? Open a pull request.<br>
@@ -213,7 +213,7 @@ The full change lists are in [CHANGELOG.md](CHANGELOG.md), [doc 17](docs/17-hard
 
 The goal is security fixes and honest health data for every Colmi ring. The chart at the top is the plan: 12 models,
 17 boards, and the same 10-step checklist for each board. One R09 board is done and the R12 board is in progress.
-The other 15 are not started.
+The R02 board `RT02CR_V3.1` has a [stock application map](rings/r02/rt02cr-stock.md). Only the R09 and R12 boards above have builds.
 
 The list follows the hardware string, not the model name, because one retail model can ship on several boards. Every
 model has a page with what is publicly known about it: [rings/](rings/README.md).

@@ -185,14 +185,17 @@ def build(data):
         _count(len(done), "board"), which(done), len(part), which(part), rest)
     desc_parts = ["Checklist of %d firmware steps for every known Colmi ring: %s and %s." % (
         nsteps, _count(len(models), "model"), _count(len(rows), "board"))]
-    for m, b in done + part:
+    research = [(m, b) for m, b, _, _ in rows if b["this_repo"] == "not started"
+                and any(c["id"] != "hw" and c["state"] == "done" for c in b["checklist"])]
+    for m, b in done + part + research:
         st = [c["state"] for c in b["checklist"]]
         desc_parts.append("%s %s: %d of %d steps done%s." % (
             m["name"], b["hardware"], st.count("done"), nsteps,
             (", %d partial" % st.count("partial")) if st.count("partial") else ""))
     unknown = sum(1 for _, b, _, _ in rows if not b["hardware"])
-    desc_parts.append("The other %d boards are not started; for %d of them only the hardware string is known, "
-                      "and for %d not even that." % (rest, rest - unknown, unknown))
+    remaining = rest - len(research)
+    desc_parts.append("Of the remaining %d boards, %d have a known hardware string and %d do not."
+                      % (remaining, remaining - unknown, unknown))
     desc = " ".join(desc_parts)
     svg = k.card(W, height, "Firmware for every Colmi ring", subtitle,
                  "rings/rings.json (checked %s); the proof for each step is on the ring pages in rings/"

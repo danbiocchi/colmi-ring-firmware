@@ -1,7 +1,7 @@
 # Firmware for every Colmi ring
 
 <p align="center">
-  <img src="../docs/img/ring-matrix.svg" width="100%" alt="Checklist of the 10 firmware steps for every known Colmi ring board. The R09 with hardware RT09CR2_V3.0 has all 10 done. The R12 with hardware RT11CR_V1.0 has 7 done and 1 partial. Every other board is not started; for most only the hardware string is known.">
+  <img src="../docs/img/ring-matrix.svg" width="100%" alt="Checklist of the 10 firmware steps for every known Colmi ring board. The R09 with hardware RT09CR2_V3.0 has all 10 done. The R12 with hardware RT11CR_V1.0 has 7 done and 1 partial. The R02 with hardware RT02CR_V3.1 has 3 done and no build.">
 </p>
 
 The goal is replacement firmware for every Colmi ring: security fixes, and health data the ring really
@@ -14,9 +14,9 @@ measured instead of numbers it made up. This page tracks that goal ring by ring.
   ([install record](../docs/ring-install-record.md)).
 - **R12 with hardware `RT11CR_V1.0`**: the security image r12h1 (and r12g2, which adds a greeting). No
   invented-data audit and no honest-data image yet.
+- **R02 with hardware `RT02CR_V3.1`**: [stock file and application map](r02/rt02cr-stock.md). No build.
 
-**Everything else is a placeholder.** Each Colmi ring below has a page with what is publicly known about it and
-the same 10-step checklist. On those rings nothing from this repo runs yet.
+Only the R09 and R12 boards listed above have firmware builds. All boards use the same 10-step checklist.
 
 > [!CAUTION]
 > **Never install the R09 or R12 images on any other ring**, not even another R09 or R12 board. They are built
@@ -42,7 +42,7 @@ One row per board. Progress counts the [10 steps](#the-10-steps) that are done.
 | [R02](r02/README.md) | `R02_V3.0` | BlueX RF03, confirmed | 1/10 | not started | [atc1441](https://github.com/atc1441/ATC_RF03_Ring/issues/7) (shown), [halsbox](https://github.com/atc1441/ATC_RF03_Ring/issues/24) (shown), [harryaskham](https://github.com/atc1441/ATC_RF03_Ring/issues/39) (claimed) |
 | [R02](r02/README.md) | `RY02_V3.0` | Realtek (chip photo marked 8762ESF), confirmed | 1/10 | not started | [gdwrd (circa-health)](https://github.com/gdwrd/circa-health/blob/main/NEXTSTEPS.md) (shown), [languel (forgering)](https://github.com/languel/forgering/blob/main/docs/ring-firmware.md) (claimed), [karamjb, ottohouco](https://github.com/atc1441/ATC_RF03_Ring/issues/43) (claimed), [Francesco-Carlucci, smithandrewk, aimindseye](https://github.com/smithandrewk/colmi-r02-data-collector) (failed) |
 | [R02](r02/README.md) | `RT02R_V3.1` | Realtek RTL8762E, confirmed | 1/10 | not started | [Nosh118](https://github.com/Nosh118/colmi-ring-tools/issues/1) (shown) |
-| [R02](r02/README.md) | `RT02CR_V3.1` | Realtek RTL8762E, confirmed | 1/10 | not started | [Nosh118](https://github.com/Nosh118/colmi-ring-tools/issues/1) (shown), [lachlanmcalpine](https://github.com/lachlanmcalpine/colmi-ring) (claimed), [TheFSilver](https://github.com/Nosh118/colmi-ring-tools/issues/3) (claimed) |
+| [R02](r02/README.md) | `RT02CR_V3.1` | Realtek RTL8762E, confirmed | 3/10 | stock research only, no build | [Nosh118](https://github.com/Nosh118/colmi-ring-tools/issues/1) (shown), [lachlanmcalpine](https://github.com/lachlanmcalpine/colmi-ring) (claimed), [TheFSilver](https://github.com/Nosh118/colmi-ring-tools/issues/3) (claimed) |
 | [R03](r03/README.md) | `RY03_V3.0` | Realtek, reported | 1/10 | not started | none found |
 | [R03](r03/README.md) | `RY03R_V3.0` | Realtek, reported | 1/10 | not started | none found |
 | [R06](r06/README.md) | hardware string unknown | BlueX RF03, confirmed | 0/10 | not started | [atc1441 (run by two R06 owners)](https://github.com/atc1441/ATC_RF03_Ring/issues/7) (shown), [halsbox](https://github.com/atc1441/ATC_RF03_Ring/issues/24) (shown) |
@@ -70,7 +70,7 @@ working. The full record is in [doc 18](../docs/18-prior-work.md) §3.
 | [R02](r02/README.md) | `R02_V3.0` | ✓ | - | - | - | - | - | - | - | - | - |
 | [R02](r02/README.md) | `RY02_V3.0` | ✓ | - | - | - | - | - | - | - | - | - |
 | [R02](r02/README.md) | `RT02R_V3.1` | ✓ | - | - | - | - | - | - | - | - | - |
-| [R02](r02/README.md) | `RT02CR_V3.1` | ✓ | - | - | - | - | - | - | - | - | - |
+| [R02](r02/README.md) | `RT02CR_V3.1` | ✓ | ✓ | ✓ | - | - | - | - | - | - | - |
 | [R03](r03/README.md) | `RY03_V3.0` | ✓ | - | - | - | - | - | - | - | - | - |
 | [R03](r03/README.md) | `RY03R_V3.0` | ✓ | - | - | - | - | - | - | - | - | - |
 | [R06](r06/README.md) | hardware string unknown | - | - | - | - | - | - | - | - | - | - |

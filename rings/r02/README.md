@@ -1,6 +1,6 @@
 # R02
 
-**Status:** not started for `R02_V3.0`, `RY02_V3.0`, `RT02R_V3.1`, `RT02CR_V3.1`.
+**Status:** stock research only for `RT02CR_V3.1`, no build; not started for `R02_V3.0`, `RY02_V3.0`, `RT02R_V3.1`.
 
 > [!WARNING]
 > **Nothing in this repo runs on this ring yet.** Never install the R09 or R12 images on it. They are built for hardware `RT09CR2_V3.0` and
@@ -119,17 +119,17 @@ Worth knowing:
 |---|---|
 | Hardware string | `RT02CR_V3.1` |
 | Chip | Realtek RTL8762E, confirmed |
-| Firmware strings | `RT02CR_3.12.00_251205` |
-| This repo | not started |
-| Progress | 1/10 |
+| Firmware strings | `RT02CR_3.12.00_251205`, `RT02CR_3.12.01_260428`, `RT02CR_3.12.02_260824` |
+| This repo | stock research only, no build |
+| Progress | 3/10 |
 
 - ATC #40: "Chip = Realtek RTL8762E"; an owner says RTL8762ESF.
 
 ### Checklist
 
-- [x] **1. Hardware string known.** Reported in ATC #40.
-- [ ] **2. Stock firmware file.**
-- [ ] **3. Code mapped.**
+- [x] **1. Hardware string known.** Reported in ATC #40. Proof: [Owner report](https://github.com/danbiocchi/colmi-ring-firmware/issues/1).
+- [x] **2. Stock firmware file.** Vendor 3.12.02 package identified for this board. Proof: [File name and SHA-256](../../rings/r02/rt02cr-stock.md#vendor-file).
+- [x] **3. Code mapped.** Startup, both Bluetooth channels, storage, sensors and power. Proof: [3.12.02 and 3.12.01 application map](../../rings/r02/rt02cr-stock.md#selected-application-paths).
 - [ ] **4. Invented-data audit.**
 - [ ] **5. Security audit.**
 - [ ] **6. Hardened image.**

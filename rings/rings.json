@@ -421,7 +421,9 @@
           "chip_confidence": "confirmed",
           "chip_note": "ATC #40: \"Chip = Realtek RTL8762E\"; an owner says RTL8762ESF.",
           "firmware_strings": [
-            "RT02CR_3.12.00_251205"
+            "RT02CR_3.12.00_251205",
+            "RT02CR_3.12.01_260428",
+            "RT02CR_3.12.02_260824"
           ],
           "others_public_mods": [
             {
@@ -448,19 +450,34 @@
               "id": "hw",
               "state": "done",
               "note": "Reported in ATC #40.",
-              "evidence": []
+              "evidence": [
+                {
+                  "text": "Owner report",
+                  "link": "https://github.com/danbiocchi/colmi-ring-firmware/issues/1"
+                }
+              ]
             },
             {
               "id": "stock",
-              "state": "todo",
-              "note": "",
-              "evidence": []
+              "state": "done",
+              "note": "Vendor 3.12.02 package identified for this board.",
+              "evidence": [
+                {
+                  "text": "File name and SHA-256",
+                  "link": "rings/r02/rt02cr-stock.md#vendor-file"
+                }
+              ]
             },
             {
               "id": "mapped",
-              "state": "todo",
-              "note": "",
-              "evidence": []
+              "state": "done",
+              "note": "Startup, both Bluetooth channels, storage, sensors and power.",
+              "evidence": [
+                {
+                  "text": "3.12.02 and 3.12.01 application map",
+                  "link": "rings/r02/rt02cr-stock.md#selected-application-paths"
+                }
+              ]
             },
             {
               "id": "invented",

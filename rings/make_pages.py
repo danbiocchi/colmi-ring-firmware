@@ -69,6 +69,8 @@ def status_words(data, board):
         missing = [step_title(data, c["id"]).lower() for c in board["checklist"] if c["state"] == "todo"]
         built = ", ".join(board["images"])
         return f"in progress: {built} built; missing: " + "; ".join(missing)
+    if counts(board)[0] > 1:
+        return "stock research only, no build"
     return "not started"
 
 
@@ -90,7 +92,9 @@ def model_status(data, model):
         elif b["this_repo"] == "partial":
             d, p = counts(b)
             parts.append(f"in progress for hardware {hw_label(b)} ({d} of 10 steps done, {p} partial)")
-    waiting = [b for b in model["boards"] if b["this_repo"] == "not started"]
+        elif counts(b)[0] > 1:
+            parts.append(f"stock research only for {hw_label(b)}, no build")
+    waiting = [b for b in model["boards"] if b["this_repo"] == "not started" and counts(b)[0] <= 1]
     known = [hw_label(b) for b in waiting if b["hardware"]]
     if known:
         parts.append("not started for " + ", ".join(known))
@@ -228,11 +232,12 @@ def index_page(data):
     depth = 1
     r09 = count_words(board_by_hardware(data, "RT09CR2_V3.0"))
     r12 = count_words(board_by_hardware(data, "RT11CR_V1.0"))
+    r02 = count_words(board_by_hardware(data, "RT02CR_V3.1"))
     out = ["# Firmware for every Colmi ring", "",
            '<p align="center">',
            '  <img src="../docs/img/ring-matrix.svg" width="100%" alt="Checklist of the 10 firmware steps for every '
            f'known Colmi ring board. The R09 with hardware RT09CR2_V3.0 has {r09}. The R12 with hardware RT11CR_V1.0 '
-           f'has {r12}. Every other board is not started; for most only the hardware string is known.">',
+           f'has {r12}. The R02 with hardware RT02CR_V3.1 has {r02} and no build.">',
            "</p>", ""]
     out += [
         "The goal is replacement firmware for every Colmi ring: security fixes, and health data the ring really",
@@ -245,9 +250,9 @@ def index_page(data):
         "  ([install record](../docs/ring-install-record.md)).",
         "- **R12 with hardware `RT11CR_V1.0`**: the security image r12h1 (and r12g2, which adds a greeting). No",
         "  invented-data audit and no honest-data image yet.",
+        "- **R02 with hardware `RT02CR_V3.1`**: [stock file and application map](r02/rt02cr-stock.md). No build.",
         "",
-        "**Everything else is a placeholder.** Each Colmi ring below has a page with what is publicly known about it and",
-        "the same 10-step checklist. On those rings nothing from this repo runs yet.",
+        "Only the R09 and R12 boards listed above have firmware builds. All boards use the same 10-step checklist.",
         "",
         "> [!CAUTION]",
         "> **Never install the R09 or R12 images on any other ring**, not even another R09 or R12 board. They are built",
@@ -369,18 +374,39 @@ def check_text(name, text):
             sys.exit(f"{name}: contains {what}: {m.group(0)!r}")
 
 
+def check_research(model, board):
+    """A stock map can be documented before a board has a firmware build."""
+    allowed = {"hw"}
+    if (model["slug"], board["hardware"]) == ("r02", "RT02CR_V3.1"):
+        allowed.update(("stock", "mapped"))
+    done = set()
+    for step in board["checklist"]:
+        if step["state"] == "todo":
+            continue
+        sid = step["id"]
+        if sid not in allowed or (sid != "hw" and step["state"] != "done"):
+            sys.exit(f"{model['slug']} {board['hardware']}: unexpected research step {sid}")
+        if sid != "hw":
+            previous = "hw" if sid == "stock" else "stock"
+            if previous not in done or not any(e["link"].strip() for e in step["evidence"]):
+                sys.exit(f"{board['hardware']}: {sid} needs {previous} and a proof link")
+        if step["state"] == "done":
+            done.add(sid)
+
+
 def main():
     check = "--check" in sys.argv[1:]
     with open(DATA, encoding="utf-8") as f:
         data = json.load(f)
-    pages = {os.path.join(HERE, "README.md"): index_page(data)}
+    pages = {}
     for m in data["models"]:
         for b in m["boards"]:
             if b["this_repo"] != "not started" and b["hardware"] not in SUPPORTED:
                 sys.exit(f"{m['slug']}: only {SUPPORTED} can be in progress or done")
-            if b["this_repo"] == "not started" and any(c["state"] != "todo" for c in b["checklist"] if c["id"] != "hw"):
-                sys.exit(f"{m['slug']} {b['hardware']}: a board not started can only have [hw] done")
+            if b["this_repo"] == "not started":
+                check_research(m, b)
         pages[os.path.join(HERE, m["slug"], "README.md")] = model_page(data, m)
+    pages[os.path.join(HERE, "README.md")] = index_page(data)
     stale = []
     for path, text in pages.items():
         check_text(os.path.relpath(path, HERE), text)
